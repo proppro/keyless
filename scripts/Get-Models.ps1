@@ -1,0 +1,50 @@
+[CmdletBinding()]
+param([switch]$WithSamples)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$models = Join-Path $root 'models'
+$cache = Join-Path $root '.local'
+$manifest = Get-Content (Join-Path $root 'models.lock.json') -Raw | ConvertFrom-Json
+New-Item -ItemType Directory -Force -Path $models, $cache | Out-Null
+
+function Test-LuoziFile([string]$Path, [string]$Hash) {
+    return ((Test-Path -LiteralPath $Path -PathType Leaf) -and
+        ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Hash))
+}
+function Get-LuoziFile([string]$Name, [string]$Path, [string]$Hash) {
+    if (Test-LuoziFile $Path $Hash) { return }
+    $temp = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
+    try {
+        Write-Host "Downloading $Name"
+        curl.exe --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 1200 --output $temp ($manifest.baseUrl + $Name)
+        if ($LASTEXITCODE -ne 0 -or !(Test-LuoziFile $temp $Hash)) {
+            throw "Download or SHA-256 verification failed for $Name."
+        }
+        Move-Item -LiteralPath $temp -Destination $Path -Force
+    } finally {
+        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+    }
+}
+
+$folder = $manifest.archive.name
+$members = @()
+foreach ($entry in $manifest.files) {
+    $dest = Join-Path $models $entry.name
+    if (Test-LuoziFile $dest $entry.sha256) { continue }
+    if ($entry.inArchive) { $members += "$folder/$($entry.name)" }
+    else { Get-LuoziFile $entry.name $dest $entry.sha256 }
+}
+if ($WithSamples) { $members += "$folder/test_wavs" }
+if ($members.Count -gt 0) {
+    $archive = Join-Path $cache 'sensevoice.tar.bz2'
+    Get-LuoziFile "$folder.tar.bz2" $archive $manifest.archive.sha256
+    tar.exe -xf $archive -C $cache @members
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot extract the verified model archive.' }
+    foreach ($entry in $manifest.files) {
+        if ($members -notcontains "$folder/$($entry.name)") { continue }
+        $source = Join-Path (Join-Path $cache $folder) $entry.name
+        if (!(Test-LuoziFile $source $entry.sha256)) { throw "Invalid model file $source" }
+        Copy-Item -LiteralPath $source -Destination (Join-Path $models $entry.name) -Force
+    }
+}
+Write-Host "Verified offline models in $models"

@@ -1,0 +1,31 @@
+# Local tools and builds
+.local/
+artifacts/
+bin/
+obj/
+.nuget/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+*.log
+
+# User content and downloaded models
+*.onnx
+*.gguf
+*.wav
+*.pcm
+*.mp3
+*.m4a
+*.flac
+*.tar.bz2
+*.zip
+models/
+settings.json
+.env*
+*.pfx
+*.snk
+.impeccable/*
+!.impeccable/design.json
+!.impeccable/surfaces/
