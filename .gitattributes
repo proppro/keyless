@@ -3,3 +3,5 @@
 *.cmd text eol=crlf
 *.png binary
 *.ico binary
+# Preserve upstream license text exactly as distributed.
+licenses/*.txt -text whitespace=-trailing-space

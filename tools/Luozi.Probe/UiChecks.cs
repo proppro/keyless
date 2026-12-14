@@ -17,7 +17,7 @@ namespace Luozi.Probe;
 internal static class UiChecks
 {
     public static int Run(string wav, string output) => RunWpf(() => CheckUi(wav, output));
-    public static int RunInput() => RunWpf(InputChecks.Exercise);
+    public static int RunInput(bool waitForFocus) => RunWpf(() => InputChecks.Exercise(waitForFocus));
 
     private static int RunWpf(Func<Task> run)
     {

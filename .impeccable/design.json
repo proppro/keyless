@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T22:21:03Z",
+  "title": "落字设计规范",
+  "extensions": {
+    "colorMeta": {
+      "blue": {
+        "role": "primary",
+        "displayName": "听写蓝",
+        "tonalRamp": ["oklch(15% 0.047 265.0)", "oklch(26% 0.096 265.0)", "oklch(38% 0.149 265.0)", "oklch(50% 0.202 265.0)", "oklch(62% 0.212 265.0)", "oklch(74% 0.149 265.0)", "oklch(85% 0.083 265.0)", "oklch(95% 0.023 265.0)"]
+      },
+      "deep-blue": {
+        "role": "primary",
+        "displayName": "选中蓝",
+        "tonalRamp": ["oklch(15% 0.044 265.1)", "oklch(26% 0.090 265.1)", "oklch(38% 0.140 265.1)", "oklch(50% 0.190 265.1)", "oklch(62% 0.200 265.1)", "oklch(74% 0.140 265.1)", "oklch(85% 0.078 265.1)", "oklch(95% 0.022 265.1)"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "墨蓝",
+        "tonalRamp": ["oklch(15% 0.016 265.8)", "oklch(26% 0.034 265.8)", "oklch(38% 0.052 265.8)", "oklch(50% 0.071 265.8)", "oklch(62% 0.075 265.8)", "oklch(74% 0.052 265.8)", "oklch(85% 0.029 265.8)", "oklch(95% 0.008 265.8)"]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "灰蓝",
+        "tonalRamp": ["oklch(15% 0.012 264.4)", "oklch(26% 0.025 264.4)", "oklch(38% 0.040 264.4)", "oklch(50% 0.054 264.4)", "oklch(62% 0.057 264.4)", "oklch(74% 0.040 264.4)", "oklch(85% 0.022 264.4)", "oklch(95% 0.006 264.4)"]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸白",
+        "tonalRamp": ["oklch(15% 0.000 0.0)", "oklch(26% 0.000 0.0)", "oklch(38% 0.000 0.0)", "oklch(50% 0.000 0.0)", "oklch(62% 0.000 0.0)", "oklch(74% 0.000 0.0)", "oklch(85% 0.000 0.0)", "oklch(95% 0.000 0.0)"]
+      },
+      "wash": {
+        "role": "neutral",
+        "displayName": "浅蓝底",
+        "tonalRamp": ["oklch(15% 0.004 264.5)", "oklch(26% 0.008 264.5)", "oklch(38% 0.012 264.5)", "oklch(50% 0.016 264.5)", "oklch(62% 0.017 264.5)", "oklch(74% 0.012 264.5)", "oklch(85% 0.007 264.5)", "oklch(95% 0.002 264.5)"]
+      },
+      "stroke": {
+        "role": "neutral",
+        "displayName": "分隔线",
+        "tonalRamp": ["oklch(15% 0.006 263.3)", "oklch(26% 0.011 263.3)", "oklch(38% 0.018 263.3)", "oklch(50% 0.024 263.3)", "oklch(62% 0.025 263.3)", "oklch(74% 0.018 263.3)", "oklch(85% 0.010 263.3)", "oklch(95% 0.003 263.3)"]
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "输入框边线",
+        "tonalRamp": ["oklch(15% 0.009 260.9)", "oklch(26% 0.019 260.9)", "oklch(38% 0.029 260.9)", "oklch(50% 0.040 260.9)", "oklch(62% 0.042 260.9)", "oklch(74% 0.029 260.9)", "oklch(85% 0.016 260.9)", "oklch(95% 0.005 260.9)"]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "键盘焦点",
+        "tonalRamp": ["oklch(15% 0.041 265.7)", "oklch(26% 0.083 265.7)", "oklch(38% 0.129 265.7)", "oklch(50% 0.176 265.7)", "oklch(62% 0.185 265.7)", "oklch(74% 0.129 265.7)", "oklch(85% 0.072 265.7)", "oklch(95% 0.020 265.7)"]
+      },
+      "mode-track": {
+        "role": "neutral",
+        "displayName": "分段底色",
+        "tonalRamp": ["oklch(15% 0.006 263.4)", "oklch(26% 0.013 263.4)", "oklch(38% 0.020 263.4)", "oklch(50% 0.027 263.4)", "oklch(62% 0.028 263.4)", "oklch(74% 0.020 263.4)", "oklch(85% 0.011 263.4)", "oklch(95% 0.003 263.4)"]
+      },
+      "disabled": {
+        "role": "neutral",
+        "displayName": "禁用按钮",
+        "tonalRamp": ["oklch(15% 0.017 266.2)", "oklch(26% 0.036 266.2)", "oklch(38% 0.055 266.2)", "oklch(50% 0.075 266.2)", "oklch(62% 0.079 266.2)", "oklch(74% 0.055 266.2)", "oklch(85% 0.031 266.2)", "oklch(95% 0.009 266.2)"]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "就绪绿",
+        "tonalRamp": ["oklch(15% 0.023 163.6)", "oklch(26% 0.047 163.6)", "oklch(38% 0.073 163.6)", "oklch(50% 0.099 163.6)", "oklch(62% 0.104 163.6)", "oklch(74% 0.073 163.6)", "oklch(85% 0.041 163.6)", "oklch(95% 0.011 163.6)"]
+      },
+      "alert": {
+        "role": "secondary",
+        "displayName": "警示红",
+        "tonalRamp": ["oklch(15% 0.033 33.0)", "oklch(26% 0.068 33.0)", "oklch(38% 0.107 33.0)", "oklch(50% 0.145 33.0)", "oklch(62% 0.152 33.0)", "oklch(74% 0.107 33.0)", "oklch(85% 0.059 33.0)", "oklch(95% 0.017 33.0)"]
+      },
+      "recording": {
+        "role": "secondary",
+        "displayName": "录音红",
+        "tonalRamp": ["oklch(15% 0.039 19.5)", "oklch(26% 0.080 19.5)", "oklch(38% 0.124 19.5)", "oklch(50% 0.168 19.5)", "oklch(62% 0.177 19.5)", "oklch(74% 0.124 19.5)", "oklch(85% 0.069 19.5)", "oklch(95% 0.019 19.5)"]
+      },
+      "strip": {
+        "role": "neutral",
+        "displayName": "浮条深蓝",
+        "tonalRamp": ["oklch(15% 0.019 263.4)", "oklch(26% 0.040 263.4)", "oklch(38% 0.062 263.4)", "oklch(50% 0.084 263.4)", "oklch(62% 0.088 263.4)", "oklch(74% 0.062 263.4)", "oklch(85% 0.034 263.4)", "oklch(95% 0.010 263.4)"]
+      },
+      "meter": {
+        "role": "primary",
+        "displayName": "浮条波形",
+        "tonalRamp": ["oklch(15% 0.017 233.7)", "oklch(26% 0.035 233.7)", "oklch(38% 0.054 233.7)", "oklch(50% 0.073 233.7)", "oklch(62% 0.077 233.7)", "oklch(74% 0.054 233.7)", "oklch(85% 0.030 233.7)", "oklch(95% 0.008 233.7)"]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "标题",
+        "purpose": "窗口标题与听写提示。"
+      },
+      "keycap": {
+        "displayName": "键帽",
+        "purpose": "当前快捷键中的单个按键。"
+      },
+      "transcript": {
+        "displayName": "成稿",
+        "purpose": "可编辑的听写文字。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "表单、按钮和听写提示。"
+      },
+      "caption": {
+        "displayName": "辅助文字",
+        "purpose": "状态、错误与处理结果。"
+      },
+      "action": {
+        "displayName": "主操作",
+        "purpose": "开始、结束和保存按钮。"
+      },
+      "timer": {
+        "displayName": "主计时",
+        "purpose": "主窗口收音时长。"
+      },
+      "strip-timer": {
+        "displayName": "浮条计时",
+        "purpose": "录音浮条内的时长。"
+      }
+    },
+    "motion": [
+      {
+        "name": "level-meter",
+        "value": "40ms",
+        "purpose": "麦克风音量的采样显示间隔。每次更新将上一格音量的 72% 作为新一格的下限。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "开始听写",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "主窗口开始收音。",
+      "html": "<button type=\"button\" class=\"ds-button-primary\"><svg aria-hidden=\"true\" viewBox=\"1 -1 18 23\" width=\"18\" height=\"21\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"2\" d=\"M6,4 A4,4 0 0 1 14,4 V10 A4,4 0 0 1 6,10 Z M2,9 V10 A8,8 0 0 0 18,10 V9 M10,18 V21 M7,21 H13\"/></svg>开始听写</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:138px;height:44px;padding:0 20px;border:0;border-radius:10px;background:#2451D8;color:white;font:600 15px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;cursor:pointer}.ds-button-primary:hover{opacity:.9}.ds-button-primary:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-button-primary:active{opacity:.78}.ds-button-primary:disabled{background:#6B80B1;opacity:1;cursor:default}"
+    },
+    {
+      "name": "结束听写",
+      "kind": "button",
+      "refersTo": "button-recording",
+      "description": "停止收音并保留听写结果。",
+      "html": "<button type=\"button\" class=\"ds-button-recording\"><svg aria-hidden=\"true\" viewBox=\"0 0 13 13\" width=\"13\" height=\"13\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"13\" height=\"13\" rx=\"3\" fill=\"currentColor\" stroke=\"none\"/></svg>结束听写</button>",
+      "css": ".ds-button-recording{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-width:138px;height:44px;padding:0 20px;border:0;border-radius:10px;background:#C33645;color:white;font:600 15px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;cursor:pointer}.ds-button-recording:hover{opacity:.9}.ds-button-recording:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-button-recording:active{opacity:.78}.ds-button-recording:disabled{background:#6B80B1;opacity:1;cursor:default}"
+    },
+    {
+      "name": "保存",
+      "kind": "button",
+      "refersTo": "button-save",
+      "description": "确认偏好设置或词典更改。",
+      "html": "<button type=\"button\" class=\"ds-button-save\">保存</button>",
+      "css": ".ds-button-save{display:inline-flex;align-items:center;justify-content:center;gap:9px;width:90px;height:38px;padding:0 20px;border:0;border-radius:10px;background:#2451D8;color:white;font:600 15px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;cursor:pointer}.ds-button-save:hover{opacity:.9}.ds-button-save:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-button-save:active{opacity:.78}.ds-button-save:disabled{background:#6B80B1;opacity:1;cursor:default}"
+    },
+    {
+      "name": "词典",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "顶栏中的次要操作。",
+      "html": "<button class=\"ds-button-quiet\" type=\"button\"><svg aria-hidden=\"true\" viewBox=\"0 1 20 20\" width=\"17\" height=\"17\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"1.65\" d=\"M10,5 Q6,2 1,3 V17 Q6,16 10,19 Q14,16 19,17 V3 Q14,2 10,5 V19\"/></svg>词典</button>",
+      "css": ".ds-button-quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:0 9px;height:34px;color:#536384;background:transparent;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;cursor:pointer}.ds-button-quiet:hover{background:#2451D814;color:#183EBB}.ds-button-quiet:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-button-quiet:active{background:#2451D824}.ds-button-quiet:disabled{opacity:.48;cursor:default}"
+    },
+    {
+      "name": "添加",
+      "kind": "button",
+      "refersTo": "button-add",
+      "description": "将两列输入写入词典列表。",
+      "html": "<button class=\"ds-button-add\" type=\"button\">添加</button>",
+      "css": ".ds-button-add{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:8px;padding:0 9px;height:38px;width:68px;color:#183EBB;background:#EDF3FF;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;cursor:pointer}.ds-button-add:hover{background:#2451D814;color:#183EBB}.ds-button-add:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-button-add:active{background:#2451D824}.ds-button-add:disabled{opacity:.48;cursor:default}"
+    },
+    {
+      "name": "词典输入框",
+      "kind": "input",
+      "refersTo": "word-input",
+      "description": "输入识别到的词或偏好的写法。",
+      "html": "<input aria-label=\"我的写法\" class=\"ds-word\" value=\"落字\" maxlength=\"128\">",
+      "css": ".ds-word{width:151px;height:24px;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;padding:6px 10px;border-radius:7px;border:1px solid #BBCBE6;color:#15244B;background:white;caret-color:#2451D8}.ds-word:focus-visible,.ds-word:focus{outline:0;border-color:#2451D8}.ds-word::selection{background:#638BF261}"
+    },
+    {
+      "name": "使用方式",
+      "kind": "input",
+      "refersTo": "select",
+      "description": "偏好设置中的下拉选择。",
+      "html": "<span class=\"ds-select\"><select aria-label=\"使用方式\"><option>按一次开始，再按一次结束</option><option>按住说话，松开结束</option></select><svg aria-hidden=\"true\" viewBox=\"0 0 12 8\" width=\"12\" height=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"1.5\" d=\"M1,1 L6,6 L11,1\"/></svg></span>",
+      "css": ".ds-select{display:inline-flex;position:relative;max-width:100%;color:#536384}.ds-select select{width:310px;max-width:100%;height:36px;padding:0 32px 0 12px;border:1px solid #BBCBE6;border-radius:7px;appearance:none;background:white;color:#15244B;cursor:pointer;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif}.ds-select svg{position:absolute;right:13px;top:14px;pointer-events:none}.ds-select select:hover,.ds-select select:focus{border-color:#2451D8}.ds-select select:focus-visible{outline:2px solid #527FF6;outline-offset:1px}"
+    },
+    {
+      "name": "成稿风格",
+      "kind": "custom",
+      "refersTo": "segment-group",
+      "description": "切换原话、自然和聊天三种写法。",
+      "html": "<div class=\"ds-modes\" role=\"radiogroup\" aria-label=\"成稿风格\"><label><input type=\"radio\" name=\"ds-mode\" ><span>原话</span></label><label><input type=\"radio\" name=\"ds-mode\" checked><span>自然</span></label><label><input type=\"radio\" name=\"ds-mode\" ><span>聊天</span></label></div>",
+      "css": ".ds-modes{display:inline-flex;padding:3px;border-radius:10px;background:#DDE7FA;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;color:#536384}.ds-modes label{position:relative}.ds-modes input{position:absolute;opacity:0}.ds-modes span{display:grid;place-items:center;min-width:36px;padding:0 11px;height:34px;border-radius:7px;cursor:pointer}.ds-modes span:hover{background:#FFFFFF80}.ds-modes input:checked+span{color:#183EBB;background:white;font-weight:600}.ds-modes input:focus-visible+span{outline:2px solid #527FF6;outline-offset:1px}.ds-modes label:active span{opacity:.72}.ds-modes input:disabled+span{opacity:.56}"
+    },
+    {
+      "name": "快捷键",
+      "kind": "custom",
+      "refersTo": "keycap",
+      "description": "键帽显示当前快捷键，示例采用默认组合。",
+      "html": "<span class=\"ds-keys\"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>空格</kbd></span>",
+      "css": ".ds-keys{display:inline-flex;align-items:center;gap:11px;color:#536384;font:18px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif}.ds-keys kbd{font:600 20px/28px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;min-width:28px;text-align:center;color:#183EBB;background:#EDF3FF;padding:7px 17px 8px;border:1px solid #C2D2F3;border-bottom-width:3px;border-radius:9px}"
+    },
+    {
+      "name": "录音浮条",
+      "kind": "custom",
+      "refersTo": "overlay",
+      "description": "演示收音时的静态画面。应用内使用实时音量。",
+      "html": "<div class=\"ds-strip\"><span aria-label=\"正在听\"></span><svg aria-hidden=\"true\" viewBox=\"0 0 93 28\" width=\"91\" height=\"28\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"1.7\" stroke=\"#A1DDFF\" d=\"M1.5,13v2 M4.5,10v8 M7.5,7v14 M10.5,4v20 M13.5,3v22 M16.5,5v18 M19.5,9v10 M22.5,6v16 M25.5,4v20 M28.5,3v22 M31.5,5v18 M34.5,7v14 M37.5,9v10 M40.5,10v8 M43.5,7v14 M46.5,5v18 M49.5,4v20 M52.5,4v20 M55.5,6v16 M58.5,7v14 M61.5,6v16 M64.5,4v20 M67.5,4v20 M70.5,5v18 M73.5,6v16 M76.5,8v12 M79.5,9v10 M82.5,10v8 M85.5,11v6 M88.5,12v4 M91.5,13v2\"/></svg><time>00:04</time><button type=\"button\" aria-label=\"结束听写\"><svg aria-hidden=\"true\" viewBox=\"0 0 12 12\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"12\" height=\"12\" rx=\"2\" fill=\"currentColor\" stroke=\"none\"/></svg></button><button type=\"button\" aria-label=\"取消本次听写\"><svg aria-hidden=\"true\" viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"1.65\" d=\"M2,2 L14,14 M2,14 L14,2\"/></svg></button></div>",
+      "css": ".ds-strip{display:inline-grid;grid-template-columns:15px 102px 57px 37px 35px;align-items:center;height:52px;padding:0 13px;border:1px solid #374F82;border-radius:17px;background:#122755;color:white;font:15px \"Cascadia Mono\",Consolas,monospace}.ds-strip span{height:9px;width:9px;border-radius:50%;background:#FF7785}.ds-strip button{display:grid;place-items:center;height:34px;border:0;border-radius:8px;background:transparent;color:white;cursor:pointer}.ds-strip button:first-of-type{background:#2C4F96}.ds-strip button:hover{background:#2451D814}.ds-strip button:focus-visible{outline:2px solid #527FF6;outline-offset:1px}.ds-strip button:active{background:#2451D824}"
+    }
+  ],
+  "narrative": {
+    "northStar": "蓝白中文词典",
+    "overview": "落字把听写文字放在白色纸面上。标题和正文用墨蓝色，辅助信息用灰蓝色。浅蓝底栏把操作和文字分开。\n\n在其他窗口听写时，深蓝浮条显示收音状态和时长。它留在屏幕下方，保留原输入框的焦点。",
+    "keyCharacteristics": [
+      "蓝底标志由三笔白色波形和一个浅青圆点组成。",
+      "键帽随快捷键设置变化，底边略厚。",
+      "录音时，波形随麦克风音量起伏。"
+    ],
+    "rules": [
+      {
+        "name": "状态提示",
+        "body": "主窗口的状态点旁总有文字。录音时，麦克风图标换成停止方块，按钮文字换成「结束听写」。",
+        "section": "colors"
+      },
+      {
+        "name": "等宽计时",
+        "body": "两处计时都用等宽数字，读秒时冒号位置保持不变。",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "让长段成稿在编辑区内换行、滚动，保留底部操作。",
+      "给图标按钮配工具提示和可访问名称。"
+    ],
+    "donts": [
+      "不要用示例成稿填充空白编辑区。",
+      "不要让录音浮条抢走原输入框的焦点。"
+    ]
+  }
+}

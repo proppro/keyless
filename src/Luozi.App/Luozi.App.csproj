@@ -20,7 +20,10 @@
     <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
     <ProjectReference Include="../Luozi.Speech/Luozi.Speech.csproj" />
     <Resource Include="Assets/Luozi.ico" />
-    <Content Include="../../models/*.*" Link="models/%(Filename)%(Extension)"
+  </ItemGroup>
+  <ItemGroup Condition="Exists('../../models/model.int8.onnx') And Exists('../../models/tokens.txt') And Exists('../../models/silero_vad.onnx')">
+    <Content Include="../../models/model.int8.onnx;../../models/tokens.txt;../../models/silero_vad.onnx"
+             Link="models/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              ExcludeFromSingleFile="true" />
   </ItemGroup>

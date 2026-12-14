@@ -12,7 +12,9 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["--ui", var wave, var output]) return UiChecks.Run(wave, output);
-        if (args is ["--input"]) return UiChecks.RunInput();
+        if (args is ["--latency", var modelPath, var wavPath])
+            return Latency.RunAsync(modelPath, wavPath).GetAwaiter().GetResult();
+        if (args is ["--input"] or ["--input", "--wait"]) return UiChecks.RunInput(args.Length == 2);
         if (args is ["--fleurs", var models, var data, var split, var language])
             return Corpus.RunAsync(models, data, split, language).GetAwaiter().GetResult();
         return RunSpeechAsync(args).GetAwaiter().GetResult();

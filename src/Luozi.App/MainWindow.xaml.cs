@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly OverlayWindow _overlay = new();
     private Preferences _prefs;
     private SpeechEngine? _engine;
+    internal bool EngineReady => _engine is not null;
     private Hotkeys? _hotkeys;
     private Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayImage;

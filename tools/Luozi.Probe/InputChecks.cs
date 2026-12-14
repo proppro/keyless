@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using Luozi.App;
 using Luozi.App.Native;
 using Luozi.Core;
 
@@ -11,7 +12,7 @@ namespace Luozi.Probe;
 internal static class InputChecks
 {
     // Explicit desktop integration check. Send only a fixed test string to a textbox in this process.
-    public static async Task Exercise()
+    public static async Task Exercise(bool waitForFocus)
     {
         var recipient = new TextBox { Text = "前后" };
         var other = new TextBox();
@@ -23,7 +24,7 @@ internal static class InputChecks
         var host = new Window
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -20000, Top = -20000, Width = 320, Height = 140, ShowInTaskbar = false,
+            Left = -20000, Top = -20000, Width = 320, Height = 140, ShowInTaskbar = waitForFocus,
             Title = "Luozi integration test", Content = panel
         };
         host.Show();
@@ -32,7 +33,7 @@ internal static class InputChecks
             var hwnd = new WindowInteropHelper(host).Handle;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             host.Activate();
-            for (int i = 0; i < 40 && InputTarget.GetForegroundWindow() != hwnd; i++)
+            for (int i = 0; i < (waitForFocus ? 3600 : 40) && InputTarget.GetForegroundWindow() != hwnd; i++)
                 await Task.Delay(25);
             recipient.Focus();
             recipient.CaretIndex = 1;
@@ -45,6 +46,17 @@ internal static class InputChecks
             }
             CheckFocus(recipient);
             var destination = InputTarget.Capture();
+            var strip = new OverlayWindow();
+            try
+            {
+                strip.Begin();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                CheckFocus(recipient);
+                destination.ObserveFocus();
+                Console.WriteLine("Voice bar preserved the test field focus.");
+            }
+            finally { strip.Close(); }
+            CheckFocus(recipient);
             const string sample = "落字 GitHub 123。";
             var outcome = await destination.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.Inserted, $"Input verification failed: {outcome}");
