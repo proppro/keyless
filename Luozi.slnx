@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Luozi.App/Luozi.App.csproj" />
+    <Project Path="src/Luozi.Core/Luozi.Core.csproj" />
+    <Project Path="src/Luozi.Speech/Luozi.Speech.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Luozi.Tests/Luozi.Tests.csproj" />
+    <Project Path="tools/Luozi.Probe/Luozi.Probe.csproj" />
+  </Folder>
+</Solution>

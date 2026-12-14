@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.IO" />
-    <ProjectReference Include="../../src/Luozi.Speech/Luozi.Speech.csproj" />
+    <ProjectReference Include="../../src/Luozi.App/Luozi.App.csproj" />
     <PackageReference Include="NAudio.Core" Version="3.3.0" />
   </ItemGroup>
 </Project>

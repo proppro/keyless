@@ -11,6 +11,10 @@ internal static class Program
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--ui", var wave, var output]) return UiChecks.Run(wave, output);
+        if (args is ["--input"]) return UiChecks.RunInput();
+        if (args is ["--fleurs", var models, var data, var split, var language])
+            return Corpus.RunAsync(models, data, split, language).GetAwaiter().GetResult();
         return RunSpeechAsync(args).GetAwaiter().GetResult();
     }
 
@@ -23,7 +27,7 @@ internal static class Program
         }
         var repeats = args.Length > 2 ? int.Parse(args[2]) : 1;
         var threads = args.Length > 3 ? int.Parse(args[3]) : 0;
-        var language = args.Length > 4 ? args[4] : "auto";
+        var language = args.Length > 4 ? args[4] : "zh";
         var watch = Stopwatch.StartNew();
         using var engine = new SpeechEngine(Path.GetFullPath(args[0]), threads, language);
         Console.WriteLine($"Model ready in {watch.ElapsedMilliseconds} ms (threads={threads}, language={language})");

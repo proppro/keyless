@@ -14,7 +14,7 @@ public sealed class SpeechEngine : IDisposable
     private readonly VoiceActivityDetector _vad;
     private int _busy;
 
-    public SpeechEngine(string modelDirectory, int threads = 0, string language = "auto")
+    public SpeechEngine(string modelDirectory, int threads = 0, string language = "zh")
     {
         ModelFiles.Verify(modelDirectory);
         var config = new OfflineRecognizerConfig();
@@ -30,9 +30,9 @@ public sealed class SpeechEngine : IDisposable
 
         var vadConfig = new VadModelConfig();
         vadConfig.SileroVad.Model = Path.Combine(modelDirectory, "silero_vad.onnx");
-        vadConfig.SileroVad.Threshold = .38f;
+        vadConfig.SileroVad.Threshold = .32f;
         vadConfig.SileroVad.MinSilenceDuration = .50f;
-        vadConfig.SileroVad.MinSpeechDuration = .13f;
+        vadConfig.SileroVad.MinSpeechDuration = .08f;
         vadConfig.SileroVad.MaxSpeechDuration = 12f;
         vadConfig.SileroVad.WindowSize = FrameSamples;
         _vad = new VoiceActivityDetector(vadConfig, 30);
