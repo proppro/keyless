@@ -18,19 +18,19 @@ foreach ($n in $sizes) {
     $shape.AddArc(53,53,46,46,0,90)
     $shape.AddArc(1,53,46,46,90,90)
     $shape.CloseFigure()
-    $blue = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#2451D8'))
-    $aqua = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#91E8FF'))
-    $canvas.FillPath($blue, $shape)
+    $ink = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#111111'))
+    $dot = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+    $canvas.FillPath($ink, $shape)
     $pen = [System.Drawing.Pen]::new([System.Drawing.Color]::White, 10)
     $pen.StartCap = $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
     $canvas.DrawLine($pen, 22, 44, 22, 57)
     $canvas.DrawLine($pen, 41, 25, 41, 75)
     $canvas.DrawLine($pen, 60, 36, 60, 63)
-    $canvas.FillEllipse($aqua, 73, 54, 12, 12)
+    $canvas.FillEllipse($dot, 73, 54, 12, 12)
     $stream = [System.IO.MemoryStream]::new()
     $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
     $images += ,$stream.ToArray()
-    foreach ($item in @($stream, $pen, $aqua, $blue, $shape, $canvas, $bitmap)) { $item.Dispose() }
+    foreach ($item in @($stream, $pen, $dot, $ink, $shape, $canvas, $bitmap)) { $item.Dispose() }
 }
 $writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $assets 'Luozi.ico')))
 try {

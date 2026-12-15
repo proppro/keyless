@@ -143,18 +143,18 @@ public partial class MainWindow : Window
             if (Keycaps.Children.Count != 0)
                 Keycaps.Children.Add(new TextBlock
                 {
-                    Text = "+", Foreground = (Brush)FindResource("Muted"), FontSize = 18,
-                    Margin = new Thickness(11, 0, 11, 2), VerticalAlignment = VerticalAlignment.Center
+                    Text = "+", Foreground = (Brush)FindResource("Muted"), FontSize = 15,
+                    Margin = new Thickness(9, 0, 9, 2), VerticalAlignment = VerticalAlignment.Center
                 });
             Keycaps.Children.Add(new Border
             {
-                Background = (Brush)FindResource("Wash"), BorderBrush = new SolidColorBrush(Color.FromRgb(194, 210, 243)),
-                BorderThickness = new Thickness(1, 1, 1, 3), CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(17, 7, 17, 8),
+                Background = (Brush)FindResource("Paper"), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 220, 226)),
+                BorderThickness = new Thickness(1, 1, 1, 2.5), CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(15, 6, 15, 7),
                 Child = new TextBlock
                 {
-                    Foreground = (Brush)FindResource("DeepBlue"), FontSize = 20, FontWeight = FontWeights.SemiBold,
-                    Text = name, MinWidth = 28, TextAlignment = TextAlignment.Center
+                    Foreground = (Brush)FindResource("Ink"), FontSize = 17, FontWeight = FontWeights.SemiBold,
+                    Text = name, MinWidth = 24, TextAlignment = TextAlignment.Center
                 }
             });
         }

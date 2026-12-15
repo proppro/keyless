@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Luozi.App.Native;
 using Screen = System.Windows.Forms.Screen;
@@ -10,6 +12,7 @@ namespace Luozi.App;
 public partial class OverlayWindow : Window
 {
     private readonly DispatcherTimer _hide = new();
+    private Storyboard? _pulse;
     public event Action? Finish;
     public event Action? Cancel;
     public event Action? Open;
@@ -17,6 +20,7 @@ public partial class OverlayWindow : Window
     public OverlayWindow()
     {
         InitializeComponent();
+        _pulse = TryFindResource("ProcessingPulse") as Storyboard;
         _hide.Tick += (_, _) => Dismiss();
         SourceInitialized += (_, _) =>
         {
@@ -30,10 +34,12 @@ public partial class OverlayWindow : Window
     public void Begin()
     {
         _hide.Stop();
-        Timer.Text = "00:00";
+        StopPulse();
         Meter.Reset();
         FinishButton.IsEnabled = true;
-        RecordingStrip.Visibility = Visibility.Visible;
+        FinishButton.Visibility = Visibility.Visible;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Collapsed;
         Present();
     }
@@ -41,14 +47,53 @@ public partial class OverlayWindow : Window
     public void UpdateLevel(float value, string time)
     {
         Meter.Push(value);
-        Timer.Text = time;
+        FinishButton.ToolTip = $"{time} · 点击结束听写 · 右键或 Esc 取消";
+    }
+
+    public void ShowProcessing()
+    {
+        _hide.Stop();
+        FinishButton.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Visible;
+        _pulse?.Begin(this, true);
+        if (!IsVisible) Present();
+    }
+
+    public void ShowDone(string label = "已输入", int milliseconds = 900)
+    {
+        _hide.Stop();
+        StopPulse();
+        DoneText.Text = label;
+        FinishButton.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Visible;
+        if (!IsVisible) Present();
+        if (milliseconds <= 0) return;
+        _hide.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        _hide.Start();
     }
 
     public void ShowNotice(string message, int milliseconds = 2000)
     {
+        if (milliseconds == 0 && (message == "正在识别…" || message == "正在取消…"))
+        {
+            ShowProcessing();
+            return;
+        }
+        if (message == "已输入")
+        {
+            ShowDone(message, milliseconds);
+            return;
+        }
         _hide.Stop();
+        StopPulse();
         NoticeText.Text = message;
-        RecordingStrip.Visibility = Visibility.Collapsed;
+        FinishButton.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Visible;
         if (!IsVisible) Present();
         if (milliseconds <= 0) return;
@@ -59,8 +104,11 @@ public partial class OverlayWindow : Window
     public void Dismiss()
     {
         _hide.Stop();
+        StopPulse();
         Hide();
     }
+
+    private void StopPulse() => _pulse?.Stop(this);
 
     private void Present()
     {
@@ -75,13 +123,17 @@ public partial class OverlayWindow : Window
         {
             var scale = Math.Max(1, GetDpiForWindow(window) / 96d);
             var x = area.Left + (area.Width - Width * scale) / 2;
-            var y = area.Bottom - (Height + 30) * scale;
+            var y = area.Bottom - (Height + 22) * scale;
             SetWindowPos(window, -1, (int)x, (int)y, 0, 0, 0x0001 | 0x0010);
         }
     }
 
     private void FinishClick(object sender, RoutedEventArgs e) => Finish?.Invoke();
-    private void DismissClick(object sender, RoutedEventArgs e) => Cancel?.Invoke();
+    private void DismissRightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        Cancel?.Invoke();
+    }
     private void OpenClick(object sender, RoutedEventArgs e) => Open?.Invoke();
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
