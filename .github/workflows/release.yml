@@ -43,21 +43,34 @@ jobs:
           $sha = ((Get-Content $shaFile -Raw).Trim() -split '\s+')[0]
           $sizeMiB = [math]::Round((Get-Item $zip).Length / 1MB, 1)
 
-          $notes = @"
+          $template = @'
           > 免费离线语音输入，支持 Windows x64。语音模型和运行时已打包，无需注册、联网或填写 API 密钥。
 
-          [**下载落字便携包**](https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/Luozi-v$version-win-x64.zip)（约 $sizeMiB MiB） · [SHA-256 校验文件](https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/Luozi-v$version-win-x64.zip.sha256)
+          [**下载落字便携包**](https://github.com/__REPO__/releases/download/__TAG__/Luozi-v__VERSION__-win-x64.zip)（约 __SIZE__ MiB） · [SHA-256 校验文件](https://github.com/__REPO__/releases/download/__TAG__/Luozi-v__VERSION__-win-x64.zip.sha256)
 
           ### 本版更新
 
-          - **01 经典纯声浪悬浮胶囊**：全新纯黑极简药丸（116×34），仅保留左侧红点与 11 根居中对称白色实时声浪，识别中收束为 3 颗呼吸白点，落字完成后短暂显示绿色勾选并自动隐退。点击胶囊可结束听写，右键或按 Esc 取消。
-          - **极简纯白桌面客户端**：主窗口、偏好设置与个人词典焕新为纯净白纸面与墨黑单色操作体系，同步更新白色触感键帽、药丸形风格分段器与单色应用/托盘图标。
+          - **01 经典纯声浪悬浮胶囊**：全新纯黑极简药丸（`116×34`），仅保留左侧红点与 11 根居中对称白色实时声浪，识别中收束为 3 颗呼吸白点，落字完成后短暂显示 `✓ 已输入` 并自动隐退。点击胶囊可结束听写，右键或按 `Esc` 取消。
+          - **极简纯白桌面客户端**：主窗口、偏好设置与个人词典焕新为纯净白纸面（`#FFFFFF`）与墨黑单色操作体系（`#111111`），同步更新白色触感键帽、药丸形风格分段器与单色应用/托盘图标。
+
+          ### 第一次听写
+
+          1. 下载 `Luozi-v__VERSION__-win-x64.zip`，完整解压，保留 `models` 文件夹。双击 **Luozi.exe**。
+          2. 等待「离线就绪」，在要输入文字的地方点一下。按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后说话。
+          3. 再按一次（或直接点击胶囊）结束，文字会写入原输入框。按 **Esc** 或右键胶囊可取消。
 
           ### 校验
 
           - 已在 Windows x64 上通过 `scripts/Publish.ps1` 构建、单元测试与 `Luozi.exe --self-test` 自检。
-          - 压缩包 SHA-256 为 ``$sha``。
-          "@
+          - 压缩包 SHA-256 为 `__SHA__`。
+          '@
+
+          $notes = $template.
+            Replace('__REPO__', $env:GITHUB_REPOSITORY).
+            Replace('__TAG__', $tag).
+            Replace('__VERSION__', $version).
+            Replace('__SIZE__', [string]$sizeMiB).
+            Replace('__SHA__', $sha)
 
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
