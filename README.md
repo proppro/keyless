@@ -20,6 +20,10 @@
 
 > **从 v0.2.1 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-Update-v0.2.1-to-v0.2.2-win-x64.zip)，按[升级说明](docs/performance.md#两种安装路径)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-v0.2.2-win-x64.7z)。
 
+## 源码体验版
+
+本分支新增输入位置复核、常用中英术语、确认后记词和按应用切换。点「整理」可对照原话处理改口、列表和邮件，也能按需连接本机 llama-server。详见[体验说明与验证边界](docs/positioning.md#体验分支的实现和验证)和[浏览器版使用说明](src/Keyless.Web/README.md)。上方正式版下载和下方截图仍对应 v0.2.2。
+
 ## 核心特性
 
 - **纯本地离线**：内置识别模型（SenseVoiceSmall + Silero VAD）与 .NET 运行时，解压即用，无需注册、联网或填写 API 密钥。

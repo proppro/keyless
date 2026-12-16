@@ -15,6 +15,23 @@ public sealed record Preferences
     public SpeechLanguage Language { get; init; } = SpeechLanguage.Mandarin;
     public bool InsertAtCursor { get; init; } = true;
     public string Device { get; init; } = "";
+    public bool TechnicalTerms { get; init; } = true;
+    public bool WeChatStyle { get; init; }
+    public bool WordStyle { get; init; }
+    public bool EditorStyle { get; init; }
+
+    public WritingStyle StyleFor(string processName)
+    {
+        if (Style == WritingStyle.Verbatim) return Style;
+        return processName.ToLowerInvariant() switch
+        {
+            "wechat" or "weixin" when WeChatStyle => WritingStyle.Chat,
+            "winword" when WordStyle => WritingStyle.Natural,
+            "code" or "code - insiders" or "devenv" or "cursor" when EditorStyle => WritingStyle.Verbatim,
+            _ => Style
+        };
+    }
+
     public WordRule[] Words { get; init; } = [];
 
     public void Validate()

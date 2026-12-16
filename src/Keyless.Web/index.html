@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>无键 · Keyless</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+  <main>
+    <header><strong>无键</strong><span id="offline">Keyless</span></header>
+    <textarea id="draft" rows="9" autocomplete="off" spellcheck="false" aria-label="听写预览" placeholder="按下「开始听写」，说完后在这里修改和复制。"></textarea>
+    <div class="tools">
+      <select id="mode" aria-label="成稿风格">
+        <option>自然</option><option>聊天</option><option>原话</option>
+      </select>
+      <button id="clear">清空</button><button id="copy">复制</button>
+    </div>
+    <p id="status" role="status">首次准备约 63 MB，语音只在本机处理。</p>
+    <footer><button hidden id="cancel">取消</button><button id="record" disabled>准备中…</button></footer>
+  </main>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

@@ -66,14 +66,19 @@
         </StackPanel>
 
         <Grid x:Name="ResultPanel" Visibility="Collapsed">
-          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="38"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="38"/></Grid.RowDefinitions>
           <TextBox x:Name="Editor" TextChanged="TextEdited" IsUndoEnabled="False" BorderThickness="0" Padding="0,4"
                    FontSize="19" TextBlock.LineHeight="32" VerticalContentAlignment="Top" TextWrapping="Wrap"
                    AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="本次听写文字"/>
-          <Grid Grid.Row="1">
+          <Button Grid.Row="1" x:Name="Learn" Click="LearnWord" HorizontalAlignment="Left"
+                  Background="{StaticResource Wash}" Foreground="{StaticResource Ink}" Visibility="Collapsed">
+            <TextBlock x:Name="LearnLabel" TextTrimming="CharacterEllipsis"/>
+          </Button>
+          <Grid Grid.Row="2">
             <TextBlock x:Name="ResultNote" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"
-                       VerticalAlignment="Center" Margin="0,0,145,0"/>
+                       VerticalAlignment="Center" Margin="0,0,235,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Content="整理" Click="Review" FontSize="13" ToolTip="查看原话、纠正改口或整理段落、列表和邮件"/>
               <Button Content="清空" Click="ClearText" FontSize="13" ToolTip="清空本次文字"/>
               <Button Click="CopyText" Foreground="{StaticResource Ink}" FontWeight="Medium" AutomationProperties.Name="复制本次文字">
                 <StackPanel Orientation="Horizontal">

@@ -1,0 +1,14 @@
+{
+  "name": "keyless-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node cache.js",
+    "dev": "vite",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "vite": "^7.3.8"
+  }
+}

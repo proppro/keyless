@@ -15,7 +15,7 @@ public sealed partial class Writing
     private readonly int[] _lengths;
     private readonly SearchValues<string>? _terms;
 
-    public Writing(IEnumerable<WordRule> rules)
+    public Writing(IEnumerable<WordRule> rules, bool technicalTerms = false)
     {
         if (rules.TryGetNonEnumeratedCount(out int count))
             _rules.EnsureCapacity(Math.Min(MaxRules, count));
@@ -34,10 +34,26 @@ public sealed partial class Writing
                 throw new ArgumentException($"「{item.Heard}」已经有写法了。");
             if (_rules.Count > MaxRules) throw new ArgumentException($"最多保存 {MaxRules} 个词条。");
         }
+        if (technicalTerms)
+        {
+            foreach (var rule in TechnicalTerms)
+                _rules.TryAdd(rule.Heard, rule);
+        }
         if (_rules.Count == 0) { _lengths = []; return; }
         _lengths = _rules.Keys.Select(key => key.Length).Distinct().OrderDescending().ToArray();
         _terms = SearchValues.Create(_rules.Keys.ToArray(), StringComparison.OrdinalIgnoreCase);
     }
+
+    private static readonly WordRule[] TechnicalTerms =
+    [
+        new("吉特哈布", "GitHub"), new("git hub", "GitHub"), new("github", "GitHub"),
+        new("codex", "Codex"), new("code x", "Codex"), new("扣德克斯", "Codex"),
+        new("api", "API"), new("a p i", "API"), new("诶皮艾", "API"),
+        new("chat gpt", "ChatGPT"), new("chatgpt", "ChatGPT"), new("open ai", "OpenAI"),
+        new("openai", "OpenAI"), new("vs code", "VS Code"), new("vscode", "VS Code")
+    ];
+
+    private static readonly HashSet<WordRule> BuiltIns = new(TechnicalTerms, ReferenceEqualityComparer.Instance);
 
     private static bool HasControl(string value)
     {
@@ -82,6 +98,8 @@ public sealed partial class Writing
                 int end = pos + length;
                 if (pos > 0 && InWord(rule.Heard[0]) && InWord(input[pos - 1])) continue;
                 if (end < input.Length && InWord(rule.Heard[^1]) && InWord(input[end])) continue;
+                // Do not change URLs, file names, addresses or qualified identifiers.
+                if (BuiltIns.Contains(rule) && IsIdentifier(input, pos, end)) continue;
                 match = rule;
                 break;
             }
@@ -98,6 +116,11 @@ public sealed partial class Writing
         }
         return output is null ? input : output.Append(input, pending, input.Length - pending).ToString();
     }
+
+    private static bool IsIdentifier(string input, int start, int end) =>
+        start > 0 && "./@\\-".Contains(input[start - 1]) ||
+        end < input.Length && ("/@\\-".Contains(input[end]) ||
+            input[end] == '.' && end + 1 < input.Length && InWord(input[end + 1]));
 
     private static bool InWord(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
 

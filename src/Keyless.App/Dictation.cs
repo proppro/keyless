@@ -30,7 +30,7 @@ public partial class MainWindow
 
     private void OnShortcut()
     {
-        if (_settings != null || _closing) return;
+        if (_reviewing || _settings != null || _closing) return;
         if (_session != null)
         {
             if (!_session.Hold) EndListening(false);
@@ -56,8 +56,11 @@ public partial class MainWindow
     internal async Task BeginListeningAsync(bool shortcut)
     {
         if (_closing || _session != null || _engine is null || _loading || _settings != null) return;
-        var external = shortcut && !InputTarget.IsOwnWindow();
-        var target = external && _prefs.InsertAtCursor ? InputTarget.Capture() : null;
+        var window = shortcut ? InputTarget.GetForegroundWindow() : 0;
+        var external = shortcut && !InputTarget.IsOwnWindow(window);
+        using var target = external && _prefs.InsertAtCursor ? InputTarget.Capture(window) : null;
+        var style = external && (_prefs.WeChatStyle || _prefs.WordStyle || _prefs.EditorStyle)
+            ? _prefs.StyleFor(InputTarget.ApplicationName(window)) : _prefs.Style;
         var engine = _engine;
         Notify("");
         _overlay.Dismiss();
@@ -92,27 +95,36 @@ public partial class MainWindow
                 return;
             }
 
-            var text = _writing.Format(raw, _prefs.Style);
-            var delivery = target is null ? DeliveryResult.Preview : await target.TryInsertAsync(text, token);
+            var text = _writing.Format(raw, style);
+            var delivery = target is null ? DeliveryResult.Preview :
+                await target.TryInsertAsync(text, token, () => _hotkeys?.IsTriggerDown == true);
             token.ThrowIfCancellationRequested();
             if (_closing) return;
+            _resultStyle = style;
             _raw = raw;
             _hasResult = true;
             SetEditor(text);
+            if (style != WritingStyle.Verbatim && Revision.Correct(text) != text)
+                Notify("检测到改口，点击「整理」核对修正。", false);
             var status = delivery switch
             {
-                DeliveryResult.Inserted => "已输入",
+                DeliveryResult.Inserted => "已提交输入",
+                DeliveryResult.Blocked => "系统未接收输入",
                 DeliveryResult.Preview => "仅预览",
                 DeliveryResult.FocusChanged => "输入位置已改变",
                 DeliveryResult.CannotVerify => "未确认输入框",
                 DeliveryResult.ModifiersHeld => "组合键未松开",
                 DeliveryResult.ManualOnly => "请手动复制",
-                _ => "请检查输入结果"
+                _ => "可能缺字，请先核对"
             };
-            ResultNote.Text = $"{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
+            var scene = style == _prefs.Style ? "" : style switch
+            {
+                WritingStyle.Chat => "聊天 · ", WritingStyle.Natural => "自然 · ", _ => "原话 · "
+            };
+            ResultNote.Text = $"{scene}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
             if (delivery is DeliveryResult.Inserted)
             {
-                if (session.ShowOverlay) _overlay.ShowNotice("已输入", 850);
+                if (session.ShowOverlay) _overlay.ShowDone(status, 850);
             }
             else if (session.ShowOverlay)
             {

@@ -45,7 +45,7 @@ internal static class InputChecks
                     $"No input attempted: test host active={host.IsActive}, foreground={InputTarget.GetForegroundWindow() == hwnd}, field focused={Keyboard.FocusedElement == expected}.");
             }
             CheckFocus(recipient);
-            var destination = InputTarget.Capture();
+            using var destination = InputTarget.Capture();
             var strip = new OverlayWindow();
             try
             {
@@ -64,16 +64,25 @@ internal static class InputChecks
             UiChecks.Require(recipient.Text == "前" + sample + "后", "Text did not arrive at the caret.");
             Console.WriteLine("Unicode text arrived at the original caret.");
 
-            var changed = InputTarget.Capture();
+            using var changed = InputTarget.Capture();
             await Task.Delay(120);
             other.Focus();
             CheckFocus(other);
             outcome = await changed.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
                 "Control focus change was not respected.");
+            using var returned = InputTarget.Capture();
+            await Task.Delay(120);
+            recipient.Focus();
+            other.Focus();
+            await Task.Delay(120);
+            outcome = await returned.TryInsertAsync(sample, default);
+            UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
+                "Returning to the original field must not restore permission.");
             password.Focus();
             CheckFocus(password);
-            outcome = await InputTarget.Capture().TryInsertAsync(sample, default);
+            using var secret = InputTarget.Capture();
+            outcome = await secret.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.CannotVerify && password.SecurePassword.Length == 0,
                 "Password exclusion failed.");
             Console.WriteLine("Focus change and password checks passed.");

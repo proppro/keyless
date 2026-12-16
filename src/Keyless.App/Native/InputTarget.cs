@@ -5,31 +5,74 @@ using Keyless.Core;
 namespace Keyless.App.Native;
 
 /// <summary>Check identity and editability only. Never read the text of a focused control.</summary>
-internal sealed class InputTarget
+internal sealed class InputTarget : IDisposable
 {
     private readonly nint _window;
     private readonly nint _focus;
     private readonly uint _process;
     private readonly Task<int[]?> _identity;
-    private bool _lost;
+    private bool _lost, _attempted;
+    private readonly WinEvent _observer;
+    private readonly nint _foregroundHook, _focusHook;
+
+    // Out-of-context events arrive on the installing dispatcher thread, including
+    // changes between virtual controls that share a browser's native HWND.
+    private delegate void WinEvent(nint hook, uint kind, nint hwnd, int obj, int child, uint thread, uint time);
+    [DllImport("user32.dll")]
+    private static extern nint SetWinEventHook(uint min, uint max, nint module, WinEvent callback,
+        uint process, uint thread, uint flags);
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(nint hook);
+
+    public void Dispose()
+    {
+        if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
+        if (_focusHook != 0) UnhookWinEvent(_focusHook);
+        GC.KeepAlive(_observer);
+    }
+
+    public static string ApplicationName(nint window)
+    {
+        GetWindowThreadProcessId(window, out var pid);
+        if (pid == 0) return "";
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+            return process.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return "";
+        }
+    }
 
     private InputTarget(nint window, nint focus, uint process)
     {
         _window = window;
         _focus = focus;
         _process = process;
-        _identity = IdentifyAsync();
+        const uint foreground = 3, focusChanged = 0x8005;
+        _observer = (_, kind, hwnd, _, _, _, _) =>
+        {
+            if (kind == focusChanged || hwnd != _window) _lost = true;
+        };
+        _foregroundHook = SetWinEventHook(foreground, foreground, 0, _observer, 0, 0, 0);
+        if (process != 0) _focusHook = SetWinEventHook(focusChanged, focusChanged, 0, _observer, process, 0, 0);
+        _identity = _focusHook == 0 || _foregroundHook == 0 ? Task.FromResult<int[]?>(null) : IdentifyAsync();
     }
 
-    public static bool IsOwnWindow()
+    public static bool IsOwnWindow() => IsOwnWindow(GetForegroundWindow());
+
+    public static bool IsOwnWindow(nint window)
     {
-        GetWindowThreadProcessId(GetForegroundWindow(), out var process);
+        GetWindowThreadProcessId(window, out var process);
         return process == Environment.ProcessId;
     }
 
-    public static InputTarget Capture()
+    public static InputTarget Capture() => Capture(GetForegroundWindow());
+
+    public static InputTarget Capture(nint window)
     {
-        var window = GetForegroundWindow();
         var thread = GetWindowThreadProcessId(window, out var process);
         return new(window, FocusOf(thread), process);
     }
@@ -43,8 +86,11 @@ internal sealed class InputTarget
             || _focus == 0 || _focus != FocusOf(thread);
     }
 
-    public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation)
+    public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation, Func<bool>? triggerDown = null)
     {
+        if (_attempted) return DeliveryResult.ManualOnly;
+        _attempted = true;
+        bool KeysHeld() => ModifiersHeld() || triggerDown?.Invoke() == true;
         if (!TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
         ObserveFocus();
         if (_lost) return DeliveryResult.FocusChanged;
@@ -52,8 +98,8 @@ internal sealed class InputTarget
         if (before is null) return DeliveryResult.CannotVerify;
 
         // The shortcut can still be held down when a short phrase is already decoded.
-        for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, cancellation);
-        if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+        for (int i = 0; i < 40 && KeysHeld(); i++) await Task.Delay(20, cancellation);
+        if (KeysHeld()) return DeliveryResult.ModifiersHeld;
         var now = await IdentifyAsync();
         if (now is null || !before.SequenceEqual(now)) return DeliveryResult.FocusChanged;
         var events = new Input[text.Length * 2];
@@ -65,9 +111,9 @@ internal sealed class InputTarget
         cancellation.ThrowIfCancellationRequested();
         ObserveFocus();
         if (_lost) return DeliveryResult.FocusChanged;
-        if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+        if (KeysHeld()) return DeliveryResult.ModifiersHeld;
         uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
-        return sent == events.Length ? DeliveryResult.Inserted : DeliveryResult.Incomplete;
+        return TextDelivery.Submission(sent, events.Length);
     }
 
     private async Task<int[]?> IdentifyAsync()
@@ -79,7 +125,8 @@ internal sealed class InputTarget
             {
                 var element = AutomationElement.FocusedElement;
                 if (element is null || element.Current.ProcessId != _process
-                    || element.Current.IsPassword || !element.Current.IsEnabled) return null;
+                    || element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false
+                    || !element.Current.HasKeyboardFocus || !element.Current.IsEnabled) return null;
                 var type = element.Current.ControlType;
                 if (type != ControlType.Edit && type != ControlType.Document && type != ControlType.ComboBox)
                     return null;
@@ -110,7 +157,7 @@ internal sealed class InputTarget
     private static nint FocusOf(uint thread)
     {
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        return thread != 0 && GetGUIThreadInfo(thread, ref info) ? info.Focus : 0;
+        return thread != 0 && GetGUIThreadInfo(thread, ref info) && (info.Flags & 0x1e) == 0 ? info.Focus : 0;
     }
 
     // Windows x64 INPUT contains a 32-byte union, aligned after the 4-byte type.

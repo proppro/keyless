@@ -43,12 +43,13 @@ public partial class MainWindow : Window
         _newInput = createInput;
         _useShell = useShell;
         _prefs = _store.Load(out bool recovered);
-        _writing = new Writing(_prefs.Words);
+        _writing = new Writing(_prefs.Words, _prefs.TechnicalTerms);
         InitializeComponent();
         _overlay.Finish += () => EndListening(false);
         _overlay.Cancel += () => EndListening(true);
         _overlay.Open += Restore;
         _ticker.Tick += Tick;
+        _suggest.Tick += (_, _) => { _suggest.Stop(); OfferWord(); };
         RenderMode();
         RenderHint();
         if (recovered) Notify("原设置无法读取，已临时使用默认设置。");
@@ -203,6 +204,10 @@ public partial class MainWindow : Window
     private void SetEditor(string text)
     {
         _rendering = true;
+        _suggest.Stop();
+        _baseline = text;
+        _lastLearned = null;
+        Learn.Visibility = Visibility.Collapsed;
         Editor.Text = text;
         Editor.ScrollToHome();
         CopyLabel.Text = "复制";
@@ -214,6 +219,9 @@ public partial class MainWindow : Window
     {
         if (_rendering || !_hasResult) return;
         _edited = true;
+        _suggest.Stop();
+        if (_lastLearned is null) Learn.Visibility = Visibility.Collapsed;
+        _suggest.Start();
         ResultNote.Text = "已手动编辑";
         CopyLabel.Text = "复制";
     }
@@ -253,6 +261,7 @@ public partial class MainWindow : Window
             Notify(error);
             return;
         }
+        _resultStyle = style;
         Reformat();
     }
 
@@ -264,7 +273,7 @@ public partial class MainWindow : Window
             return;
         }
         if (!_hasResult) return;
-        var output = _writing.Format(_raw, _prefs.Style);
+        var output = _writing.Format(_raw, _resultStyle);
         if (Editor.Text != output)
         {
             SetEditor(output);
@@ -281,7 +290,8 @@ public partial class MainWindow : Window
         {
             _store.Save(next);
             // SettingsWindow creates a fresh array on dictionary edits. Keep the index on style changes.
-            if (!ReferenceEquals(_prefs.Words, next.Words)) _writing = new Writing(next.Words);
+            if (!ReferenceEquals(_prefs.Words, next.Words) || next.TechnicalTerms != _prefs.TechnicalTerms)
+                _writing = new Writing(next.Words, next.TechnicalTerms);
             _prefs = next;
             _bindFailed = _hotkeys is { Ready: false };
             return null;
@@ -299,7 +309,7 @@ public partial class MainWindow : Window
     private async void ShowSettings(bool words)
     {
         Restore();
-        if (_settings != null || _loading || _session != null || _closing) return;
+        if (_reviewing || _settings != null || _loading || _session != null || _closing) return;
         var original = _prefs;
         _settings = new SettingsWindow(_prefs, words, next => Apply(next, !words)) { Owner = this };
         var saved = _settings.ShowDialog() == true;
@@ -308,7 +318,12 @@ public partial class MainWindow : Window
         if (saved)
         {
             Notify("");
-            if (words) Reformat();
+            if (words || original.TechnicalTerms != _prefs.TechnicalTerms)
+            {
+                _lastLearned = null;
+                OfferWord();
+                Reformat();
+            }
             if (original.Language != _prefs.Language) { await LoadEngineAsync(); return; }
         }
         RenderIdle();

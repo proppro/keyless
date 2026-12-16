@@ -25,6 +25,7 @@ public partial class SettingsWindow : Window
         _words = new(current.Words);
         if (wordsOnly)
         {
+            Transfer.Visibility = Visibility.Visible;
             Title = TitleText.Text = "个人词典";
             Options.Visibility = Visibility.Collapsed;
             DictionaryPanel.Visibility = Visibility.Visible;
@@ -34,6 +35,10 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        Terms.IsChecked = current.TechnicalTerms;
+        Chat.IsChecked = current.WeChatStyle;
+        Office.IsChecked = current.WordStyle;
+        Code.IsChecked = current.EditorStyle;
         var devices = MicDevice.Available();
         KeysChoice.ItemsSource = ShortcutSpec.All;
         KeysChoice.SelectedItem = ShortcutSpec.Get(current.Shortcut);
@@ -123,6 +128,37 @@ public partial class SettingsWindow : Window
         else RefreshList();
     }
 
+    private void Import(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "无键词典|*.json" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            if (new FileInfo(dialog.FileName).Length > 512 * 1024) throw new ArgumentException("词典文件过大。");
+            var merged = Revision.Import(_words, File.ReadAllBytes(dialog.FileName));
+            foreach (var item in merged.Skip(_words.Count)) _words.Add(item);
+            ShowError("");
+            RefreshList();
+        }
+        catch (ArgumentException ex) { ShowError(ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            ShowError("无法导入，请检查词典文件。");
+        }
+    }
+
+    private void Export(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "无键词典|*.json", FileName = "Keyless-Words.json" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllBytes(dialog.FileName, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(_words));
+            ShowError("");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("无法写入词典文件。"); }
+    }
+
     private void Discard(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void Save(object sender, RoutedEventArgs e)
@@ -131,6 +167,10 @@ public partial class SettingsWindow : Window
             && !CommitEntry()) return;
         var next = _wordsOnly ? _current with { Words = [.. _words] } : _current with
         {
+            WeChatStyle = Chat.IsChecked == true,
+            WordStyle = Office.IsChecked == true,
+            EditorStyle = Code.IsChecked == true,
+            TechnicalTerms = Terms.IsChecked == true,
             Shortcut = ((ShortcutSpec)KeysChoice.SelectedItem).Value,
             Trigger = (ActivationMode)TriggerChoice.SelectedIndex,
             Device = ((MicDevice)DeviceChoice.SelectedItem).Id,
