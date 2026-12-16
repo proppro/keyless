@@ -1,0 +1,85 @@
+name: Capture Windows UI Screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture-ui:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Download verified models and test sample
+        shell: pwsh
+        run: .\scripts\Get-Models.ps1 -WithSamples
+
+      - name: Build solution
+        shell: pwsh
+        run: |
+          dotnet restore .\Luozi.slnx --locked-mode --nologo
+          dotnet build .\Luozi.slnx -c Release --no-restore -warnaserror --nologo
+
+      - name: Run real Windows WPF UI checks and capture screenshots
+        shell: pwsh
+        run: |
+          $probe = '.\tools\Luozi.Probe\bin\Release\net10.0-windows\win-x64\Luozi.Probe.exe'
+          $wav = (Resolve-Path '.local\sherpa-onnx-*-17\test_wavs\zh.wav').Path
+          $shots = '.local\ui-shots'
+          & $probe --ui $wav $shots
+          if ($LASTEXITCODE -ne 0) { throw "UiChecks failed with exit code $LASTEXITCODE" }
+
+          Copy-Item -LiteralPath (Join-Path $shots 'desktop-150.png') -Destination 'docs/images/main.png' -Force
+          Copy-Item -LiteralPath (Join-Path $shots 'dictionary.png') -Destination 'docs/images/dictionary.png' -Force
+          Copy-Item -LiteralPath (Join-Path $shots 'preferences.png') -Destination 'docs/images/preferences.png' -Force
+
+          # Auto-crop transparent margins around the 01 floating capsule while preserving its soft drop shadow
+          Add-Type -AssemblyName System.Drawing
+          $srcPath = (Resolve-Path (Join-Path $shots 'strip.png')).Path
+          $src = [System.Drawing.Bitmap]::new($srcPath)
+          try {
+            $minX = $src.Width; $minY = $src.Height; $maxX = 0; $maxY = 0
+            for ($y = 0; $y -lt $src.Height; $y++) {
+              for ($x = 0; $x -lt $src.Width; $x++) {
+                if ($src.GetPixel($x, $y).A -gt 4) {
+                  if ($x -lt $minX) { $minX = $x }
+                  if ($y -lt $minY) { $minY = $y }
+                  if ($x -gt $maxX) { $maxX = $x }
+                  if ($y -gt $maxY) { $maxY = $y }
+                }
+              }
+            }
+            $pad = 8
+            $rx = [Math]::Max(0, $minX - $pad)
+            $ry = [Math]::Max(0, $minY - $pad)
+            $rw = [Math]::Min($src.Width - $rx, ($maxX - $minX + 1) + 2 * $pad)
+            $rh = [Math]::Min($src.Height - $ry, ($maxY - $minY + 1) + 2 * $pad)
+            $crop = $src.Clone([System.Drawing.Rectangle]::new($rx, $ry, $rw, $rh), $src.PixelFormat)
+            try {
+              $destPath = Join-Path (Get-Location) 'docs/images/voice-bar.png'
+              $crop.Save($destPath, [System.Drawing.Imaging.ImageFormat]::Png)
+              Write-Host "Saved trimmed voice-bar.png (${rw}x${rh})"
+            } finally { $crop.Dispose() }
+          } finally { $src.Dispose() }
+
+      - name: Commit updated screenshots
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images/main.png docs/images/voice-bar.png docs/images/dictionary.png docs/images/preferences.png
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "Update v0.2.0 Windows WPF UI screenshots [skip ci]"
+            git push
+          } else {
+            Write-Host "No screenshot changes."
+          }
