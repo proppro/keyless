@@ -1,9 +1,6 @@
 name: Capture Windows UI Screenshots
 
 on:
-  push:
-    branches:
-      - brand/keyless
   workflow_dispatch:
 
 permissions:
