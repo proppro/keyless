@@ -7,7 +7,8 @@
 [下载 Windows x64 正式版 (v0.2.1)](https://github.com/proppro/keyless/releases/download/v0.2.1/Keyless-v0.2.1-win-x64.zip) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
 [实测报告](docs/verification.md) ·
-[设计规范](DESIGN.md)
+[设计规范](DESIGN.md) ·
+[产品对比与规划](docs/positioning.md)
 
 <br/>
 
@@ -16,6 +17,8 @@
 </div>
 
 ---
+
+> **v0.2.2 性能候选版** 保留 v0.2.1 的界面、离线模型和输入规则。上面的下载链接仍是已发布的 v0.2.1。查看[性能对比、差分更新和本机占用](docs/performance.md)。
 
 ## 核心特性
 
@@ -67,7 +70,7 @@
 
 ## 实测表现与数据说明
 
-- **识别与速度**：在 945 段公开普通话测试集上字错率为 **8.32%**；20 句合成短语送完最后一包音频后，返回文字延迟中位数约 **103 ms**（详见 [docs/verification.md](docs/verification.md)）。
+- [原版测试](docs/verification.md)使用 945 段普通话朗读录音，字错率为 **8.32%**。在同机交替回放合成短句的[新版对比测试](docs/performance.md)中，送完最后一包音频后的引擎等待时间 P50 从 121.8 ms 降至 88.3 ms。
 - **本地存储**：仅将偏好设置与词典保存在 `%LOCALAPPDATA%\Keyless\settings.json`，退出即清空暂存成稿。
 - **边界提示**：单次最长录音 5 分钟，支持中文优先及中/英/日/韩/粤自动识别；焦点切换、密码框或部分自绘/管理员权限窗口会自动退回主窗口供手动复制。当前版本未做代码签名。
 
