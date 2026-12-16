@@ -30,6 +30,59 @@ jobs:
         shell: pwsh
         run: .\scripts\Publish.ps1
 
+      - name: Fetch the v0.2.1 update base
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -ne '0.2.2') { return }
+          gh release download v0.2.1 -p Keyless-v0.2.1-win-x64.zip -D .local
+          if ($LASTEXITCODE) { throw 'Could not fetch the update base.' }
+          $base = Resolve-Path .local/Keyless-v0.2.1-win-x64.zip
+          if ((Get-FileHash -LiteralPath $base).Hash -ne 'C9C426F126BF39CABC3245C74C92A4A219ECC9410CD813AF777DC617FDA26867') {
+            throw 'Unexpected v0.2.1 archive.'
+          }
+          [IO.Compression.ZipFile]::ExtractToDirectory($base.Path, (Join-Path $PWD '.local/previous'))
+
+      - name: Verify the portable archives and offline upgrade
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -ne '0.2.2') { return }
+          $folder = "artifacts/Keyless-v$version-win-x64"
+          $delta = "artifacts/Keyless-Update-v0.2.1-to-v$version-win-x64.zip"
+          .\scripts\Test-KeylessUpdate.ps1
+          .\scripts\New-KeylessUpdate.ps1 -Previous .local/previous -Current $folder -OutputZip $delta
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $delta).Path, (Join-Path $PWD '.local/patch'))
+          .\.local\patch\Expand-KeylessUpdate.ps1 -Previous .local/previous -Destination .local/upgraded
+
+          $seven = Join-Path $PWD "$folder.7z"
+          Push-Location -LiteralPath $folder
+          try {
+            7z.exe a -t7z -mx=5 -mmt=2 $seven '.\*'
+            if ($LASTEXITCODE) { throw '7z creation failed.' }
+          } finally { Pop-Location }
+          $digest = (Get-FileHash -LiteralPath $seven).Hash.ToLowerInvariant()
+          "$digest  $([IO.Path]::GetFileName($seven))" | Set-Content -LiteralPath "$seven.sha256" -Encoding ascii
+          7z.exe x $seven '-o.local/seven' -y
+          if ($LASTEXITCODE) { throw '7z extraction failed.' }
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path "$folder.zip").Path, (Join-Path $PWD '.local/zip'))
+          $root = (Resolve-Path $folder).Path
+          $files = @(Get-ChildItem -LiteralPath $root -Recurse -File)
+          foreach ($copy in '.local/upgraded', '.local/zip', '.local/seven') {
+            if (@(Get-ChildItem -LiteralPath $copy -Recurse -File).Count -ne $files.Count) { throw "File count mismatch in $copy" }
+            foreach ($file in $files) {
+              $name = [IO.Path]::GetRelativePath($root, $file.FullName)
+              if ((Get-FileHash -LiteralPath (Join-Path $copy $name)).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
+                throw "File mismatch in $copy for $name"
+              }
+            }
+          }
+          $check = Start-Process .\.local\upgraded\Keyless.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
+          if (!$check.WaitForExit(60000) -or $check.ExitCode -ne 0) { throw 'Upgrade self-test failed.' }
+          Write-Host "All three distributions verified ($($files.Count) files each)."
+
       - name: Publish GitHub Release
         shell: pwsh
         env:
@@ -38,48 +91,17 @@ jobs:
         run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } elseif ($env:INPUT_TAG) { $env:INPUT_TAG } else { "v$version" }
-          $zip = "artifacts/Keyless-v$version-win-x64.zip"
-          $shaFile = "$zip.sha256"
-          $sha = ((Get-Content $shaFile -Raw).Trim() -split '\s+')[0]
-          $sizeMiB = [math]::Round((Get-Item $zip).Length / 1MB, 1)
-
-          $template = @'
-          > 免费离线语音输入，支持 Windows x64。语音模型和运行时已打包，无需注册、联网或填写 API 密钥。
-
-          [**下载无键便携包**](https://github.com/__REPO__/releases/download/__TAG__/Keyless-v__VERSION__-win-x64.zip)（约 __SIZE__ MiB） · [SHA-256 校验文件](https://github.com/__REPO__/releases/download/__TAG__/Keyless-v__VERSION__-win-x64.zip.sha256)
-
-          ### 本版更新
-
-          - **全新品牌「无键 · Keyless」**：全面完成品牌、程序集、可执行文件（`Keyless.exe`）、图标与仓库名称（`proppro/keyless`）升级，配置路径更新为 `%LOCALAPPDATA%\Keyless\settings.json`。
-          - **01 经典纯声浪悬浮胶囊**：纯黑极简药丸（`116×34`），仅保留左侧红点与 11 根居中对称白色实时声浪，识别中收束为 3 颗呼吸白点，输入完成后短暂显示 `✓ 已输入` 并自动隐退。点击胶囊可结束听写，右键或按 `Esc` 取消。
-          - **极简纯白桌面客户端**：主窗口、偏好设置与个人词典采用纯净白纸面（`#FFFFFF`）与墨黑单色操作体系（`#111111`），配白色触感键帽与药丸形风格分段器。
-
-          ### 第一次听写
-
-          1. 下载 `Keyless-v__VERSION__-win-x64.zip`，完整解压，保留 `models` 文件夹。双击 **Keyless.exe**。
-          2. 等待「离线就绪」，在要输入文字的地方点一下。按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后说话。
-          3. 再按一次（或直接点击胶囊）结束，文字会写入原输入框。按 **Esc** 或右键胶囊可取消。
-
-          ### 校验
-
-          - 已在 Windows x64 上通过 `scripts/Publish.ps1` 构建、单元测试与 `Keyless.exe --self-test` 自检。
-          - 压缩包 SHA-256 为 `__SHA__`。
-          '@
-
-          $notes = $template.
-            Replace('__REPO__', $env:GITHUB_REPOSITORY).
-            Replace('__TAG__', $tag).
-            Replace('__VERSION__', $version).
-            Replace('__SIZE__', [string]$sizeMiB).
-            Replace('__SHA__', $sha)
-
-          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
-          Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8
-
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip $shaFile --clobber
-            gh release edit $tag --title "无键 Keyless $tag · Windows 离线正式版" --notes-file $notesPath --prerelease=false --latest
-          } else {
-            gh release create $tag $zip $shaFile --target $env:GITHUB_SHA --title "无键 Keyless $tag · Windows 离线正式版" --notes-file $notesPath --latest
+          if ($tag -ne "v$version") { throw 'Release tag and project version differ.' }
+          $bundle = "artifacts/Keyless-$tag-win-x64"
+          $archives = @("$bundle.zip")
+          if ($version -eq '0.2.2') { $archives += @("$bundle.7z", "artifacts/Keyless-Update-v0.2.1-to-$tag-win-x64.zip") }
+          $files = foreach ($archive in $archives) {
+            $hash = (Get-FileHash -LiteralPath $archive).Hash
+            if ($hash -ne ((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim() -split '\s+')[0]) { throw "Checksum mismatch for $archive" }
+            $archive
+            "$archive.sha256"
           }
+          $notes = "docs/releases/$tag.md"
+          $options = if (Test-Path -LiteralPath $notes) { @('--notes-file', $notes) } else { @('--generate-notes') }
+          gh release create $tag @files --target $env:GITHUB_SHA --title "无键 Keyless $tag · Windows 离线正式版" @options --latest
+          if ($LASTEXITCODE) { throw 'Release creation failed.' }

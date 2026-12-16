@@ -4,9 +4,9 @@
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 Windows x64 正式版 (v0.2.1)](https://github.com/proppro/keyless/releases/download/v0.2.1/Keyless-v0.2.1-win-x64.zip) ·
+[下载 Windows x64 正式版 (v0.2.2)](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-v0.2.2-win-x64.zip) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
-[实测报告](docs/verification.md) ·
+[性能实测](docs/performance.md) ·
 [设计规范](DESIGN.md) ·
 [产品对比与规划](docs/positioning.md)
 
@@ -18,7 +18,7 @@
 
 ---
 
-> **v0.2.2 性能候选版** 保留 v0.2.1 的界面、离线模型和输入规则。上面的下载链接仍是已发布的 v0.2.1。查看[性能对比、差分更新和本机占用](docs/performance.md)。
+> **从 v0.2.1 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-Update-v0.2.1-to-v0.2.2-win-x64.zip)，按[升级说明](docs/performance.md#两种安装路径)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-v0.2.2-win-x64.7z)。
 
 ## 核心特性
 
@@ -52,7 +52,7 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.1) 下载 `Keyless-v0.2.1-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
+1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.2) 下载 `Keyless-v0.2.2-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
 2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 
