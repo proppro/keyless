@@ -4,8 +4,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Deterministic>true</Deterministic>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Authors>proppro</Authors>
-    <RepositoryUrl>https://github.com/proppro/luozi</RepositoryUrl>
+    <RepositoryUrl>https://github.com/proppro/keyless</RepositoryUrl>
   </PropertyGroup>
 </Project>

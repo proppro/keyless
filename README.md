@@ -4,8 +4,8 @@
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 Windows x64 正式版](https://github.com/proppro/luozi/releases/latest) ·
-[全部发行版](https://github.com/proppro/luozi/releases) ·
+[下载 Windows x64 正式版 (v0.2.1)](https://github.com/proppro/keyless/releases/download/v0.2.1/Keyless-v0.2.1-win-x64.zip) ·
+[全部发行版](https://github.com/proppro/keyless/releases) ·
 [实测报告](docs/verification.md) ·
 [设计规范](DESIGN.md)
 
@@ -49,7 +49,7 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/proppro/luozi/releases/latest) 下载最新的 Windows x64 便携包，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**（早期 `v0.2.0` 及之前版本为 `Luozi.exe`）。
+1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.1) 下载 `Keyless-v0.2.1-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
 2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 

@@ -50,8 +50,9 @@ jobs:
 
           ### 本版更新
 
-          - **01 经典纯声浪悬浮胶囊**：全新纯黑极简药丸（`116×34`），仅保留左侧红点与 11 根居中对称白色实时声浪，识别中收束为 3 颗呼吸白点，输入完成后短暂显示 `✓ 已输入` 并自动隐退。点击胶囊可结束听写，右键或按 `Esc` 取消。
-          - **极简纯白桌面客户端**：主窗口、偏好设置与个人词典焕新为纯净白纸面（`#FFFFFF`）与墨黑单色操作体系（`#111111`），同步更新白色触感键帽、药丸形风格分段器与单色应用/托盘图标。
+          - **全新品牌「无键 · Keyless」**：全面完成品牌、程序集、可执行文件（`Keyless.exe`）、图标与仓库名称（`proppro/keyless`）升级，配置路径更新为 `%LOCALAPPDATA%\Keyless\settings.json`。
+          - **01 经典纯声浪悬浮胶囊**：纯黑极简药丸（`116×34`），仅保留左侧红点与 11 根居中对称白色实时声浪，识别中收束为 3 颗呼吸白点，输入完成后短暂显示 `✓ 已输入` 并自动隐退。点击胶囊可结束听写，右键或按 `Esc` 取消。
+          - **极简纯白桌面客户端**：主窗口、偏好设置与个人词典采用纯净白纸面（`#FFFFFF`）与墨黑单色操作体系（`#111111`），配白色触感键帽与药丸形风格分段器。
 
           ### 第一次听写
 
@@ -78,7 +79,7 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $zip $shaFile --clobber
-            gh release edit $tag --title "无键 $tag · 01 纯声浪胶囊与极简纯白界面" --notes-file $notesPath --prerelease=false --latest
+            gh release edit $tag --title "无键 Keyless $tag · Windows 离线正式版" --notes-file $notesPath --prerelease=false --latest
           } else {
-            gh release create $tag $zip $shaFile --target $env:GITHUB_SHA --title "无键 $tag · 01 纯声浪胶囊与极简纯白界面" --notes-file $notesPath --latest
+            gh release create $tag $zip $shaFile --target $env:GITHUB_SHA --title "无键 Keyless $tag · Windows 离线正式版" --notes-file $notesPath --latest
           }

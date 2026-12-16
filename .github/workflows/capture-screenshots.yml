@@ -78,7 +78,7 @@ jobs:
           git add docs/images/main.png docs/images/voice-bar.png docs/images/dictionary.png docs/images/preferences.png
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
-            git commit -m "Update v0.2.0 Windows WPF UI screenshots [skip ci]"
+            git commit -m "Update Windows WPF UI screenshots [skip ci]"
             git push
           } else {
             Write-Host "No screenshot changes."
