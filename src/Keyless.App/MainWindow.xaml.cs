@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly bool _useShell;
     private readonly OverlayWindow _overlay = new();
     private Preferences _prefs;
+    private Writing _writing;
     private SpeechEngine? _engine;
     internal bool EngineReady => _engine is not null;
     private Hotkeys? _hotkeys;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         _newInput = createInput;
         _useShell = useShell;
         _prefs = _store.Load(out bool recovered);
+        _writing = new Writing(_prefs.Words);
         InitializeComponent();
         _overlay.Finish += () => EndListening(false);
         _overlay.Cancel += () => EndListening(true);
@@ -262,7 +264,7 @@ public partial class MainWindow : Window
             return;
         }
         if (!_hasResult) return;
-        var output = new Writing(_prefs.Words).Format(_raw, _prefs.Style);
+        var output = _writing.Format(_raw, _prefs.Style);
         if (Editor.Text != output)
         {
             SetEditor(output);
@@ -278,6 +280,8 @@ public partial class MainWindow : Window
         try
         {
             _store.Save(next);
+            // SettingsWindow creates a fresh array on dictionary edits. Keep the index on style changes.
+            if (!ReferenceEquals(_prefs.Words, next.Words)) _writing = new Writing(next.Words);
             _prefs = next;
             _bindFailed = _hotkeys is { Ready: false };
             return null;

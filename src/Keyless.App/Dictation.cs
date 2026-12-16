@@ -20,6 +20,7 @@ public partial class MainWindow
         public Stopwatch FinishTime { get; } = new();
         public bool ShowOverlay { get; set; } = overlay;
         public bool Hold { get; } = hold;
+        public int DisplayedSecond { get; set; }
         public string? Fault { get; set; }
     }
 
@@ -91,7 +92,7 @@ public partial class MainWindow
                 return;
             }
 
-            var text = new Writing(_prefs.Words).Format(raw, _prefs.Style);
+            var text = _writing.Format(raw, _prefs.Style);
             var delivery = target is null ? DeliveryResult.Preview : await target.TryInsertAsync(text, token);
             token.ThrowIfCancellationRequested();
             if (_closing) return;
@@ -217,9 +218,14 @@ public partial class MainWindow
             EndListening(false);
             return;
         }
-        var time = session.Clock.Elapsed.ToString(@"mm\:ss");
-        ClockText.Text = time;
-        InputMeter.Push(session.Input.Level);
-        if (session.ShowOverlay) _overlay.UpdateLevel(session.Input.Level, time);
+        var elapsed = session.Clock.Elapsed;
+        if (session.DisplayedSecond != (int)elapsed.TotalSeconds)
+        {
+            session.DisplayedSecond = (int)elapsed.TotalSeconds;
+            ClockText.Text = elapsed.ToString(@"mm\:ss");
+        }
+        float level = session.Input.Level;
+        InputMeter.Push(level);
+        if (session.ShowOverlay) _overlay.UpdateLevel(level, ClockText.Text);
     }
 }

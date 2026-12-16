@@ -11,6 +11,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--perf", var folder, var samples])
+            return Performance.RunAsync(folder, samples).GetAwaiter().GetResult();
         if (args is ["--ui", var wave, var output]) return UiChecks.Run(wave, output);
         if (args is ["--latency", var modelPath, var wavPath])
             return Latency.RunAsync(modelPath, wavPath).GetAwaiter().GetResult();

@@ -13,6 +13,7 @@ public partial class OverlayWindow : Window
 {
     private readonly DispatcherTimer _hide = new();
     private Storyboard? _pulse;
+    private string? _displayedTime;
     public event Action? Finish;
     public event Action? Cancel;
     public event Action? Open;
@@ -47,6 +48,8 @@ public partial class OverlayWindow : Window
     public void UpdateLevel(float value, string time)
     {
         Meter.Push(value);
+        if (time == _displayedTime) return;
+        _displayedTime = time;
         FinishButton.ToolTip = $"{time} · 点击结束听写 · 右键或 Esc 取消";
     }
 

@@ -25,6 +25,22 @@ public sealed class WindowTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void ResetDiscardsPreviousSessionEvenAfterWrap(int batches)
+    {
+        var ring = new AudioWindow(6);
+        for (int i = 0; i < batches; i++) ring.Add([1, 2, 3]);
+        Assert.NotEmpty(ring.Take(0, batches * 3, 0, 0));
+        ring.Reset();
+        Assert.Equal(0, ring.End);
+        Assert.Empty(ring.Take(0, 10, 4, 4));
+        ring.Add([7, 8]);
+        Assert.Equal([7f, 8f], ring.Take(0, 2, 100, 100));
+    }
+
+    [Theory]
     [InlineData("中英文 123 🙂", true)]
     [InlineData("", false)]
     [InlineData(" ", false)]

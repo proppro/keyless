@@ -13,6 +13,8 @@ public sealed class SpeechEngine : IDisposable
     private readonly OfflineRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
     private int _busy;
+    // The single-consumer gate protects the ring across calls, including cancellation.
+    private readonly AudioWindow _history = new(22 * SampleRate);
 
     public SpeechEngine(string modelDirectory, int threads = 0, string language = "zh")
     {
@@ -24,7 +26,9 @@ public sealed class SpeechEngine : IDisposable
         config.ModelConfig.SenseVoice.Language = language;
         config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
         config.ModelConfig.Tokens = Path.Combine(modelDirectory, "tokens.txt");
-        config.ModelConfig.NumThreads = threads > 0 ? threads : Math.Clamp(Environment.ProcessorCount / 3, 1, 4);
+        // Leave a third of logical CPUs for the foreground app. More than eight workers
+        // showed little benefit on this model and can increase scheduling overhead.
+        config.ModelConfig.NumThreads = threads > 0 ? threads : Math.Clamp(Environment.ProcessorCount * 2 / 3, 1, 8);
         config.ModelConfig.Provider = "cpu";
         _recognizer = new OfflineRecognizer(config);
 
@@ -44,7 +48,7 @@ public sealed class SpeechEngine : IDisposable
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             throw new InvalidOperationException("模型正在处理另一段语音。");
         var text = new StringBuilder();
-        var history = new AudioWindow(22 * SampleRate);
+        var history = _history;
         try
         {
             _vad.Reset();
@@ -85,6 +89,7 @@ public sealed class SpeechEngine : IDisposable
         }
         finally
         {
+            history.Reset();
             _vad.Reset();
             Volatile.Write(ref _busy, 0);
         }

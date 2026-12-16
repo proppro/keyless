@@ -7,6 +7,13 @@ public sealed class AudioWindow(int capacity)
     public long End { get; private set; }
     private long _consumed;
 
+    public void Reset()
+    {
+        // Only the prefix was touched for short recordings. Clear the whole ring after a wrap.
+        Array.Clear(_samples, 0, (int)Math.Min(End, _samples.Length));
+        End = _consumed = 0;
+    }
+
     public void Add(ReadOnlySpan<float> pcm)
     {
         if (pcm.Length > _samples.Length) throw new ArgumentException("Frame exceeds capacity.", nameof(pcm));

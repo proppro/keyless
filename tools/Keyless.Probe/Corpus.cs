@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Security.Cryptography;
 using Keyless.Speech;
 
 namespace Keyless.Probe;
@@ -14,6 +15,7 @@ internal static class Corpus
         Console.WriteLine($"{split} / {language} / model ready {init.ElapsedMilliseconds} ms");
         int total = 0, errors = 0, empty = 0, perfect = 0;
         long samples = 0;
+        using var transcripts = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var times = new List<double>();
         foreach (var row in File.ReadLines(Path.Combine(data, split + ".tsv")))
         {
@@ -25,6 +27,7 @@ internal static class Corpus
             var watch = Stopwatch.StartNew();
             var hypothesis = await engine.TranscribeAsync(Program.Frames(pcm));
             times.Add(watch.Elapsed.TotalMilliseconds);
+            transcripts.AppendData(Encoding.UTF8.GetBytes(hypothesis + "\n"));
             var output = Normalize(hypothesis);
             total += reference.Length;
             errors += Distance(reference, output);
@@ -33,6 +36,7 @@ internal static class Corpus
             if (times.Count % 50 == 0) Console.WriteLine($"{times.Count} files, CER {100d * errors / total:F2}%");
         }
         if (total == 0) throw new InvalidDataException("Empty corpus");
+        Console.WriteLine($"transcript-sha256={Convert.ToHexString(transcripts.GetHashAndReset())}");
         times.Sort();
         double seconds = samples / (double)SpeechEngine.SampleRate;
         Console.WriteLine($"files={times.Count} duration={seconds:F2}s chars={total} edits={errors} " +

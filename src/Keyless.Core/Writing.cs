@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -10,27 +11,39 @@ public sealed record WordRule(string Heard, string Written);
 public sealed partial class Writing
 {
     public const int MaxRules = 200;
-    private readonly WordRule[] _rules;
+    private readonly Dictionary<string, WordRule> _rules = new(StringComparer.OrdinalIgnoreCase);
+    private readonly int[] _lengths;
+    private readonly SearchValues<string>? _terms;
 
     public Writing(IEnumerable<WordRule> rules)
     {
-        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var clean = new List<WordRule>();
+        if (rules.TryGetNonEnumeratedCount(out int count))
+            _rules.EnsureCapacity(Math.Min(MaxRules, count));
         foreach (var rule in rules)
         {
             if (rule is null || string.IsNullOrWhiteSpace(rule.Heard) || string.IsNullOrWhiteSpace(rule.Written))
                 throw new ArgumentException("请填写听到的词和希望写出的词。");
-            if (rule.Heard.Any(char.IsControl) || rule.Written.Any(char.IsControl))
+            if (HasControl(rule.Heard) || HasControl(rule.Written))
                 throw new ArgumentException("每个词条只能写一行。");
-            var item = new WordRule(rule.Heard.Trim(), rule.Written.Trim());
+            var heard = rule.Heard.Trim();
+            var written = rule.Written.Trim();
+            var item = heard == rule.Heard && written == rule.Written ? rule : new WordRule(heard, written);
             if (item.Heard.Length > 64 || item.Written.Length > 128)
                 throw new ArgumentException("原词最多 64 个字符，写法最多 128 个字符。");
-            if (!found.Add(item.Heard))
+            if (!_rules.TryAdd(item.Heard, item))
                 throw new ArgumentException($"「{item.Heard}」已经有写法了。");
-            clean.Add(item);
-            if (clean.Count > MaxRules) throw new ArgumentException($"最多保存 {MaxRules} 个词条。");
+            if (_rules.Count > MaxRules) throw new ArgumentException($"最多保存 {MaxRules} 个词条。");
         }
-        _rules = clean.OrderByDescending(r => r.Heard.Length).ToArray();
+        if (_rules.Count == 0) { _lengths = []; return; }
+        _lengths = _rules.Keys.Select(key => key.Length).Distinct().OrderDescending().ToArray();
+        _terms = SearchValues.Create(_rules.Keys.ToArray(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasControl(string value)
+    {
+        foreach (char c in value)
+            if (char.IsControl(c)) return true;
+        return false;
     }
 
     public string Format(string transcript, WritingStyle style)
@@ -39,8 +52,11 @@ public sealed partial class Writing
         if (style == WritingStyle.Verbatim || text.Length == 0) return text;
 
         // Only remove a filler when it is a whole clause. Preserve answers like “嗯。”.
-        var cleaned = Filler().Replace(text, "$1");
-        if (cleaned.Any(char.IsLetterOrDigit)) text = cleaned.Trim();
+        if (text.AsSpan().ContainsAny('嗯', '呃'))
+        {
+            var cleaned = Filler().Replace(text, "$1");
+            if (cleaned.Any(char.IsLetterOrDigit)) text = cleaned.Trim();
+        }
         if (style == WritingStyle.Chat && text.EndsWith('。') && text.Length > 1)
             text = text[..^1];
         return ReplaceWords(text);
@@ -49,15 +65,21 @@ public sealed partial class Writing
     // Literal, left-to-right, longest match. A replacement is never interpreted as another rule.
     private string ReplaceWords(string input)
     {
-        if (_rules.Length == 0) return input;
-        var output = new StringBuilder(input.Length);
+        if (_terms is null) return input;
+        var lookup = _rules.GetAlternateLookup<ReadOnlySpan<char>>();
+        StringBuilder? output = null;
+        int pending = 0;
         for (int pos = 0; pos < input.Length;)
         {
+            // Skip unchanged runs in one search. Only resolve priority and boundaries at a candidate.
+            int skip = input.AsSpan(pos).IndexOfAny(_terms);
+            if (skip < 0) break;
+            pos += skip;
             WordRule? match = null;
-            foreach (var rule in _rules)
+            foreach (int length in _lengths)
             {
-                if (!input.AsSpan(pos).StartsWith(rule.Heard, StringComparison.OrdinalIgnoreCase)) continue;
-                int end = pos + rule.Heard.Length;
+                if (length > input.Length - pos || !lookup.TryGetValue(input.AsSpan(pos, length), out var rule)) continue;
+                int end = pos + length;
                 if (pos > 0 && InWord(rule.Heard[0]) && InWord(input[pos - 1])) continue;
                 if (end < input.Length && InWord(rule.Heard[^1]) && InWord(input[end])) continue;
                 match = rule;
@@ -65,14 +87,16 @@ public sealed partial class Writing
             }
 
             if (match is null)
-                output.Append(input[pos++]);
-            else
             {
-                output.Append(match.Written);
-                pos += match.Heard.Length;
+                pos++;
+                continue;
             }
+            output ??= new StringBuilder(input.Length);
+            output.Append(input, pending, pos - pending).Append(match.Written);
+            pos += match.Heard.Length;
+            pending = pos;
         }
-        return output.ToString();
+        return output is null ? input : output.Append(input, pending, input.Length - pending).ToString();
     }
 
     private static bool InWord(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';

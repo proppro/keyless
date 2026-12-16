@@ -54,6 +54,52 @@ public sealed class WritingTests
     }
 
     [Fact]
+    public void FallsBackToShorterTermAfterBoundaryRejection()
+    {
+        var writer = new Writing([new("工具A", "长"), new("工具", "短"), new("A", "甲")]);
+        Assert.Equal("短ABC，长，甲，a_1", writer.Format("工具ABC，工具a，a，a_1", WritingStyle.Natural));
+    }
+
+    [Fact]
+    public void NoChangeReturnsOriginalStringEvenForRejectedMatches()
+    {
+        const string input = "rapid api_key apis git hub2";
+        Assert.Same(input, Writer.Format(input, WritingStyle.Natural));
+    }
+
+    [Fact]
+    public void IndexedSearchAgreesWithLiteralMatchingAcrossLanguages()
+    {
+        WordRule[] rules = [
+            new("甲", "A"), new("甲乙", "B"), new("乙", "甲"), new("API", "接口"),
+            new("🙂", "笑"), new("AB", "短"), new("AB.C", "长"), new("É", "法"),
+            new("Ω", "希"), new("𐐀", "辅"), new("用A", "用甲"), new("用", "使"),
+            .. Enumerable.Range(0, 188).Select(i => new WordRule($"词{i}", $"写法{i}"))
+        ];
+        var writer = new Writing(rules);
+        var ordered = rules.OrderByDescending(x => x.Heard.Length).ToArray();
+        string[] atoms = ["甲", "乙", "a", "ab", ".c", "API", "用", "é", "ω", "𐐨",
+            "🙂", "_", "词18", "词181", "词0", "3", "，", " ", "S", "api", "中文"];
+        var random = new Random(42);
+        for (int sample = 0; sample < 250; sample++)
+        {
+            var text = string.Concat(Enumerable.Range(0, 24).Select(_ => atoms[random.Next(atoms.Length)])).Trim();
+            var expected = new System.Text.StringBuilder();
+            for (int pos = 0; pos < text.Length;)
+            {
+                var match = ordered.FirstOrDefault(rule =>
+                    text.AsSpan(pos).StartsWith(rule.Heard, StringComparison.OrdinalIgnoreCase) &&
+                    !(pos > 0 && Word(text[pos - 1]) && Word(rule.Heard[0])) &&
+                    !(pos + rule.Heard.Length < text.Length && Word(rule.Heard[^1]) && Word(text[pos + rule.Heard.Length])));
+                if (match is null) expected.Append(text[pos++]);
+                else { expected.Append(match.Written); pos += match.Heard.Length; }
+            }
+            Assert.Equal(expected.ToString(), writer.Format(text, WritingStyle.Natural));
+        }
+        static bool Word(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
+    }
+
+    [Fact]
     public void InvalidEntriesCannotSilentlyShadowOtherRules()
     {
         Assert.Throws<ArgumentException>(() => new Writing([new(" Git ", "甲"), new("git", "乙")]));

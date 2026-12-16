@@ -1,5 +1,4 @@
-using System.Buffers.Binary;
-using System.Threading.Channels;
+using Keyless.Core;
 using Keyless.Speech;
 using NAudio.Wave;
 
@@ -38,11 +37,7 @@ internal sealed record MicDevice(string Id, string Title, int Number)
 /// <summary>One short-lived capture. Only the speech worker reads the bounded PCM queue.</summary>
 internal sealed class Microphone : IAudioInput
 {
-    private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(new BoundedChannelOptions(250)
-    {
-        SingleReader = true,
-        SingleWriter = false
-    });
+    private readonly PcmQueue _frames = new();
     private readonly WaveIn _input;
     private int _stopped;
     private float _level;
@@ -74,34 +69,23 @@ internal sealed class Microphone : IAudioInput
     private void OnAudio(object? sender, WaveInEventArgs e)
     {
         var bytes = e.BufferSpan;
-        var samples = new float[bytes.Length / 2];
-        if (samples.Length == 0) return;
-        float power = 0;
-        for (int i = 0; i < samples.Length; i++)
-        {
-            float sample = BinaryPrimitives.ReadInt16LittleEndian(bytes[(2 * i)..]) / 32768f;
-            samples[i] = sample;
-            power += sample * sample;
-        }
-        float db = 10 * MathF.Log10(Math.Max(1e-9f, power / samples.Length));
-        Volatile.Write(ref _level, Math.Clamp((db + 58f) / 46f, 0f, 1f));
+        if (bytes.Length < 2) return;
+        Volatile.Write(ref _level, _frames.Push(bytes));
         Interlocked.Exchange(ref _lastFrame, Environment.TickCount64);
-        if (!_frames.Writer.TryWrite(samples))
-            _frames.Writer.TryComplete(new InvalidOperationException("处理速度跟不上录音，请分成短句重试。"));
     }
 
     private void OnStopped(object? sender, StoppedEventArgs e) =>
-        _frames.Writer.TryComplete(e.Exception ?? (Volatile.Read(ref _stopped) == 0
+        _frames.Complete(e.Exception ?? (Volatile.Read(ref _stopped) == 0
             ? new InvalidOperationException("录音中断，请检查麦克风连接。") : null));
 
     public IAsyncEnumerable<float[]> Read(CancellationToken cancellation) =>
-        _frames.Reader.ReadAllAsync(cancellation);
+        _frames.Read(cancellation);
 
     public void Stop()
     {
         if (Interlocked.Exchange(ref _stopped, 1) == 1) return;
         try { _input.StopRecording(); }
-        catch (Exception ex) { _frames.Writer.TryComplete(ex); }
+        catch (Exception ex) { _frames.Complete(ex); }
     }
 
     public void Dispose()
@@ -109,7 +93,7 @@ internal sealed class Microphone : IAudioInput
         Stop();
         _input.DataAvailable -= OnAudio;
         _input.RecordingStopped -= OnStopped;
-        _frames.Writer.TryComplete();
+        _frames.DiscardPending();
         _input.Dispose();
     }
 }
