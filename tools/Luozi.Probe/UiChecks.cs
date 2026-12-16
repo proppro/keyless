@@ -69,8 +69,8 @@ internal static class UiChecks
         window.Width = window.MinWidth;
         window.Height = window.MinHeight;
         Capture(window, "compact");
-        window.Width = 552;
-        window.Height = 364;
+        window.Width = 540;
+        window.Height = 356;
         window.UpdateLayout();
         var session = window.BeginListeningAsync(false);
         Require(replay != null && window.Listening.IsVisible, "Recording UI did not appear");
@@ -106,7 +106,7 @@ internal static class UiChecks
         var options = new SettingsWindow(defaults, false, _ => null);
         Offscreen(options);
         options.Show();
-        Capture(options, "preferences");
+        Capture(options, "preferences", 1.5);
         Require(options.KeysChoice.Items.Count == 5 && options.DeviceChoice.Items.Count > 0, "Missing choices");
         options.KeysChoice.SelectedIndex = 3;
         options.TriggerChoice.SelectedIndex = 1;
@@ -124,7 +124,7 @@ internal static class UiChecks
             Press(words.AddButton);
         }
         Require(words.WordList.Items.Count == 3, "Cannot add words");
-        Capture(words, "dictionary");
+        Capture(words, "dictionary", 1.5);
         words.HeardBox.Text = "罗字";
         words.WrittenBox.Text = "洛字";
         Press(words.AddButton);
