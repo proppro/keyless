@@ -1,0 +1,147 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Keyless.App.Native;
+using Screen = System.Windows.Forms.Screen;
+
+namespace Keyless.App;
+
+public partial class OverlayWindow : Window
+{
+    private readonly DispatcherTimer _hide = new();
+    private Storyboard? _pulse;
+    public event Action? Finish;
+    public event Action? Cancel;
+    public event Action? Open;
+
+    public OverlayWindow()
+    {
+        InitializeComponent();
+        _pulse = TryFindResource("ProcessingPulse") as Storyboard;
+        _hide.Tick += (_, _) => Dismiss();
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            const int exStyle = -20;
+            const int noActivate = 0x08000000, toolWindow = 0x80;
+            SetWindowLongPtr(hwnd, exStyle, GetWindowLongPtr(hwnd, exStyle) | noActivate | toolWindow);
+        };
+    }
+
+    public void Begin()
+    {
+        _hide.Stop();
+        StopPulse();
+        Meter.Reset();
+        FinishButton.IsEnabled = true;
+        FinishButton.Visibility = Visibility.Visible;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Collapsed;
+        Present();
+    }
+
+    public void UpdateLevel(float value, string time)
+    {
+        Meter.Push(value);
+        FinishButton.ToolTip = $"{time} · 点击结束听写 · 右键或 Esc 取消";
+    }
+
+    public void ShowProcessing()
+    {
+        _hide.Stop();
+        FinishButton.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Visible;
+        _pulse?.Begin(this, true);
+        if (!IsVisible) Present();
+    }
+
+    public void ShowDone(string label = "已输入", int milliseconds = 900)
+    {
+        _hide.Stop();
+        StopPulse();
+        DoneText.Text = label;
+        FinishButton.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Visible;
+        if (!IsVisible) Present();
+        if (milliseconds <= 0) return;
+        _hide.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        _hide.Start();
+    }
+
+    public void ShowNotice(string message, int milliseconds = 2000)
+    {
+        if (milliseconds == 0 && (message == "正在识别…" || message == "正在取消…"))
+        {
+            ShowProcessing();
+            return;
+        }
+        if (message == "已输入")
+        {
+            ShowDone(message, milliseconds);
+            return;
+        }
+        _hide.Stop();
+        StopPulse();
+        NoticeText.Text = message;
+        FinishButton.Visibility = Visibility.Collapsed;
+        ProcessingStrip.Visibility = Visibility.Collapsed;
+        DoneStrip.Visibility = Visibility.Collapsed;
+        Notice.Visibility = Visibility.Visible;
+        if (!IsVisible) Present();
+        if (milliseconds <= 0) return;
+        _hide.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        _hide.Start();
+    }
+
+    public void Dismiss()
+    {
+        _hide.Stop();
+        StopPulse();
+        Hide();
+    }
+
+    private void StopPulse() => _pulse?.Stop(this);
+
+    private void Present()
+    {
+        var area = Screen.FromHandle(InputTarget.GetForegroundWindow()).WorkingArea;
+        var window = new WindowInteropHelper(this).EnsureHandle();
+        // Monitor work areas are physical pixels. Position twice to account for per-monitor DPI changes.
+        Position();
+        Show();
+        Position();
+
+        void Position()
+        {
+            var scale = Math.Max(1, GetDpiForWindow(window) / 96d);
+            var x = area.Left + (area.Width - Width * scale) / 2;
+            var y = area.Bottom - (Height + 22) * scale;
+            SetWindowPos(window, -1, (int)x, (int)y, 0, 0, 0x0001 | 0x0010);
+        }
+    }
+
+    private void FinishClick(object sender, RoutedEventArgs e) => Finish?.Invoke();
+    private void DismissRightClick(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        Cancel?.Invoke();
+    }
+    private void OpenClick(object sender, RoutedEventArgs e) => Open?.Invoke();
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(nint window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern nint SetWindowLongPtr(nint window, int index, nint value);
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint window);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int w, int h, uint flags);
+}

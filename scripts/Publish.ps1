@@ -6,22 +6,22 @@ $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
     & (Join-Path $PSScriptRoot 'Get-Models.ps1')
-    dotnet restore .\Luozi.slnx --locked-mode --nologo
+    dotnet restore .\Keyless.slnx --locked-mode --nologo
     if ($LASTEXITCODE) { throw 'Locked restore failed.' }
-    dotnet build .\Luozi.slnx -c Release --no-restore -warnaserror --nologo
+    dotnet build .\Keyless.slnx -c Release --no-restore -warnaserror --nologo
     if ($LASTEXITCODE) { throw 'Build failed.' }
-    dotnet test .\tests\Luozi.Tests -c Release --no-build --nologo
+    dotnet test .\tests\Keyless.Tests -c Release --no-build --nologo
     if ($LASTEXITCODE) { throw 'Tests failed.' }
 
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-    $name = "Luozi-v$version-win-x64"
+    $name = "Keyless-v$version-win-x64"
     $output = Join-Path $root 'artifacts'
     $bundle = Join-Path $output $name
     $archive = Join-Path $output "$name.zip"
     $stage = Join-Path $root ('.local/publish-' + [guid]::NewGuid().ToString('N'))
     New-Item -Path $stage -ItemType Directory -Force | Out-Null
     # Single-file builds need additional SDK tooling. Keep that restore separate from dev lockfiles.
-    dotnet publish .\src\Luozi.App -c Release -r win-x64 --self-contained true -o $stage --nologo @(
+    dotnet publish .\src\Keyless.App -c Release -r win-x64 --self-contained true -o $stage --nologo @(
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
         '-p:EnableCompressionInSingleFile=true', '-p:NuGetLockFilePath=obj/portable.lock.json',
         '-p:DebugType=None', '-p:DebugSymbols=false'
@@ -31,7 +31,7 @@ try {
     $notices = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory -Force
     Get-ChildItem -Path .\licenses\*.txt -File | Copy-Item -Destination $notices.FullName
 
-    $exe = Join-Path $stage 'Luozi.exe'
+    $exe = Join-Path $stage 'Keyless.exe'
     $check = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
     if (!$check.WaitForExit(60000) -or $check.ExitCode -ne 0) { throw "Package self-test failed: $($check.ExitCode)" }
 
@@ -46,7 +46,7 @@ try {
     [IO.File]::WriteAllText("$archive.sha256", "$digest  $name.zip" + [Environment]::NewLine, [Text.Encoding]::ASCII)
     New-Item -Path $bundle -ItemType Directory -Force | Out-Null
     Get-ChildItem -LiteralPath $stage | Copy-Item -Destination $bundle -Recurse -Force
-    Write-Host "Portable app: $bundle\Luozi.exe"
+    Write-Host "Portable app: $bundle\Keyless.exe"
     Write-Host "Release: $archive"
     Write-Host "SHA-256: $digest"
 } finally {

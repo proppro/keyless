@@ -1,0 +1,134 @@
+<Window x:Class="Keyless.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Keyless.App"
+    Title="无键" Width="540" Height="356" MinWidth="468" MinHeight="340"
+    Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen"
+    PreviewKeyDown="OnWindowKey">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="54" ResizeBorderThickness="5" GlassFrameThickness="0"
+                  CornerRadius="12" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Border Background="{StaticResource Paper}" BorderBrush="{StaticResource WindowEdge}" BorderThickness="1">
+    <Grid Background="{StaticResource Paper}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="56"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="74"/>
+      </Grid.RowDefinitions>
+
+      <!-- Minimalist pure-white header -->
+      <Grid Margin="22,0,12,0">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Viewbox Width="26" Height="26">
+            <Grid Width="100" Height="100">
+              <Border Background="{StaticResource Ink}" CornerRadius="26"/>
+              <Path Data="M22,44 V57 M41,25 V75 M60,36 V63" Stroke="White" StrokeThickness="10"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              <Ellipse Fill="White" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="73,54,0,0"/>
+            </Grid>
+          </Viewbox>
+          <TextBlock Text="无键" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="9,0,0,1"/>
+          <Ellipse x:Name="StateLight" Width="6.5" Height="6.5" Fill="{StaticResource Muted}" Margin="14,1,6,0"/>
+          <TextBlock x:Name="StateText" FontSize="12.5" Foreground="{StaticResource Muted}" Text="准备模型"
+                     VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button x:Name="WordsButton" Click="OpenWords" ToolTip="个人词典" AutomationProperties.Name="个人词典">
+            <StackPanel Orientation="Horizontal">
+              <Viewbox Width="15" Height="15"><Path Style="{StaticResource Glyph}" Data="{StaticResource BookShape}"/></Viewbox>
+              <TextBlock Text="词典" FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="OptionsButton" Click="OpenOptions" ToolTip="偏好设置" AutomationProperties.Name="偏好设置" Margin="2,0">
+            <Viewbox Width="16" Height="16"><Path Style="{StaticResource Glyph}" Data="{StaticResource GearShape}"/></Viewbox>
+          </Button>
+          <Border Width="1" Height="15" Background="{StaticResource Stroke}" Margin="8,0"/>
+          <Button Click="MinimizeWindow" ToolTip="最小化" AutomationProperties.Name="最小化">
+            <Path Style="{StaticResource Glyph}" Data="M0,1 H11" StrokeThickness="1.35"/>
+          </Button>
+          <Button Click="HideWindow" ToolTip="收至托盘，快捷键仍可用" AutomationProperties.Name="收至托盘">
+            <Path Style="{StaticResource Glyph}" Data="{StaticResource CloseShape}" StrokeThickness="1.35"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- Spacious pure-white canvas -->
+      <Grid Grid.Row="1" Margin="28,4,28,8">
+        <StackPanel x:Name="Intro" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,6">
+          <StackPanel x:Name="Keycaps" Orientation="Horizontal" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="Headline" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,6" TextAlignment="Center"
+                     Text="在输入框里按下快捷键"/>
+          <TextBlock x:Name="Hint" FontSize="13" Foreground="{StaticResource Muted}" HorizontalAlignment="Center"
+                     Text="说完再按一次，文字就会出现在光标处。" TextWrapping="Wrap" TextAlignment="Center"/>
+        </StackPanel>
+
+        <Grid x:Name="ResultPanel" Visibility="Collapsed">
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="38"/></Grid.RowDefinitions>
+          <TextBox x:Name="Editor" TextChanged="TextEdited" IsUndoEnabled="False" BorderThickness="0" Padding="0,4"
+                   FontSize="19" TextBlock.LineHeight="32" VerticalContentAlignment="Top" TextWrapping="Wrap"
+                   AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="本次听写文字"/>
+          <Grid Grid.Row="1">
+            <TextBlock x:Name="ResultNote" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" Margin="0,0,145,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Content="清空" Click="ClearText" FontSize="13" ToolTip="清空本次文字"/>
+              <Button Click="CopyText" Foreground="{StaticResource Ink}" FontWeight="Medium" AutomationProperties.Name="复制本次文字">
+                <StackPanel Orientation="Horizontal">
+                  <Viewbox Width="14" Height="14"><Path Style="{StaticResource Glyph}" Data="{StaticResource CopyShape}"/></Viewbox>
+                  <TextBlock x:Name="CopyLabel" Text="复制" FontSize="13" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Grid>
+
+        <StackPanel x:Name="Listening" Visibility="Collapsed" VerticalAlignment="Center">
+          <local:LevelMeter x:Name="InputMeter" Width="176" Height="42" BarCount="21" Symmetric="True"
+                            Ink="{StaticResource Ink}" HorizontalAlignment="Center" Margin="0,0,0,14"/>
+          <TextBlock x:Name="ClockText" HorizontalAlignment="Center" FontFamily="{StaticResource Digits}"
+                     FontSize="22" Foreground="{StaticResource Ink}" Text="00:00"/>
+          <TextBlock x:Name="Partial" Text="正在听…" FontSize="13" HorizontalAlignment="Center" Foreground="{StaticResource Muted}"
+                     TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+        </StackPanel>
+      </Grid>
+
+      <Border x:Name="MessageBar" Grid.Row="2" Visibility="Collapsed" Margin="24,0,24,10">
+        <TextBlock x:Name="Message" Foreground="{StaticResource Alert}" FontSize="12.5"
+                   TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Assertive"/>
+      </Border>
+
+      <!-- Minimal pure-white bottom action bar with hairline divider -->
+      <Border Grid.Row="3" Background="{StaticResource Paper}" BorderThickness="0,1,0,0"
+              BorderBrush="{StaticResource Stroke}" Padding="24,0">
+        <Grid>
+          <Border x:Name="ModeGroup" CornerRadius="18" Background="{StaticResource Wash}" Padding="3"
+                  HorizontalAlignment="Left" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" AutomationProperties.Name="成稿风格">
+              <RadioButton x:Name="OriginalMode" Style="{StaticResource Segment}" Content="原话"
+                           Checked="ChangeMode" ToolTip="保留识别原文，不套用词典"/>
+              <RadioButton x:Name="NaturalMode" Style="{StaticResource Segment}" Content="自然"
+                           Checked="ChangeMode" ToolTip="去掉独立的嗯、呃，套用个人词典"/>
+              <RadioButton x:Name="ChatMode" Style="{StaticResource Segment}" Content="聊天"
+                           Checked="ChangeMode" ToolTip="采用自然写法，省略最后的中文句号"/>
+            </StackPanel>
+          </Border>
+          <Button x:Name="CancelButton" Click="CancelClick" Content="取消" Visibility="Collapsed"
+                  HorizontalAlignment="Left" Height="38" Padding="14,0"/>
+          <Button x:Name="ListenButton" Style="{StaticResource Primary}" HorizontalAlignment="Right" MinWidth="128"
+                  IsEnabled="False" Click="ListenClick" AutomationProperties.Name="开始听写">
+            <StackPanel Orientation="Horizontal">
+              <Viewbox x:Name="MicIcon" Width="15" Height="18" Margin="0,0,8,0">
+                <Path Style="{StaticResource Glyph}" Data="{StaticResource MicShape}" StrokeThickness="2"/>
+              </Viewbox>
+              <Border x:Name="StopIcon" Visibility="Collapsed" CornerRadius="3" Background="White" Width="11" Height="11" Margin="0,0,8,0"/>
+              <TextBlock x:Name="ListenLabel" VerticalAlignment="Center" Text="正在准备"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

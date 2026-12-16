@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Keyless</AssemblyName>
+    <Product>无键</Product>
+    <Description>离线语音输入</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Keyless.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Keyless.Probe" />
+    <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <ProjectReference Include="../Keyless.Speech/Keyless.Speech.csproj" />
+    <Resource Include="Assets/Keyless.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('../../models/model.int8.onnx') And Exists('../../models/tokens.txt') And Exists('../../models/silero_vad.onnx')">
+    <Content Include="../../models/model.int8.onnx;../../models/tokens.txt;../../models/silero_vad.onnx"
+             Link="models/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
