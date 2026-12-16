@@ -1,8 +1,8 @@
-# Rebuild the original Luozi application mark from four geometric strokes.
+# Rebuild the original Keyless application mark from four geometric strokes.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path $PSScriptRoot -Parent
-$assets = Join-Path $root 'src/Luozi.App/Assets'
+$assets = Join-Path $root 'src/Keyless.App/Assets'
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
 $sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
 $images = @()
@@ -32,7 +32,7 @@ foreach ($n in $sizes) {
     $images += ,$stream.ToArray()
     foreach ($item in @($stream, $pen, $dot, $ink, $shape, $canvas, $bitmap)) { $item.Dispose() }
 }
-$writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $assets 'Luozi.ico')))
+$writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $assets 'Keyless.ico')))
 try {
     $writer.Write([uint16]0)
     $writer.Write([uint16]1)

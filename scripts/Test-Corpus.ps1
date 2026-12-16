@@ -31,5 +31,5 @@ foreach ($relative in @("$Split.tsv", "audio/$Split.tar.gz")) {
 tar.exe -xf (Join-Path $cache "$Split.tar.gz") -C $cache
 if ($LASTEXITCODE) { throw "Cannot extract $Split split." }
 & (Join-Path $PSScriptRoot 'Get-Models.ps1')
-dotnet run --project (Join-Path $root 'tools/Luozi.Probe') -c Release -- --fleurs (Join-Path $root 'models') $cache $Split $Language
+dotnet run --project (Join-Path $root 'tools/Keyless.Probe') -c Release -- --fleurs (Join-Path $root 'models') $cache $Split $Language
 if ($LASTEXITCODE) { throw "Benchmark failed." }

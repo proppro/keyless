@@ -1,10 +1,10 @@
-# 落字 v0.1.0 验证记录
+# 无键 v0.2.0 验证记录
 
 > 在一台 Windows 11 x64 电脑上，945 段普通话测试录音的字错率为 **8.32%**。20 句合成短语的停止后等待时间 P50 为 **103 毫秒**。两项测试使用不同数据。
 
 ## 真人普通话
 
-使用 [Google FLEURS 简体中文数据](https://huggingface.co/datasets/google/fleurs/tree/main/data/cmn_hans_cn) 的完整开发集和测试集。数据许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。不随落字分发录音或参考文本。
+使用 [Google FLEURS 简体中文数据](https://huggingface.co/datasets/google/fleurs/tree/main/data/cmn_hans_cn) 的完整开发集和测试集。数据许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。不随无键分发录音或参考文本。
 
 | 数据 | 模式 | 录音 | 参考字符 | 编辑次数 | 字错率 | 无文字输出 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -46,16 +46,16 @@ Intel Core i7-10750H，CPU 4 线程，SenseVoiceSmall INT8，中文优先，Rele
 
 ```powershell
 .\scripts\Get-Models.ps1 -WithSamples
-dotnet restore Luozi.slnx --locked-mode
-dotnet build Luozi.slnx -c Release --no-restore -warnaserror
-dotnet test tests/Luozi.Tests -c Release --no-build
+dotnet restore Keyless.slnx --locked-mode
+dotnet build Keyless.slnx -c Release --no-restore -warnaserror
+dotnet test tests/Keyless.Tests -c Release --no-build
 
-$probe = '.\tools\Luozi.Probe\bin\Release\net10.0-windows\win-x64\Luozi.Probe.exe'
+$probe = '.\tools\Keyless.Probe\bin\Release\net10.0-windows\win-x64\Keyless.Probe.exe'
 $wav = (Resolve-Path '.local\sherpa-onnx-*-17\test_wavs').Path
 & $probe models $wav 3
 ```
 
-以下语音合成步骤需要已安装普通话 SAPI 声音。桌面输入测试需要交互式桌面，并在落字退出后单独运行。测试窗口没有获得焦点时，检查会中止。
+以下语音合成步骤需要已安装普通话 SAPI 声音。桌面输入测试需要交互式桌面，并在无键退出后单独运行。测试窗口没有获得焦点时，检查会中止。
 
 ```powershell
 .\scripts\New-TestSpeech.ps1 -Rate 0
@@ -75,7 +75,7 @@ $wav = (Resolve-Path '.local\sherpa-onnx-*-17\test_wavs').Path
 `scripts\Publish.ps1` 会重新跑构建、单元测试和便携包自检。对解压后的程序也可单独执行自检。自检不打开麦克风，不注册快捷键，不读写个人设置。
 
 ```powershell
-$p = Start-Process .\Luozi.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+$p = Start-Process .\Keyless.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
 $p.ExitCode
 ```
 

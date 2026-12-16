@@ -1,17 +1,17 @@
 <div align="center">
 
-# 落字 · Luozi
+# 无键 · Keyless
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 Windows x64 正式版 (v0.2.0)](https://github.com/proppro/luozi/releases/download/v0.2.0/Luozi-v0.2.0-win-x64.zip) ·
+[下载 Windows x64 正式版](https://github.com/proppro/luozi/releases/latest) ·
 [全部发行版](https://github.com/proppro/luozi/releases) ·
 [实测报告](docs/verification.md) ·
 [设计规范](DESIGN.md)
 
 <br/>
 
-<img src="docs/images/main.png" width="540" alt="落字极简纯白主窗口">
+<img src="docs/images/main.png" width="540" alt="无键极简纯白主窗口">
 
 </div>
 
@@ -28,7 +28,7 @@
 
 ### 01 经典纯声浪悬浮胶囊
 
-录音时仅展示红点与 11 根实时对称声浪，零文字干扰；点击胶囊可直接结束听写，右键或按 `Esc` 取消。识别中自动收束为三颗呼吸白点，落字完成后短暂提示并隐退。
+录音时仅展示红点与 11 根实时对称声浪，零文字干扰；点击胶囊可直接结束听写，右键或按 `Esc` 取消。识别中自动收束为三颗呼吸白点，输入完成后短暂提示并隐退。
 
 <img src="docs/images/voice-bar.png" width="148" alt="01 经典纯声浪悬浮胶囊">
 
@@ -49,11 +49,11 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/proppro/luozi/releases/tag/v0.2.0) 下载 `Luozi-v0.2.0-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Luozi.exe**。
+1. 前往 [Releases](https://github.com/proppro/luozi/releases/latest) 下载最新的 Windows x64 便携包，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**（早期 `v0.2.0` 及之前版本为 `Luozi.exe`）。
 2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 
-> 关闭主窗口默认收至系统托盘，快捷键持续生效；右键托盘图标可彻底退出。在「偏好设置」中也可切换为「按住说话，松开结束」或「仅在落字中预览」。
+> 关闭主窗口默认收至系统托盘，快捷键持续生效；右键托盘图标可彻底退出。在「偏好设置」中也可切换为「按住说话，松开结束」或「仅在无键中预览」。
 
 ## 成稿风格与词典
 
@@ -68,7 +68,7 @@
 ## 实测表现与数据说明
 
 - **识别与速度**：在 945 段公开普通话测试集上字错率为 **8.32%**；20 句合成短语送完最后一包音频后，返回文字延迟中位数约 **103 ms**（详见 [docs/verification.md](docs/verification.md)）。
-- **本地存储**：仅将偏好设置与词典保存在 `%LOCALAPPDATA%\Luozi\settings.json`，退出即清空暂存成稿。
+- **本地存储**：仅将偏好设置与词典保存在 `%LOCALAPPDATA%\Keyless\settings.json`，退出即清空暂存成稿。
 - **边界提示**：单次最长录音 5 分钟，支持中文优先及中/英/日/韩/粤自动识别；焦点切换、密码框或部分自绘/管理员权限窗口会自动退回主窗口供手动复制。当前版本未做代码签名。
 
 更多使用说明见 [docs/快速开始.txt](docs/快速开始.txt)，第三方模型与组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
@@ -82,17 +82,17 @@
 .\scripts\Get-Models.ps1
 
 # 2. 还原依赖并运行客户端
-dotnet restore Luozi.slnx --locked-mode
-dotnet run --project src/Luozi.App -c Release
+dotnet restore Keyless.slnx --locked-mode
+dotnet run --project src/Keyless.App -c Release
 
 # 3. 运行测试与打包便携版（输出至 artifacts\）
-dotnet test tests/Luozi.Tests -c Release
+dotnet test tests/Keyless.Tests -c Release
 .\scripts\Publish.ps1
 ```
 
 ### 目录结构
 
-- `src/Luozi.App`：WPF 桌面客户端、01 悬浮胶囊与 Windows 全局热键 / 光标输入适配
-- `src/Luozi.Speech`：基于 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html)、[SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 与 [Silero VAD](https://github.com/snakers4/silero-vad) 的本地语音引擎
-- `src/Luozi.Core`：成稿风格整理、个人词典替换与配置持久化
-- `tests/Luozi.Tests` & `tools/Luozi.Probe`：单元测试、延迟/准确率评测与 WPF 界面自检
+- `src/Keyless.App`：WPF 桌面客户端、01 悬浮胶囊与 Windows 全局热键 / 光标输入适配
+- `src/Keyless.Speech`：基于 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html)、[SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 与 [Silero VAD](https://github.com/snakers4/silero-vad) 的本地语音引擎
+- `src/Keyless.Core`：成稿风格整理、个人词典替换与配置持久化
+- `tests/Keyless.Tests` & `tools/Keyless.Probe`：单元测试、延迟/准确率评测与 WPF 界面自检

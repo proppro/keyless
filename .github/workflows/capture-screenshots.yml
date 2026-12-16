@@ -25,13 +25,13 @@ jobs:
       - name: Build solution
         shell: pwsh
         run: |
-          dotnet restore .\Luozi.slnx --locked-mode --nologo
-          dotnet build .\Luozi.slnx -c Release --no-restore -warnaserror --nologo
+          dotnet restore .\Keyless.slnx --locked-mode --nologo
+          dotnet build .\Keyless.slnx -c Release --no-restore -warnaserror --nologo
 
       - name: Run real Windows WPF UI checks and capture screenshots
         shell: pwsh
         run: |
-          $probe = '.\tools\Luozi.Probe\bin\Release\net10.0-windows\win-x64\Luozi.Probe.exe'
+          $probe = '.\tools\Keyless.Probe\bin\Release\net10.0-windows\win-x64\Keyless.Probe.exe'
           $wav = (Resolve-Path '.local\sherpa-onnx-*-17\test_wavs\zh.wav').Path
           $shots = '.local\ui-shots'
           & $probe --ui $wav $shots

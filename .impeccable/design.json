@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-14T22:21:03Z",
-  "title": "落字设计规范",
+  "title": "无键设计规范",
   "extensions": {
     "colorMeta": {
       "blue": {
@@ -173,7 +173,7 @@
       "kind": "input",
       "refersTo": "word-input",
       "description": "输入识别到的词或偏好的写法。",
-      "html": "<input aria-label=\"我的写法\" class=\"ds-word\" value=\"落字\" maxlength=\"128\">",
+      "html": "<input aria-label=\"我的写法\" class=\"ds-word\" value=\"无键\" maxlength=\"128\">",
       "css": ".ds-word{width:151px;height:24px;font:14px \"Segoe UI\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",sans-serif;padding:6px 10px;border-radius:7px;border:1px solid #BBCBE6;color:#15244B;background:white;caret-color:#2451D8}.ds-word:focus-visible,.ds-word:focus{outline:0;border-color:#2451D8}.ds-word::selection{background:#638BF261}"
     },
     {
@@ -211,7 +211,7 @@
   ],
   "narrative": {
     "northStar": "蓝白中文词典",
-    "overview": "落字把听写文字放在白色纸面上。标题和正文用墨蓝色，辅助信息用灰蓝色。浅蓝底栏把操作和文字分开。\n\n在其他窗口听写时，深蓝浮条显示收音状态和时长。它留在屏幕下方，保留原输入框的焦点。",
+    "overview": "无键把听写文字放在白色纸面上。标题和正文用墨蓝色，辅助信息用灰蓝色。浅蓝底栏把操作和文字分开。\n\n在其他窗口听写时，深蓝浮条显示收音状态和时长。它留在屏幕下方，保留原输入框的焦点。",
     "keyCharacteristics": [
       "蓝底标志由三笔白色波形和一个浅青圆点组成。",
       "键帽随快捷键设置变化，底边略厚。",
