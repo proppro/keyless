@@ -1,12 +1,6 @@
 name: Capture Windows UI Screenshots
 
 on:
-  push:
-    branches:
-      - ui/minimal-white-capsule-01
-    paths:
-      - 'tools/Luozi.Probe/UiChecks.cs'
-      - '.github/workflows/capture-screenshots.yml'
   workflow_dispatch:
 
 permissions:

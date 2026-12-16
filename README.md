@@ -1,64 +1,98 @@
+<div align="center">
+
 # 落字 · Luozi
 
-> Windows 离线语音输入。保留你的语气，写对你常用的词。
+**免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[**下载 Windows x64 试用版**](https://github.com/proppro/luozi/releases/download/v0.2.0/Luozi-v0.2.0-win-x64.zip)　·　[版本说明与校验文件](https://github.com/proppro/luozi/releases/tag/v0.2.0)　·　[实测与复现](docs/verification.md)
+[下载 Windows x64 正式版 (v0.2.0)](https://github.com/proppro/luozi/releases/download/v0.2.0/Luozi-v0.2.0-win-x64.zip) ·
+[全部发行版](https://github.com/proppro/luozi/releases) ·
+[实测报告](docs/verification.md) ·
+[设计规范](DESIGN.md)
 
-仓库目前为私有，下载时需要登录有权限的 GitHub 账号。完整解压 ZIP 后双击 **Luozi.exe**，保留旁边的 `models` 文件夹。包内自带识别模型和 .NET 运行时。运行时无需登录、联网或付费 API。当前版本尚未做代码签名。
+<br/>
 
-本机实测，945 段普通话朗读的字错率为 **8.32%**。另用 20 句合成短语测试，送完最后一包音频后，引擎返回文字的时间中位数约 **103 毫秒**。详见[测试条件和完整数据](docs/verification.md)。
+<img src="docs/images/main.png" width="540" alt="落字极简纯白主窗口">
 
-![落字主窗口，离线就绪后可以在输入框按 Ctrl、Alt 和空格开始听写](docs/images/main.png)
+</div>
 
-## 在输入框听写
+---
 
-1. 等待「离线就绪」，在聊天框、笔记或文档里点一下。
-2. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话。
-3. 再按一次结束（或直接点击胶囊结束）。文字会输入到原来的输入框。**Esc** 或右键胶囊可取消。
+## 核心特性
 
-<img src="docs/images/voice-bar.png" width="146" alt="01 经典纯声浪悬浮胶囊">
+- **纯本地离线**：内置识别模型（SenseVoiceSmall + Silero VAD）与 .NET 运行时，解压即用，无需注册、联网或填写 API 密钥。
+- **01 经典纯声浪胶囊**：按下快捷键在屏幕底栏居中无焦点浮出，说完直接写入原输入框光标处，用完即隐。
+- **保留你的表达习惯**：提供「原话」「自然」「聊天」三种轻量成稿风格，不做过度改写；支持个人词典准确输出人名、项目名与英文术语。
+- **隐私与安全边界**：音频仅在本机内存中实时处理，不保存录音文件与听写历史，自动输入不改写剪贴板、不模拟回车。
 
-点主窗口的「开始听写」可以试说，结果只在落字中预览。设置里可以换快捷键、按住说话、选择麦克风、切换识别语言，或始终先预览。关窗口会收至托盘，右键托盘图标可以彻底退出。
+## 界面预览
 
-## 写成自己的话
+### 01 经典纯声浪悬浮胶囊
 
-| 风格 | 示例成稿 |
-| --- | --- |
-| 原话 | 嗯，我把代码放到吉特哈布了。 |
-| 自然 | 我把代码放到GitHub了。 |
-| 聊天 | 我把代码放到GitHub了 |
+录音时仅展示红点与 11 根实时对称声浪，零文字干扰；点击胶囊可直接结束听写，右键或按 `Esc` 取消。识别中自动收束为三颗呼吸白点，落字完成后短暂提示并隐退。
 
-示例假设你为「吉特哈布」添加了「GitHub」写法。英文词两侧的间距取决于识别结果。**原话**保留模型给出的数字与标点。**自然**去掉有明确分隔的「嗯」「呃」，再应用词典。**聊天**还会省略最后一个中文句号。三种模式都不会替你续写或发送消息。
+<img src="docs/images/voice-bar.png" width="148" alt="01 经典纯声浪悬浮胶囊">
 
-在「词典」里添加人名、产品名和常用简称。词典只做识别后的字面替换，长词优先，不递归改写。切换风格可以对比上一条结果。改过的文字会保留到清空或下一次成功听写。
+### 偏好设置与个人词典
 
-<details>
-<summary>查看个人词典</summary>
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/preferences.png" width="380" alt="偏好设置窗口"><br/>
+      <sub>偏好设置：自定义快捷键、按住说话、麦克风与语言</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/dictionary.png" width="380" alt="个人词典窗口"><br/>
+      <sub>个人词典：指定专有名词与常用简称的准确写法</sub>
+    </td>
+  </tr>
+</table>
 
-![用户可以指定识别词的正确写法](docs/images/dictionary.png)
+## 快速开始
 
-</details>
+1. 前往 [Releases](https://github.com/proppro/luozi/releases/tag/v0.2.0) 下载 `Luozi-v0.2.0-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Luozi.exe**。
+2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
+3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 
-## 数据和边界
+> 关闭主窗口默认收至系统托盘，快捷键持续生效；右键托盘图标可彻底退出。在「偏好设置」中也可切换为「按住说话，松开结束」或「仅在落字中预览」。
 
-- 音频只在本机内存中处理，不保存录音文件或历史记录。主窗口暂存最近一次结果。设置与词典保存在 `%LOCALAPPDATA%\Luozi\settings.json`。
-- 自动输入不会改写剪贴板，不模拟回车。输入焦点改变、密码框、无法确认的控件或过长的文本都交给你手动复制。部分自绘编辑器、管理员权限窗口可能无法自动输入。
-- 每次最长 5 分钟，默认中文优先。自动模式也可用于英语、日语、韩语和粤语。专名、口音和嘈杂环境仍可能导致错误。
-- [快速开始与常见问题](docs/快速开始.txt) · [第三方模型和组件许可](THIRD-PARTY-NOTICES.md)
+## 成稿风格与词典
 
-## 从源码运行
+| 风格 | 处理方式 | 示例输出 |
+| --- | --- | --- |
+| **原话** | 保留识别原文、数字与标点，不套用词典 | `嗯，我把代码放到吉特哈布了。` |
+| **自然** | 去掉独立口水词「嗯」「呃」，并应用个人词典 | `我把代码放到GitHub了。` |
+| **聊天** | 在「自然」基础上省略末尾中文句号，更适合即时沟通 | `我把代码放到GitHub了` |
 
-在 Windows x64 上使用 .NET 10 SDK 和 PowerShell。首次构建需要联网获取 NuGet 依赖和模型。模型下载脚本会核对 [SHA-256 清单](models.lock.json)。
+<sub>* 示例假设已在「个人词典」中添加 `吉特哈布 → GitHub`。词典仅做字面替换，长词优先、不递归改写。</sub>
+
+## 实测表现与数据说明
+
+- **识别与速度**：在 945 段公开普通话测试集上字错率为 **8.32%**；20 句合成短语送完最后一包音频后，返回文字延迟中位数约 **103 ms**（详见 [docs/verification.md](docs/verification.md)）。
+- **本地存储**：仅将偏好设置与词典保存在 `%LOCALAPPDATA%\Luozi\settings.json`，退出即清空暂存成稿。
+- **边界提示**：单次最长录音 5 分钟，支持中文优先及中/英/日/韩/粤自动识别；焦点切换、密码框或部分自绘/管理员权限窗口会自动退回主窗口供手动复制。当前版本未做代码签名。
+
+更多使用说明见 [docs/快速开始.txt](docs/快速开始.txt)，第三方模型与组件许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+## 从源码构建
+
+需要 Windows x64、[.NET 10 SDK](https://dotnet.microsoft.com/) 与 PowerShell。首次构建会下载并按 [models.lock.json](models.lock.json) 校验 SHA-256。
 
 ```powershell
+# 1. 下载离线语音模型并校验
 .\scripts\Get-Models.ps1
+
+# 2. 还原依赖并运行客户端
 dotnet restore Luozi.slnx --locked-mode
 dotnet run --project src/Luozi.App -c Release
-```
 
-```powershell
+# 3. 运行测试与打包便携版（输出至 artifacts\）
 dotnet test tests/Luozi.Tests -c Release
 .\scripts\Publish.ps1
 ```
 
-打包产物位于 `artifacts\`。界面和 Windows 接口在 `src/Luozi.App`，语音分段和识别在 `src/Luozi.Speech`，文字处理和设置在 `src/Luozi.Core`。项目使用 [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall)、[Silero VAD](https://github.com/snakers4/silero-vad) 和 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html)。
+### 目录结构
+
+- `src/Luozi.App`：WPF 桌面客户端、01 悬浮胶囊与 Windows 全局热键 / 光标输入适配
+- `src/Luozi.Speech`：基于 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html)、[SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 与 [Silero VAD](https://github.com/snakers4/silero-vad) 的本地语音引擎
+- `src/Luozi.Core`：成稿风格整理、个人词典替换与配置持久化
+- `tests/Luozi.Tests` & `tools/Luozi.Probe`：单元测试、延迟/准确率评测与 WPF 界面自检
