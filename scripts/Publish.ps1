@@ -39,13 +39,36 @@ try {
     New-Item -Path $output -ItemType Directory -Force | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $temporaryZip = "$stage.zip"
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $temporaryZip,
-        [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
+    $level = if ([Enum]::IsDefined([IO.Compression.CompressionLevel], 'SmallestSize')) {
+        [IO.Compression.CompressionLevel]::SmallestSize
+    } else { [IO.Compression.CompressionLevel]::Optimal }
+    # The int8 weights compress better with Optimal than SmallestSize on .NET 10.
+    $zip = [IO.Compression.ZipFile]::Open($temporaryZip, [IO.Compression.ZipArchiveMode]::Create, [Text.Encoding]::UTF8)
+    try {
+        foreach ($item in Get-ChildItem -LiteralPath $stage -File -Recurse) {
+            $entry = $item.FullName.Substring($stage.Length + 1).Replace('\', '/')
+            $compression = if ($item.Extension -eq '.onnx') { [IO.Compression.CompressionLevel]::Optimal } else { $level }
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $item.FullName, $entry, $compression) | Out-Null
+        }
+    } finally { $zip.Dispose() }
     $digest = (Get-FileHash -LiteralPath $temporaryZip -Algorithm SHA256).Hash.ToLowerInvariant()
     Move-Item -LiteralPath $temporaryZip -Destination $archive -Force
     [IO.File]::WriteAllText("$archive.sha256", "$digest  $name.zip" + [Environment]::NewLine, [Text.Encoding]::ASCII)
-    New-Item -Path $bundle -ItemType Directory -Force | Out-Null
-    Get-ChildItem -LiteralPath $stage | Copy-Item -Destination $bundle -Recurse -Force
+    # A fresh build can reuse the verified staging tree instead of duplicating every model.
+    $resolvedStage = (Resolve-Path -LiteralPath $stage).Path
+    if ((Split-Path $resolvedStage -Parent) -ne (Join-Path $root '.local') -or
+        (Split-Path $resolvedStage -Leaf) -notmatch '^publish-[0-9a-f]{32}$' -or
+        (Resolve-Path -LiteralPath $output).Path -ne (Join-Path $root 'artifacts') -or
+        $name -notmatch '^Keyless-v[0-9.]+-win-x64$' -or
+        (Get-Item -LiteralPath $output).LinkType -or (Get-Item -LiteralPath $stage).LinkType -or
+        (Get-Item -LiteralPath (Join-Path $root '.local')).LinkType) {
+        throw 'Unexpected package output path.'
+    }
+    if (!(Test-Path -LiteralPath $bundle)) {
+        Move-Item -LiteralPath $resolvedStage -Destination $bundle
+    } else {
+        Get-ChildItem -LiteralPath $stage | Copy-Item -Destination $bundle -Recurse -Force
+    }
     Write-Host "Portable app: $bundle\Keyless.exe"
     Write-Host "Release: $archive"
     Write-Host "SHA-256: $digest"
