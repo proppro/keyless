@@ -30,18 +30,18 @@ jobs:
         shell: pwsh
         run: .\scripts\Publish.ps1
 
-      - name: Fetch the v0.2.1 update base
+      - name: Fetch the v0.2.2 update base
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($version -ne '0.2.2') { return }
-          gh release download v0.2.1 -p Keyless-v0.2.1-win-x64.zip -D .local
+          if ($version -ne '0.2.3') { return }
+          gh release download v0.2.2 -p Keyless-v0.2.2-win-x64.zip -D .local
           if ($LASTEXITCODE) { throw 'Could not fetch the update base.' }
-          $base = Resolve-Path .local/Keyless-v0.2.1-win-x64.zip
-          if ((Get-FileHash -LiteralPath $base).Hash -ne 'C9C426F126BF39CABC3245C74C92A4A219ECC9410CD813AF777DC617FDA26867') {
-            throw 'Unexpected v0.2.1 archive.'
+          $base = Resolve-Path .local/Keyless-v0.2.2-win-x64.zip
+          if ((Get-FileHash -LiteralPath $base).Hash -ne 'DEA152C6F3659F72E842FD0C709865F51930AF5E15AFE72C8D8E6B0AA2ADAF46') {
+            throw 'Unexpected v0.2.2 archive.'
           }
           [IO.Compression.ZipFile]::ExtractToDirectory($base.Path, (Join-Path $PWD '.local/previous'))
 
@@ -49,9 +49,9 @@ jobs:
         shell: pwsh
         run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($version -ne '0.2.2') { return }
+          if ($version -ne '0.2.3') { return }
           $folder = "artifacts/Keyless-v$version-win-x64"
-          $delta = "artifacts/Keyless-Update-v0.2.1-to-v$version-win-x64.zip"
+          $delta = "artifacts/Keyless-Update-v0.2.2-to-v$version-win-x64.zip"
           .\scripts\Test-KeylessUpdate.ps1
           .\scripts\New-KeylessUpdate.ps1 -Previous .local/previous -Current $folder -OutputZip $delta
           [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $delta).Path, (Join-Path $PWD '.local/patch'))
@@ -94,7 +94,7 @@ jobs:
           if ($tag -ne "v$version") { throw 'Release tag and project version differ.' }
           $bundle = "artifacts/Keyless-$tag-win-x64"
           $archives = @("$bundle.zip")
-          if ($version -eq '0.2.2') { $archives += @("$bundle.7z", "artifacts/Keyless-Update-v0.2.1-to-$tag-win-x64.zip") }
+          if ($version -eq '0.2.3') { $archives += @("$bundle.7z", "artifacts/Keyless-Update-v0.2.2-to-$tag-win-x64.zip") }
           $files = foreach ($archive in $archives) {
             $hash = (Get-FileHash -LiteralPath $archive).Hash
             if ($hash -ne ((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim() -split '\s+')[0]) { throw "Checksum mismatch for $archive" }

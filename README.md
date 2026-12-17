@@ -4,7 +4,7 @@
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 Windows x64 正式版 (v0.2.2)](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-v0.2.2-win-x64.zip) ·
+[下载 Windows x64 正式版 (v0.2.3)](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-v0.2.3-win-x64.zip) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
 [性能实测](docs/performance.md) ·
 [设计规范](DESIGN.md) ·
@@ -18,11 +18,11 @@
 
 ---
 
-> **从 v0.2.1 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-Update-v0.2.1-to-v0.2.2-win-x64.zip)，按[升级说明](docs/performance.md#两种安装路径)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.2/Keyless-v0.2.2-win-x64.7z)。
+> **从 v0.2.2 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-Update-v0.2.2-to-v0.2.3-win-x64.zip)，按[升级说明](docs/releases/v0.2.3.md)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-v0.2.3-win-x64.7z)。
 
-## 源码体验版
+## v0.2.3 新功能
 
-本分支新增输入位置复核、常用中英术语、确认后记词和按应用切换。点「整理」可对照原话处理改口、列表和邮件，也能按需连接本机 llama-server。详见[体验说明与验证边界](docs/positioning.md#体验分支的实现和验证)和[浏览器版使用说明](src/Keyless.Web/README.md)。上方正式版下载和下方截图仍对应 v0.2.2。
+本版新增输入位置复核、常用中英术语、确认后记词和按应用切换。点「整理」可对照原话处理改口、列表和邮件，也能按需连接本机 llama-server。详见[功能说明与验证边界](docs/positioning.md#v023-的实现和验证)和[浏览器版使用说明](src/Keyless.Web/README.md)。界面截图沿用 v0.2.2。
 
 ## 核心特性
 
@@ -56,7 +56,7 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.2) 下载 `Keyless-v0.2.2-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
+1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.3) 下载 `Keyless-v0.2.3-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
 2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 
@@ -70,11 +70,11 @@
 | **自然** | 去掉独立口水词「嗯」「呃」，并应用个人词典 | `我把代码放到GitHub了。` |
 | **聊天** | 在「自然」基础上省略末尾中文句号，更适合即时沟通 | `我把代码放到GitHub了` |
 
-<sub>* 示例假设已在「个人词典」中添加 `吉特哈布 → GitHub`。词典仅做字面替换，长词优先、不递归改写。</sub>
+<sub>* 「自然」和「聊天」默认启用常用术语规范，个人词典可覆盖同名规则。词典仅做字面替换，长词优先、不递归改写。</sub>
 
 ## 实测表现与数据说明
 
-- [原版测试](docs/verification.md)使用 945 段普通话朗读录音，字错率为 **8.32%**。在同机交替回放合成短句的[新版对比测试](docs/performance.md)中，送完最后一包音频后的引擎等待时间 P50 从 121.8 ms 降至 88.3 ms。
+- [原版测试](docs/verification.md)使用 945 段普通话朗读录音，字错率为 **8.32%**。在同机交替回放合成短句的[v0.2.2 对比测试](docs/performance.md)中，送完最后一包音频后的引擎等待时间 P50 从 121.8 ms 降至 88.3 ms。
 - **本地存储**：仅将偏好设置与词典保存在 `%LOCALAPPDATA%\Keyless\settings.json`，退出即清空暂存成稿。
 - **边界提示**：单次最长录音 5 分钟，支持中文优先及中/英/日/韩/粤自动识别；焦点切换、密码框或部分自绘/管理员权限窗口会自动退回主窗口供手动复制。当前版本未做代码签名。
 
