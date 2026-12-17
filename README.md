@@ -4,7 +4,7 @@
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 Windows x64 正式版 (v0.2.3)](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-v0.2.3-win-x64.zip) ·
+[下载 Windows x64 正式版 (v0.2.4)](https://github.com/proppro/keyless/releases/download/v0.2.4/Keyless-v0.2.4-win-x64.zip) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
 [性能实测](docs/performance.md) ·
 [设计规范](DESIGN.md) ·
@@ -18,11 +18,9 @@
 
 ---
 
-> **从 v0.2.2 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-Update-v0.2.2-to-v0.2.3-win-x64.zip)，按[升级说明](docs/releases/v0.2.3.md)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.3/Keyless-v0.2.3-win-x64.7z)。
+> **从 v0.2.3 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.4/Keyless-Update-v0.2.3-to-v0.2.4-win-x64.zip)，按[升级说明](docs/releases/v0.2.4.md)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.4/Keyless-v0.2.4-win-x64.7z)。
 
-## 日常听写体验分支
-
-此分支基于 v0.2.3，顶部正式版下载不包含以下改动。
+## v0.2.4 新功能
 
 - **改一次，记住写法。** 点听写完成后的胶囊即可修改预览。选中错词再改，有助于准确识别中文词界。确认「记住」或「更新」后才写入个人词典，句号偏好按场景分别记忆。确认后可撤销。
 - **可选跨应用纠错。** 开启后，在原输入框选中改好的整句，按 `Ctrl + Alt + K`，确认建议即可。只在用户按键时读取选区，限本次自动输入后两分钟内、同一可验证控件、最多 256 个字符。不监听剪贴板，不读取整篇文档。控件不支持时可在无键里直接修订。
@@ -32,9 +30,13 @@
 
 详见[快速开始](docs/快速开始.txt)。托盘启动需手动开启，程序目录改变后请重新设置。
 
-## v0.2.3 新功能
+## 从语音到文字
 
-本版新增输入位置复核、常用中英术语、确认后记词和按应用切换。点「整理」可对照原话处理改口、列表和邮件，也能按需连接本机 llama-server。详见[功能说明与验证边界](docs/positioning.md#v023-的实现和验证)和[浏览器版使用说明](src/Keyless.Web/README.md)。
+Windows 完整包自带两个离线模型。Silero VAD 找出有人声的片段，SenseVoiceSmall 通过 sherpa-onnx 在本机 CPU 上把片段转为文字。`tokens.txt` 是字符与词元对照表。模型文件的校验值见 [models.lock.json](models.lock.json)。
+
+「原话」保留识别输出。「自然」和「聊天」用本地规则处理重复、术语和标点。记住的词对和句号偏好保存在本机设置中，语音模型的权重保持不变。
+
+日常听写和基础整理无需大语言模型。仅当点击「本地 AI 润色」时，草稿才会发给本机 `127.0.0.1:8080` 的服务。使用此项需自行启动可信的 llama-server 并加载模型。详见[功能说明与验证边界](docs/positioning.md)和[浏览器体验版说明](src/Keyless.Web/README.md)。
 
 ## 核心特性
 
@@ -68,7 +70,7 @@
 
 ## 快速开始
 
-1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.3) 下载 `Keyless-v0.2.3-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
+1. 前往 [Releases](https://github.com/proppro/keyless/releases/tag/v0.2.4) 下载 `Keyless-v0.2.4-win-x64.zip`，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
 2. 等待顶部显示「离线就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 
