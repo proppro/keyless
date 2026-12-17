@@ -17,10 +17,11 @@ public partial class App : Application
             _ = TestPackageAsync();
             return;
         }
+        bool tray = e.Args is ["--tray"];
         _showWindow = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Keyless.Show.v1", out var first);
         if (!first)
         {
-            _showWindow.Set();
+            if (!tray) _showWindow.Set();
             Shutdown();
             return;
         }
@@ -28,7 +29,8 @@ public partial class App : Application
         MainWindow = window;
         _listener = ThreadPool.RegisterWaitForSingleObject(_showWindow,
             (_, _) => Dispatcher.InvokeAsync(window.Restore), null, Timeout.Infinite, false);
-        window.Show();
+        if (tray) _ = window.StartInTrayAsync();
+        else window.Show();
     }
 
     // Check the packaged WPF resources and native model runtime without opening the microphone,

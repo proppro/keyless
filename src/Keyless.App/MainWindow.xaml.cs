@@ -59,7 +59,10 @@ public partial class MainWindow : Window
         RenderMode();
         RenderHint();
         if (recovered) Notify("原设置无法读取，已临时使用默认设置。");
-        if (_useShell) Loaded += async (_, _) => await LoadEngineAsync();
+        if (_useShell) Loaded += async (_, _) =>
+        {
+            if (!_loading && !_loadFailed && _engine is null) await LoadEngineAsync();
+        };
         StateChanged += (_, _) =>
         {
             Padding = WindowState == WindowState.Maximized
@@ -86,11 +89,37 @@ public partial class MainWindow : Window
         menu.Items.Add("打开无键", null, (_, _) => Restore());
         menu.Items.Add("个人词典", null, (_, _) => ShowSettings(true));
         menu.Items.Add("偏好设置", null, (_, _) => ShowSettings(false));
+        var login = new Forms.ToolStripMenuItem("登录 Windows 后在托盘启动");
+        menu.Items.Add(login);
+        menu.Opening += (_, _) =>
+        {
+            try { login.Checked = LoginLaunch.Enabled(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                login.Enabled = false;
+            }
+        };
+        login.Click += (_, _) =>
+        {
+            try { LoginLaunch.Toggle(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
+            {
+                Restore();
+                Notify("无法更新登录启动设置，请检查 Windows 权限。");
+            }
+        };
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出无键", null, (_, _) => Quit());
         _tray = new Forms.NotifyIcon { Icon = _trayImage, Visible = true, Text = "无键", ContextMenuStrip = menu };
         _tray.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) Restore(); };
         RenderHint();
+    }
+
+    internal async Task StartInTrayAsync()
+    {
+        new WindowInteropHelper(this).EnsureHandle();
+        await LoadEngineAsync();
+        if (_bindFailed || _loadFailed) Restore();
     }
 
     internal async Task LoadEngineAsync(string? modelDirectory = null)
