@@ -59,8 +59,9 @@ public partial class MainWindow
         var window = shortcut ? InputTarget.GetForegroundWindow() : 0;
         var external = shortcut && !InputTarget.IsOwnWindow(window);
         using var target = external && _prefs.InsertAtCursor ? InputTarget.Capture(window) : null;
-        var style = external && (_prefs.WeChatStyle || _prefs.WordStyle || _prefs.EditorStyle)
-            ? _prefs.StyleFor(InputTarget.ApplicationName(window)) : _prefs.Style;
+        var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
+        var style = _prefs.StyleFor(scene);
+        _source = null;
         var engine = _engine;
         Notify("");
         _overlay.Dismiss();
@@ -95,17 +96,17 @@ public partial class MainWindow
                 return;
             }
 
-            var text = _writing.Format(raw, style);
-            var delivery = target is null ? DeliveryResult.Preview :
-                await target.TryInsertAsync(text, token, () => _hotkeys?.IsTriggerDown == true);
+            var plan = DictationPlan.Create(_prefs, _writing, raw, style, scene);
+            var delivery = target is null || plan.Review != ReviewReason.None ? DeliveryResult.Preview :
+                await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true);
             token.ThrowIfCancellationRequested();
             if (_closing) return;
+            _scene = scene;
             _resultStyle = style;
             _raw = raw;
             _hasResult = true;
-            SetEditor(text);
-            if (style != WritingStyle.Verbatim && Revision.Correct(text) != text)
-                Notify("检测到改口，点击「整理」核对修正。", false);
+            SetEditor(plan.Text, plan.Review);
+            if (_prefs.LearnSelection && style != WritingStyle.Verbatim) _source = target?.Source;
             var status = delivery switch
             {
                 DeliveryResult.Inserted => "已提交输入",
@@ -117,19 +118,28 @@ public partial class MainWindow
                 DeliveryResult.ManualOnly => "请手动复制",
                 _ => "可能缺字，请先核对"
             };
-            var scene = style == _prefs.Style ? "" : style switch
+            var sceneLabel = style == _prefs.Style ? "" : style switch
             {
                 WritingStyle.Chat => "聊天 · ", WritingStyle.Natural => "自然 · ", _ => "原话 · "
             };
-            ResultNote.Text = $"{scene}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
+            ResultNote.Text = $"{sceneLabel}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
             if (delivery is DeliveryResult.Inserted)
             {
-                if (session.ShowOverlay) _overlay.ShowDone(status, 850);
+                if (session.ShowOverlay)
+                    _overlay.ShowNotice("已提交输入 · 点此纠错", 1700);
             }
             else if (session.ShowOverlay)
             {
-                if (delivery == DeliveryResult.Preview) Restore();
-                else _overlay.ShowNotice($"{status}，点击查看文字", 4600);
+                if (delivery == DeliveryResult.Preview)
+                {
+                    if (target != null && plan.Review != ReviewReason.None)
+                        _overlay.ShowNotice(plan.Review == ReviewReason.Correction
+                            ? "改口未输入 · 点此核对" : "列表未输入 · 点此预览", 6000);
+                    else Restore();
+                }
+                else if (delivery == DeliveryResult.Incomplete)
+                    _overlay.ShowNotice("可能缺字 · 先核对再补全", 5000);
+                else _overlay.OfferCopy(status);
             }
         }
         catch (OperationCanceledException)
@@ -147,6 +157,7 @@ public partial class MainWindow
                 var message = ex is InvalidOperationException && ex.Message.Length > 0 && ex.Message[0] is >= '\u4e00' and <= '\u9fff'
                     ? ex.Message : "录音失败。请检查麦克风连接、系统麦克风权限和输入设备。";
                 Notify(message);
+                if (ex is MissingMicrophoneException) UseDefaultDevice.Visibility = Visibility.Visible;
                 if (external) _overlay.ShowNotice(RecordingErrorNotice, 4000);
             }
         }

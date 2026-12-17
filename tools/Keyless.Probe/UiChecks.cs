@@ -83,6 +83,18 @@ internal static class UiChecks
         Require(result.Length > 0 && window.ResultPanel.IsVisible, "No recognized text: " + window.Message.Text);
         Console.WriteLine($"Stop to preview {latency.ElapsedMilliseconds} ms: {result}");
         Capture(window, "result");
+        if (result.EndsWith('。'))
+        {
+            window.Editor.Text = result[..^1];
+            await Task.Delay(500);
+            Require(window.Learn.IsVisible, "Period preference was not offered");
+            Capture(window, "remember");
+            Press(window.Learn);
+            Require(store.Load(out _).GeneralEnd == SentenceEnd.OmitPeriod, "Preference was not saved");
+            Press(window.Learn);
+            Require(store.Load(out _).GeneralEnd == SentenceEnd.Default, "Undo did not restore preference");
+            window.Editor.Text = result;
+        }
         window.ChatMode.IsChecked = true;
         Require(window.Editor.Text == result.TrimEnd('。'), "Chat mode failed");
         window.OriginalMode.IsChecked = true;
@@ -142,7 +154,11 @@ internal static class UiChecks
             strip.UpdateLevel((float)Math.Clamp((20 * Math.Log10(Math.Max(.00001, rms)) + 58) / 46, 0, 1), "00:04");
         }
         Capture(strip, "strip", 2);
+        strip.OfferCopy("输入位置已改变");
+        Capture(strip, "fallback", 2);
+        Require(strip.CopyStrip.IsVisible, "Missing direct copy action");
         strip.ShowNotice("输入位置已改变，点击查看文字", 0);
+        Require(!strip.CopyStrip.IsVisible, "Stale copy action");
         Capture(strip, "notice", 2);
         strip.ShowNotice(MainWindow.RecordingErrorNotice, 0);
         Capture(strip, "recording-error-notice", 2);

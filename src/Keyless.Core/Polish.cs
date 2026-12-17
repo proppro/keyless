@@ -11,8 +11,29 @@ public static partial class Polish
     [GeneratedRegex(@"(?<=[。！？!?])")]
     private static partial Regex SentenceBreak();
 
-    [GeneratedRegex(@"(?:^|[，,。；;、]\s*)第([一二三四五六七八九])项[、，,：: ]*")]
+    [GeneratedRegex(@"(?:^|[，,。；;、]\s*)第([一二三四五六七八九])项?[、，,：: ]*")]
     private static partial Regex Item();
+
+    public static string? SpokenList(string body)
+    {
+        if (!body.StartsWith("第一", StringComparison.Ordinal)) return null;
+        var items = Item().Matches(body);
+        if (items.Count is < 2 or > 9 || !items.Select(m => m.Groups[1].Value[0])
+            .SequenceEqual("一二三四五六七八九".Take(items.Count))) return null;
+
+        var lines = new List<string>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            var m = items[i];
+            int end = i + 1 < items.Count ? items[i + 1].Index : body.Length;
+            string line = body[(m.Index + m.Length)..end].Trim();
+            // Leave ordinals such as 第一天、第二天 and 第一次、第二次 alone.
+            if (line.Length == 0 || m.Length == m.Groups[1].Index + 1 - m.Index &&
+                "天次周年名轮章条步版页个组点期季度".Contains(line[0])) return null;
+            lines.Add($"{i + 1}. {line}");
+        }
+        return string.Join("\n", lines);
+    }
 
     public static string Arrange(string text, Layout layout)
     {
@@ -20,14 +41,7 @@ public static partial class Polish
         var lines = SentenceBreak().Split(body).Where(s => s.Length != 0).ToArray();
         if (layout == Layout.List)
         {
-            var items = Item().Matches(body);
-            if (items.Count is >= 2 and <= 9 && items[0].Index == 0 &&
-                items.Select(m => m.Groups[1].Value[0]).SequenceEqual("一二三四五六七八九".Take(items.Count)))
-            {
-                lines = items.Select((m, i) => body[(m.Index + m.Length)..
-                    (i + 1 < items.Count ? items[i + 1].Index : body.Length)].Trim()).ToArray();
-                if (lines.Any(string.IsNullOrEmpty)) return body;
-            }
+            if (SpokenList(body) is string list) return list;
             return string.Join("\n", lines.Select((line, i) => $"{i + 1}. {line.Trim()}"));
         }
         var paragraphs = string.Join("\n\n", lines.Chunk(3).Select(chunk => string.Join("", chunk).Trim()));

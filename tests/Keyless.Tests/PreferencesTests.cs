@@ -30,6 +30,24 @@ public sealed class PreferencesTests : IDisposable
         Assert.DoesNotContain("transcript", File.ReadAllText(FilePath), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void NewUsersGetSceneDefaultsAndUpgradesKeepChoices()
+    {
+        var store = new PreferencesStore(FilePath);
+        var fresh = store.Load(out _);
+        Assert.Equal(WritingStyle.Chat, fresh.StyleFor("Weixin"));
+        Assert.Equal(WritingStyle.Verbatim, fresh.StyleFor("Code"));
+        Assert.Equal(WritingStyle.Natural, fresh.StyleFor("WINWORD"));
+        Assert.False(fresh.LearnSelection);
+        File.WriteAllText(FilePath, """{"WeChatStyle":false,"WordStyle":false,"EditorStyle":false}""");
+        var migrated = store.Load(out var error);
+        Assert.False(error);
+        Assert.Equal(WritingStyle.Natural, migrated.StyleFor("Weixin"));
+        Assert.Equal(WritingStyle.Natural, migrated.StyleFor("Code"));
+        store.Save(migrated.WithEnding(Scene.Document, SentenceEnd.KeepPeriod));
+        Assert.Equal(SentenceEnd.KeepPeriod, store.Load(out _).Ending(Scene.Document));
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("null")]

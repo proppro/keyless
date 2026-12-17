@@ -5,6 +5,9 @@ namespace Keyless.Core;
 
 public static partial class Revision
 {
+    internal static bool IsTerm(string text) => text.Any(char.IsLetter) &&
+        text.All(c => char.IsLetter(c) || c is '+' or '#');
+
     // A single short substitution only. Never infer a deletion, sentence or number.
     public static WordRule? Suggest(string before, string after)
     {
@@ -12,7 +15,21 @@ public static partial class Revision
         int start = before.AsSpan().CommonPrefixLength(after);
         int a = before.Length, b = after.Length;
         while (a > start && b > start && before[a - 1] == after[b - 1]) { a--; b--; }
-        if (a == start || b == start) return null;
+        // Joining two English tokens ("Cloud Nest" → "CloudNest") is a spelling edit.
+        // No other deletion or insertion is eligible.
+        if (a == start || b == start)
+        {
+            if (b != start || a != start + 1 || before[start] != ' ' || start == 0 ||
+                a == before.Length || !char.IsAsciiLetter(before[start - 1]) ||
+                !char.IsAsciiLetter(before[a])) return null;
+            int left = start;
+            while (left > 0 && char.IsAsciiLetter(before[left - 1])) left--;
+            while (a < before.Length && char.IsAsciiLetter(before[a])) a++;
+            var words = before[left..a];
+            string joined = after[left..(a - 1)];
+            return words.Length <= 16 && joined.Skip(1).Any(char.IsAsciiLetterUpper)
+                ? new(words, joined) : null;
+        }
 
         // Include unchanged parts of a Latin word (e.g. github → GitHub).
         static bool Latin(char c) => char.IsAsciiLetter(c) || c is '+' or '#' or '_';
@@ -32,11 +49,11 @@ public static partial class Revision
         if (a - start > 16 || b - start > 24) return null;
         var old = before[start..a];
         var next = after[start..b];
-        static bool Term(string text) => text.Any(char.IsLetter)
-            && text.All(c => char.IsLetter(c) || c is '+' or '#');
-        if (!Term(old) || !Term(next)) return null;
+        if (!IsTerm(old) || !IsTerm(next)) return null;
         if (start > 0 && char.IsDigit(before[start - 1]) || a < before.Length && char.IsDigit(before[a])) return null;
-        if (!expanded && !old.Equals(next, StringComparison.OrdinalIgnoreCase) && old.Any(next.Contains)) return null;
+        // Two Latin spellings can share letters within the same token.
+        if (!expanded && !old.All(Latin) && !old.Equals(next, StringComparison.OrdinalIgnoreCase)
+            && old.Any(next.Contains)) return null;
         if (before.IndexOf(old, StringComparison.OrdinalIgnoreCase) != before.LastIndexOf(old, StringComparison.OrdinalIgnoreCase))
             return null;
         return new(old, next);
@@ -52,9 +69,20 @@ public static partial class Revision
         return merged;
     }
 
-    // Deliberately restricted to relative days in complete clauses. Preview only.
-    [GeneratedRegex(@"(^|[，,。！？!?]\s*)(今天|明天|后天|周[一二三四五六日天])\s*[，,]\s*(?:呃不|不对|不是)\s*[，,]\s*(?:是)?(今天|明天|后天|周[一二三四五六日天])(?=[，,。！？!?]|$)")]
+    // Only correct dates when both sides describe the same activity. Keep the full
+    // source accessible and require review before it leaves the app.
+    private const string Day = @"(?:大后天|今天|明天|后天|(?:这|本|下下|下)?(?:周|星期)[一二三四五六日天])";
+    private const string Action = @"(?:开会|见面|出发|再去|过去|提交|发布|交付|见|去|来)?";
+
+    [GeneratedRegex(@"(^|[，,。！？!?]\s*)(我们|咱们|我|定在|改到|安排在)?(" + Day + ")(" + Action +
+        @")\s*[，,]?\s*(?:呃不|不对|说错了|应该是|不是(?=\s*[，,]))\s*[，,]?\s*(?:是|改成|改到)?(" + Day + ")(" + Action +
+        @")(?=[，,。！？!?]|$)")]
     private static partial Regex Correction();
 
-    public static string Correct(string text) => Correction().Replace(text, "$1$3");
+    public static string Correct(string text) => Correction().Replace(text, m =>
+    {
+        string first = m.Groups[4].Value, last = m.Groups[6].Value;
+        if (first.Length > 0 && last.Length > 0 && first != last) return m.Value;
+        return m.Groups[1].Value + m.Groups[2].Value + m.Groups[5].Value + (last.Length == 0 ? first : last);
+    });
 }

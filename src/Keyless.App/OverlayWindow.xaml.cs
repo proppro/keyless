@@ -17,6 +17,7 @@ public partial class OverlayWindow : Window
     public event Action? Finish;
     public event Action? Cancel;
     public event Action? Open;
+    public event Action? Copy;
 
     public OverlayWindow()
     {
@@ -34,6 +35,7 @@ public partial class OverlayWindow : Window
 
     public void Begin()
     {
+        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         Meter.Reset();
@@ -55,6 +57,7 @@ public partial class OverlayWindow : Window
 
     public void ShowProcessing()
     {
+        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         FinishButton.Visibility = Visibility.Collapsed;
         DoneStrip.Visibility = Visibility.Collapsed;
@@ -66,6 +69,7 @@ public partial class OverlayWindow : Window
 
     public void ShowDone(string label = "已输入", int milliseconds = 900)
     {
+        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         DoneText.Text = label;
@@ -91,6 +95,7 @@ public partial class OverlayWindow : Window
             ShowDone(message, milliseconds);
             return;
         }
+        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         NoticeText.Text = message;
@@ -104,8 +109,19 @@ public partial class OverlayWindow : Window
         _hide.Start();
     }
 
+    public void OfferCopy(string reason)
+    {
+        ShowNotice(reason, 5200);
+        Notice.Visibility = Visibility.Collapsed;
+        CopyReason.Text = reason + " · 查看";
+        CopyStrip.Visibility = Visibility.Visible;
+    }
+
+    private void CopyClick(object sender, RoutedEventArgs e) => Copy?.Invoke();
+
     public void Dismiss()
     {
+        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         Hide();

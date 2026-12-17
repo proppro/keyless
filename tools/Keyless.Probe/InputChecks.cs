@@ -63,11 +63,15 @@ internal static class InputChecks
             await Task.Delay(120);
             UiChecks.Require(recipient.Text == "前" + sample + "后", "Text did not arrive at the caret.");
             Console.WriteLine("Unicode text arrived at the original caret.");
+            recipient.Select(1, sample.Length);
+            var source = destination.Source ?? throw new InvalidOperationException("No correction target");
+            UiChecks.Require(await source.ReadSelectionAsync() == sample, "Expected only the test selection");
 
             using var changed = InputTarget.Capture();
             await Task.Delay(120);
             other.Focus();
             CheckFocus(other);
+            UiChecks.Require(await source.ReadSelectionAsync() is null, "Selection escaped original control");
             outcome = await changed.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
                 "Control focus change was not respected.");

@@ -23,6 +23,7 @@ internal sealed record ShortcutSpec(Shortcut Value, string Label, uint Modifiers
 internal sealed class Hotkeys : IDisposable
 {
     private const int DictateId = 0x3830;
+    private const int LearnId = 0x3832;
     private const int CancelId = 0x3831;
     private const int HotkeyMessage = 0x0312;
     private const uint NoRepeat = 0x4000;
@@ -32,6 +33,17 @@ internal sealed class Hotkeys : IDisposable
 
     public event Action? Dictate;
     public event Action? Cancel;
+    public event Action? Learn;
+    public bool CanLearn { get; private set; }
+
+    public bool SetLearn(bool enabled)
+    {
+        if (enabled == CanLearn) return true;
+        if (enabled) return CanLearn = RegisterHotKey(_handle, LearnId, NoRepeat | 3, 0x4B);
+        UnregisterHotKey(_handle, LearnId);
+        CanLearn = false;
+        return true;
+    }
     public bool Ready => _active is not null;
     public bool CanCancel { get; private set; }
     public bool IsTriggerDown => _active is not null && IsDown((int)_active.Key);
@@ -78,6 +90,11 @@ internal sealed class Hotkeys : IDisposable
             handled = true;
             Dictate?.Invoke();
         }
+        else if (wParam == LearnId && CanLearn)
+        {
+            handled = true;
+            Learn?.Invoke();
+        }
         else if (wParam == CancelId && CanCancel)
         {
             handled = true;
@@ -94,6 +111,7 @@ internal sealed class Hotkeys : IDisposable
 
     public void Dispose()
     {
+        SetLearn(false);
         SetCancel(false);
         Unbind();
         _source.RemoveHook(HandleMessage);

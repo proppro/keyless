@@ -4,7 +4,7 @@ using Keyless.Core;
 
 namespace Keyless.App.Native;
 
-/// <summary>Check identity and editability only. Never read the text of a focused control.</summary>
+/// <summary>Delivery checks identity and editability only. Reading an explicit selection is a separate action.</summary>
 internal sealed class InputTarget : IDisposable
 {
     private readonly nint _window;
@@ -12,6 +12,42 @@ internal sealed class InputTarget : IDisposable
     private readonly uint _process;
     private readonly Task<int[]?> _identity;
     private bool _lost, _attempted;
+    public CorrectionSource? Source { get; private set; }
+
+    // No live hook, COM reference or text is kept after delivery. The user must select
+    // the corrected sentence in the very same control and invoke the learning shortcut.
+    internal sealed class CorrectionSource(nint window, nint focus, uint process, int[] identity)
+    {
+        private readonly long _expires = Environment.TickCount64 + 120_000;
+
+        private bool IsCurrent()
+        {
+            uint thread = GetWindowThreadProcessId(window, out var pid);
+            return Environment.TickCount64 <= _expires && window == GetForegroundWindow() &&
+                process == pid && focus == FocusOf(thread);
+        }
+
+        public async Task<string?> ReadSelectionAsync()
+        {
+            if (!IsCurrent()) return null;
+            try
+            {
+                var result = await Task.Run(() =>
+                {
+                    var element = AutomationElement.FocusedElement;
+                    if (!IsCurrent() || !IsEditable(element, process) ||
+                        !identity.SequenceEqual(element.GetRuntimeId()) ||
+                        !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+                    var selection = ((TextPattern)pattern).GetSelection();
+                    if (selection.Length != 1 || !IsCurrent() || element.Current.IsPassword) return null;
+                    string text = selection[0].GetText(257);
+                    return text.Length <= 256 && TextDelivery.CanType(text) ? text : null;
+                }).WaitAsync(TimeSpan.FromMilliseconds(750));
+                return IsCurrent() ? result : null;
+            }
+            catch (Exception) { return null; } // Third-party UI Automation provider disappeared or timed out.
+        }
+    }
     private readonly WinEvent _observer;
     private readonly nint _foregroundHook, _focusHook;
 
@@ -113,7 +149,30 @@ internal sealed class InputTarget : IDisposable
         if (_lost) return DeliveryResult.FocusChanged;
         if (KeysHeld()) return DeliveryResult.ModifiersHeld;
         uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
+        if (sent == events.Length && text.Length <= 256) Source = new(_window, _focus, _process, now);
         return TextDelivery.Submission(sent, events.Length);
+    }
+
+    private static bool IsEditable(AutomationElement element, uint process)
+    {
+        if (element is null || element.Current.ProcessId != process
+            || element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false
+            || !element.Current.HasKeyboardFocus || !element.Current.IsEnabled) return false;
+        var type = element.Current.ControlType;
+        if (type != ControlType.Edit && type != ControlType.Document && type != ControlType.ComboBox)
+            return false;
+        if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var value))
+        {
+            if (((ValuePattern)value).Current.IsReadOnly) return false;
+        }
+        else if (element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
+        {
+            var ranges = ((TextPattern)pattern).GetSelection();
+            if (ranges.Length != 1 || ranges[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not false)
+                return false;
+        }
+        else return false;
+        return true;
     }
 
     private async Task<int[]?> IdentifyAsync()
@@ -124,23 +183,7 @@ internal sealed class InputTarget : IDisposable
             return await Task.Run(() =>
             {
                 var element = AutomationElement.FocusedElement;
-                if (element is null || element.Current.ProcessId != _process
-                    || element.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false
-                    || !element.Current.HasKeyboardFocus || !element.Current.IsEnabled) return null;
-                var type = element.Current.ControlType;
-                if (type != ControlType.Edit && type != ControlType.Document && type != ControlType.ComboBox)
-                    return null;
-                if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var value))
-                {
-                    if (((ValuePattern)value).Current.IsReadOnly) return null;
-                }
-                else if (element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
-                {
-                    var ranges = ((TextPattern)pattern).GetSelection();
-                    if (ranges.Length != 1 || ranges[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not false)
-                        return null;
-                }
-                else return null;
+                if (!IsEditable(element, _process)) return null;
                 return element.GetRuntimeId() is { Length: > 0 } id ? id : null;
             }).WaitAsync(TimeSpan.FromMilliseconds(750));
         }

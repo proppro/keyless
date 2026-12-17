@@ -1,4 +1,5 @@
 using System.Windows;
+using Keyless.App.Native;
 using Keyless.Core;
 
 namespace Keyless.App;
@@ -7,32 +8,26 @@ public partial class MainWindow
 {
     private readonly System.Windows.Threading.DispatcherTimer _suggest = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private WritingStyle _resultStyle;
+    private Scene _scene;
+    private ReviewReason _reviewReason;
     private string _baseline = "";
-    private WordRule? _lastLearned;
-    private bool _reviewing;
+    private (int Start, int Length)? _selected;
+    private Preferences? _undoLearning;
+    private InputTarget.CorrectionSource? _source;
+    private bool _reviewing, _readingSelection;
 
-    private WordRule? Candidate()
+    private void TrackSelection(object sender, RoutedEventArgs e)
     {
-        var pair = Revision.Suggest(_baseline, Editor.Text);
-        if (pair is null || _resultStyle == WritingStyle.Verbatim) return null;
-        // Only offer a rule that can reproduce this edit on the original transcript.
-        if (_prefs.Words.Any(w => w.Heard.Trim().Equals(pair.Heard, StringComparison.OrdinalIgnoreCase)))
-            return null;
-        if (_prefs.Words.Length >= Writing.MaxRules) return null;
-        var writer = new Writing([.. _prefs.Words, pair], _prefs.TechnicalTerms);
-        if (writer.Format(_raw, _resultStyle) == Editor.Text) return pair;
-        // The built-in spelling may have already normalized the heard term.
-        var original = Revision.Suggest(_raw.Trim(), Editor.Text);
-        if (original is null || original == pair ||
-            _prefs.Words.Any(w => w.Heard.Trim().Equals(original.Heard, StringComparison.OrdinalIgnoreCase))) return null;
-        writer = new Writing([.. _prefs.Words, original], _prefs.TechnicalTerms);
-        return writer.Format(_raw, _resultStyle) == Editor.Text ? original : null;
+        if (!_rendering && _hasResult && Editor.Text == _baseline)
+            _selected = Editor.SelectionLength > 0 ? (Editor.SelectionStart, Editor.SelectionLength) : null;
     }
+
+    private Learning? Candidate(string after) =>
+        _reviewReason != ReviewReason.None ? null : Learning.Propose(_prefs, _raw, _resultStyle, _scene, _baseline, after, _selected);
 
     private void OfferWord()
     {
-        var label = _lastLearned != null ? $"已记住「{_lastLearned.Written}」   撤销" :
-            Candidate() is { } pair ? $"记住   {pair.Heard} → {pair.Written}" : "";
+        var label = _undoLearning != null ? "已记住，下次生效   ·   撤销" : Candidate(Editor.Text)?.Label ?? "";
         LearnLabel.Text = label;
         Learn.ToolTip = label;
         Learn.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -40,14 +35,54 @@ public partial class MainWindow
 
     private void LearnWord(object sender, RoutedEventArgs e)
     {
-        var pair = _lastLearned ?? Candidate();
-        if (pair is null) return;
-        WordRule[] words = _lastLearned == null ? [.. _prefs.Words, pair] :
-            _prefs.Words.Where(r => r != pair).ToArray();
-        if (Apply(_prefs with { Words = words }) is { } error) { Notify(error); return; }
-        _lastLearned = _lastLearned == null ? pair : null;
+        var next = _undoLearning is { } prior
+            ? (_prefs with { Words = prior.Words }).WithEnding(_scene, prior.Ending(_scene))
+            : Candidate(Editor.Text)?.Next;
+        if (next == null) return;
+        var previous = _prefs;
+        if (Apply(next) is { } error) { Notify(error); return; }
+        _undoLearning = _undoLearning == null ? previous : null;
+        _baseline = _prefs.Compose(_writing, _raw, _resultStyle, _scene);
+        _selected = null;
         Notify("");
         OfferWord();
+    }
+
+    private async void LearnSelection()
+    {
+        if (_closing || _session != null || _settings != null || _readingSelection || _reviewing || _loading) return;
+        if (!_prefs.LearnSelection || _source == null || _edited)
+        {
+            _overlay.ShowNotice("请先听写，再选中改好的整句");
+            return;
+        }
+        var source = _source;
+        _readingSelection = true;
+        string? text;
+        try { text = await source.ReadSelectionAsync(); }
+        finally { _readingSelection = false; }
+        if (_closing || _session != null || _settings != null || _reviewing || source != _source || _edited) return;
+        if (text == null || Candidate(text) == null)
+        {
+            _overlay.ShowNotice("未找到单处修订，点此在无键中修改", 3500);
+            return;
+        }
+        Restore();
+        Editor.Text = text;
+        _suggest.Stop();
+        OfferWord();
+        Learn.Focus();
+        ResultNote.Text = "按回车确认记住";
+    }
+
+    private void OpenResult()
+    {
+        Restore();
+        if (_hasResult && _session == null && _settings == null && !_reviewing)
+        {
+            Editor.Focus();
+            Editor.CaretIndex = Editor.Text.Length;
+        }
     }
 
     private void Review(object sender, RoutedEventArgs e)

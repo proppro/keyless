@@ -47,7 +47,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         _overlay.Finish += () => EndListening(false);
         _overlay.Cancel += () => EndListening(true);
-        _overlay.Open += Restore;
+        _overlay.Open += OpenResult;
+        _overlay.Copy += () =>
+        {
+            if (_session != null || !_hasResult || _closing) return;
+            if (CopyPreview()) _overlay.ShowDone("已复制");
+            else OpenResult();
+        };
         _ticker.Tick += Tick;
         _suggest.Tick += (_, _) => { _suggest.Stop(); OfferWord(); };
         RenderMode();
@@ -70,6 +76,9 @@ public partial class MainWindow : Window
         _hotkeys.Dictate += OnShortcut;
         _hotkeys.Cancel += () => EndListening(true);
         _bindFailed = !_hotkeys.Bind(_prefs.Shortcut);
+        _hotkeys.Learn += LearnSelection;
+        if (!_hotkeys.SetLearn(_prefs.LearnSelection))
+            Notify("Ctrl + Alt + K 已被占用，仍可在无键中修改并记住写法。");
 
         using var icon = Application.GetResourceStream(new Uri("pack://application:,,,/Keyless;component/Assets/Keyless.ico")).Stream;
         _trayImage = new System.Drawing.Icon(icon, 32, 32);
@@ -163,7 +172,7 @@ public partial class MainWindow : Window
         }
         var hold = _prefs.Trigger == ActivationMode.Hold;
         Headline.Text = _bindFailed ? "这个快捷键已被占用" : hold ? "在输入框里按住快捷键" : "在输入框里按下快捷键";
-        Hint.Text = _bindFailed ? "在设置中换一个快捷键，或点击下方按钮听写。"
+        Hint.Text = _bindFailed ? "可一键换用空闲快捷键，也可直接点下方按钮听写。"
             : (hold ? "说完松开，" : "说完再按一次，") + (_prefs.InsertAtCursor ? "文字就会出现在光标处。" : "在无键里预览并复制文字。");
         ListenButton.ToolTip = "在这里试说，结果留在无键中";
     }
@@ -182,7 +191,25 @@ public partial class MainWindow : Window
         CancelButton.Visibility = Listening.Visibility = StopIcon.Visibility = Visibility.Collapsed;
         Intro.Visibility = _hasResult ? Visibility.Collapsed : Visibility.Visible;
         ResultPanel.Visibility = _hasResult ? Visibility.Visible : Visibility.Collapsed;
+        RepairShortcut.Visibility = _bindFailed ? Visibility.Visible : Visibility.Collapsed;
         RenderHint();
+    }
+
+    private void FindShortcut(object sender, RoutedEventArgs e)
+    {
+        foreach (var key in ShortcutSpec.All)
+        {
+            if (Apply(_prefs with { Shortcut = key.Value }, true) is { } error)
+            {
+                if (error.StartsWith("快捷键被占用", StringComparison.Ordinal)) continue;
+                Notify(error);
+                return;
+            }
+            RenderIdle();
+            Notify($"快捷键已设为 {key.Label}", false);
+            return;
+        }
+        Notify("快捷键都被占用了，仍可用下方按钮听写。");
     }
 
     private void RenderMode()
@@ -194,22 +221,37 @@ public partial class MainWindow : Window
         _rendering = false;
     }
 
+    private void SwitchMicrophone(object sender, RoutedEventArgs e)
+    {
+        if (_session != null || _closing) return;
+        if (Apply(_prefs with { Device = "" }) is { } error) { Notify(error); return; }
+        Notify("已改用系统默认麦克风。请重新开始听写。", false);
+    }
+
     private void Notify(string text, bool warning = true)
     {
+        UseDefaultDevice.Visibility = Visibility.Collapsed;
         Message.Text = text;
         Message.Foreground = (Brush)FindResource(warning ? "Alert" : "Muted");
         MessageBar.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void SetEditor(string text)
+    private void SetEditor(string text, ReviewReason review = ReviewReason.None)
     {
         _rendering = true;
         _suggest.Stop();
+        _source = null;
+        _selected = null;
         _baseline = text;
-        _lastLearned = null;
+        _undoLearning = null;
         Learn.Visibility = Visibility.Collapsed;
+        Editor.IsUndoEnabled = false;
         Editor.Text = text;
+        Editor.IsUndoEnabled = true;
         Editor.ScrollToHome();
+        _reviewReason = review;
+        Compare.Visibility = review == ReviewReason.None ? Visibility.Collapsed : Visibility.Visible;
+        Compare.Content = review == ReviewReason.Correction ? "已整理改口 · 核对原话" : "已分成列表 · 核对原话";
         CopyLabel.Text = "复制";
         _edited = false;
         _rendering = false;
@@ -218,9 +260,11 @@ public partial class MainWindow : Window
     private void TextEdited(object sender, TextChangedEventArgs e)
     {
         if (_rendering || !_hasResult) return;
-        _edited = true;
+        _edited = Editor.Text != _baseline;
+        _source = null;
         _suggest.Stop();
-        if (_lastLearned is null) Learn.Visibility = Visibility.Collapsed;
+        if (_edited) _undoLearning = null;
+        Learn.Visibility = Visibility.Collapsed;
         _suggest.Start();
         ResultNote.Text = "已手动编辑";
         CopyLabel.Text = "复制";
@@ -235,18 +279,22 @@ public partial class MainWindow : Window
         RenderIdle();
     }
 
-    private void CopyText(object sender, RoutedEventArgs e)
+    private void CopyText(object sender, RoutedEventArgs e) => CopyPreview();
+
+    private bool CopyPreview()
     {
-        if (Editor.Text.Length == 0) { Notify("没有可以复制的文字。"); return; }
+        if (Editor.Text.Length == 0) { Notify("没有可以复制的文字。"); return false; }
         try
         {
             Clipboard.SetText(Editor.Text, TextDataFormat.UnicodeText);
             CopyLabel.Text = "已复制";
             Notify("");
+            return true;
         }
         catch (Exception)
         {
             Notify("剪贴板正忙，请重试，或选中文字后按 Ctrl + C。");
+            return false;
         }
     }
 
@@ -261,7 +309,7 @@ public partial class MainWindow : Window
             Notify(error);
             return;
         }
-        _resultStyle = style;
+        if (!_edited) _resultStyle = style;
         Reformat();
     }
 
@@ -273,10 +321,10 @@ public partial class MainWindow : Window
             return;
         }
         if (!_hasResult) return;
-        var output = _writing.Format(_raw, _resultStyle);
-        if (Editor.Text != output)
+        var plan = DictationPlan.Create(_prefs, _writing, _raw, _resultStyle, _scene);
+        if (Editor.Text != plan.Text || plan.Review != _reviewReason)
         {
-            SetEditor(output);
+            SetEditor(plan.Text, plan.Review);
             ResultNote.Text = "仅更改当前预览";
         }
     }
@@ -286,6 +334,13 @@ public partial class MainWindow : Window
         bool changingKey = _hotkeys != null && (_prefs.Shortcut != next.Shortcut || (_bindFailed && retryShortcut));
         if (changingKey && !_hotkeys!.Bind(next.Shortcut))
             return "快捷键被占用，请换一个组合。";
+        bool changingLearn = _hotkeys != null && (_prefs.LearnSelection != next.LearnSelection ||
+            (retryShortcut && next.LearnSelection && !_hotkeys.CanLearn));
+        if (changingLearn && !_hotkeys!.SetLearn(next.LearnSelection))
+        {
+            if (changingKey) _bindFailed = !_hotkeys!.Bind(_prefs.Shortcut);
+            return "Ctrl + Alt + K 已被占用，请关闭跨应用纠错或释放该组合。";
+        }
         try
         {
             _store.Save(next);
@@ -298,6 +353,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
+            if (changingLearn) _hotkeys!.SetLearn(_prefs.LearnSelection);
             if (changingKey) _bindFailed = !_hotkeys!.Bind(_prefs.Shortcut);
             return ex is ArgumentException ? ex.Message : "无法保存设置，请检查磁盘空间和文件权限。";
         }
@@ -318,9 +374,11 @@ public partial class MainWindow : Window
         if (saved)
         {
             Notify("");
-            if (words || original.TechnicalTerms != _prefs.TechnicalTerms)
+            if (!_prefs.LearnSelection) _source = null;
+            if (words || original.TechnicalTerms != _prefs.TechnicalTerms || original.CleanSpeech != _prefs.CleanSpeech ||
+                original.Ending(_scene) != _prefs.Ending(_scene))
             {
-                _lastLearned = null;
+                _undoLearning = null;
                 OfferWord();
                 Reformat();
             }
@@ -385,6 +443,7 @@ public partial class MainWindow : Window
     {
         if (_closing) return;
         _closing = true;
+        _suggest.Stop();
         _ticker.Stop();
         _hotkeys?.Dispose();
         _hotkeys = null;

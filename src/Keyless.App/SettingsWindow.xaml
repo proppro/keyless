@@ -1,7 +1,7 @@
 <Window x:Class="Keyless.App.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Style="{StaticResource Frame}" Title="偏好设置" Width="480" Height="558" WindowStartupLocation="CenterOwner"
+    Style="{StaticResource Frame}" Title="偏好设置" Width="508" Height="604" WindowStartupLocation="CenterOwner"
     ResizeMode="NoResize" ShowInTaskbar="False">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="54" ResizeBorderThickness="0" GlassFrameThickness="0"
@@ -83,7 +83,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="124"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
           <RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="*"/>
-          <RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="48"/><RowDefinition Height="48"/><RowDefinition Height="48"/>
+          <RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="38"/>
         </Grid.RowDefinitions>
         <Label Target="{Binding ElementName=KeysChoice}" Content="全局快捷键"/>
         <ComboBox Grid.Column="1" x:Name="KeysChoice" DisplayMemberPath="Label" AutomationProperties.Name="全局快捷键"/>
@@ -108,12 +108,17 @@
         <CheckBox Grid.Row="5" Grid.Column="1" x:Name="Terms" VerticalAlignment="Center" Content="规范 GitHub、Codex、API 等写法"/>
         <Label Grid.Row="6" Content="按应用切换"/>
         <WrapPanel Grid.Row="6" Grid.Column="1" VerticalAlignment="Center">
-          <CheckBox x:Name="Chat" Content="微信聊天" Margin="0,0,10,0"/>
-          <CheckBox x:Name="Office" Content="Word 自然" Margin="0,0,10,0"/>
-          <CheckBox x:Name="Code" Content="编辑器原话" ToolTip="VS Code、Visual Studio、Cursor"/>
+          <CheckBox x:Name="Chat" Content="聊天软件" ToolTip="微信、企业微信、QQ、Slack、Telegram 省略末尾句号" Margin="0,0,10,0"/>
+          <CheckBox x:Name="Office" Content="文档自然" ToolTip="Word、WPS 保留标点" Margin="0,0,10,0"/>
+          <CheckBox x:Name="Code" Content="编辑器原话" ToolTip="VS Code、Visual Studio、Cursor、Windsurf"/>
         </WrapPanel>
-        <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Foreground="{StaticResource Muted}" FontSize="12.5" TextWrapping="Wrap"
-                   VerticalAlignment="Center" Text="原话模式始终优先。未勾选的应用沿用主窗口风格。"/>
+        <Label Grid.Row="7" Content="口语整理"/>
+        <CheckBox Grid.Row="7" Grid.Column="1" x:Name="SpeechCleanup" Content="去掉口吃式重复，保留否定和强调" VerticalAlignment="Center"/>
+        <Label Grid.Row="8" Content="跨应用纠错"/>
+        <CheckBox Grid.Row="8" Grid.Column="1" x:Name="LearnOutside" Content="按 Ctrl + Alt + K 读取选中的修订句" VerticalAlignment="Center"
+                  ToolTip="听写后两分钟内，在原输入框中选中修改后的整句，按组合键。点击确认后才保存词对或句号偏好。"/>
+        <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{StaticResource Muted}" FontSize="12.5"
+                   VerticalAlignment="Center" Text="原话模式保留识别结果。记住的写法和句号偏好可在个人词典管理。"/>
       </Grid>
       <Grid x:Name="DictionaryPanel" Grid.Row="1" Margin="24,0,24,0" Visibility="Collapsed">
         <Grid.RowDefinitions>
@@ -173,6 +178,7 @@
           <StackPanel x:Name="Transfer" Orientation="Horizontal" Margin="8,0,0,0" Visibility="Collapsed">
             <Button Click="Import" Content="导入"/>
             <Button Click="Export" Content="导出"/>
+            <Button x:Name="ResetEndings" Click="ForgetEndings" Content="重置句号" ToolTip="清除所有场景中记住的句号偏好，保存后生效"/>
           </StackPanel>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

@@ -63,6 +63,16 @@
           <TextBlock x:Name="DoneText" Text="已输入" Foreground="White" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center"/>
         </StackPanel>
 
+        <StackPanel x:Name="CopyStrip" Visibility="Collapsed" Orientation="Horizontal" Margin="8,0">
+          <Button Focusable="False" Foreground="White" Click="OpenClick" Padding="7,0" FontSize="12.5"
+                  ToolTip="查看本次听写">
+            <TextBlock x:Name="CopyReason"/>
+          </Button>
+          <Border Width="1" Background="#606060" Margin="2,8"/>
+          <Button Focusable="False" Foreground="White" Click="CopyClick" Content="复制" FontWeight="SemiBold"
+                  Padding="9,0" ToolTip="只复制文字，不自动粘贴"/>
+        </StackPanel>
+
         <!-- Actionable notice state (e.g. focus changed / error): sleek expandable pill -->
         <Button x:Name="Notice" Visibility="Collapsed" Click="OpenClick" Foreground="White"
                 Height="32" Padding="15,0" Focusable="False" ToolTip="打开无键" AutomationProperties.Name="打开无键">

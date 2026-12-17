@@ -7,6 +7,9 @@ public enum Shortcut { CtrlAltSpace, CtrlAltV, CtrlShiftSpace, F8, F9 }
 public enum ActivationMode { Toggle, Hold }
 public enum SpeechLanguage { Mandarin, Auto }
 
+public enum Scene { General, Chat, Document, Editor }
+public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
+
 public sealed record Preferences
 {
     public WritingStyle Style { get; init; } = WritingStyle.Natural;
@@ -16,19 +19,56 @@ public sealed record Preferences
     public bool InsertAtCursor { get; init; } = true;
     public string Device { get; init; } = "";
     public bool TechnicalTerms { get; init; } = true;
+    public bool CleanSpeech { get; init; } = true;
+    public bool LearnSelection { get; init; }
+    public SentenceEnd GeneralEnd { get; init; }
+    public SentenceEnd ChatEnd { get; init; }
+    public SentenceEnd DocumentEnd { get; init; }
+    public SentenceEnd EditorEnd { get; init; }
     public bool WeChatStyle { get; init; }
     public bool WordStyle { get; init; }
     public bool EditorStyle { get; init; }
 
-    public WritingStyle StyleFor(string processName)
+    public static Scene SceneFor(string processName) => processName.ToLowerInvariant() switch
     {
-        if (Style == WritingStyle.Verbatim) return Style;
-        return processName.ToLowerInvariant() switch
+        "wechat" or "weixin" or "wecom" or "wxwork" or "qq" or "qqnt" or "telegram" or "slack" => Scene.Chat,
+        "winword" or "wps" => Scene.Document,
+        "code" or "code - insiders" or "devenv" or "cursor" or "windsurf" => Scene.Editor,
+        _ => Scene.General
+    };
+
+    public WritingStyle StyleFor(string processName) => StyleFor(SceneFor(processName));
+
+    public WritingStyle StyleFor(Scene scene) => Style == WritingStyle.Verbatim ? Style : scene switch
+    {
+        Scene.Chat when WeChatStyle => WritingStyle.Chat,
+        Scene.Document when WordStyle => WritingStyle.Natural,
+        Scene.Editor when EditorStyle => WritingStyle.Verbatim,
+        _ => Style
+    };
+
+    public SentenceEnd Ending(Scene scene) => scene switch
+    {
+        Scene.Chat => ChatEnd, Scene.Document => DocumentEnd, Scene.Editor => EditorEnd, _ => GeneralEnd
+    };
+
+    public Preferences WithEnding(Scene scene, SentenceEnd end) => scene switch
+    {
+        Scene.Chat => this with { ChatEnd = end }, Scene.Document => this with { DocumentEnd = end },
+        Scene.Editor => this with { EditorEnd = end }, _ => this with { GeneralEnd = end }
+    };
+
+    public string Compose(Writing writer, string raw, WritingStyle style, Scene scene)
+    {
+        var effective = style == WritingStyle.Chat && Ending(scene) == SentenceEnd.KeepPeriod
+            ? WritingStyle.Natural : style;
+        var text = writer.Format(raw, effective, CleanSpeech);
+        if (style == WritingStyle.Verbatim || text.Length == 0) return text;
+        return Ending(scene) switch
         {
-            "wechat" or "weixin" when WeChatStyle => WritingStyle.Chat,
-            "winword" when WordStyle => WritingStyle.Natural,
-            "code" or "code - insiders" or "devenv" or "cursor" when EditorStyle => WritingStyle.Verbatim,
-            _ => Style
+            SentenceEnd.OmitPeriod when text.Length > 1 && text.EndsWith('。') => text[..^1],
+            SentenceEnd.KeepPeriod when text[^1] is >= '一' and <= '鿿' => text + "。",
+            _ => text
         };
     }
 
@@ -39,6 +79,9 @@ public sealed record Preferences
         if (!Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
             || !Enum.IsDefined(Language) || Device is null || Device.Length > 256 || Words is null)
             throw new ArgumentException("设置格式无效。");
+        if (!Enum.IsDefined(GeneralEnd) || !Enum.IsDefined(ChatEnd) ||
+            !Enum.IsDefined(DocumentEnd) || !Enum.IsDefined(EditorEnd))
+            throw new ArgumentException("句号偏好无效。");
         _ = new Writing(Words);
     }
 }
@@ -55,7 +98,8 @@ public sealed class PreferencesStore(string path)
     public Preferences Load(out bool recoveredDefaults)
     {
         recoveredDefaults = false;
-        if (!File.Exists(path)) return new Preferences();
+        // A saved opt-out in an earlier release must survive upgrades.
+        if (!File.Exists(path)) return new Preferences { WeChatStyle = true, WordStyle = true, EditorStyle = true };
         try
         {
             if (new FileInfo(path).Length > 512 * 1024) throw new JsonException();

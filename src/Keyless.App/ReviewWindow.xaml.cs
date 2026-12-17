@@ -69,5 +69,12 @@ public partial class ReviewWindow : Window
         }
     }
 
+    private void UseRaw(object sender, RoutedEventArgs e)
+    {
+        _request?.Cancel();
+        Draft.Text = SourceText.Text;
+        Status.Text = "已还原识别原话。只影响本次预览。";
+    }
+
     private void Accept(object sender, RoutedEventArgs e) => DialogResult = true;
 }

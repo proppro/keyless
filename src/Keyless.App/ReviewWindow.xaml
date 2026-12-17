@@ -28,6 +28,7 @@
       <TextBlock Grid.Row="4" x:Name="Status" TextWrapping="Wrap" Margin="0,8" Foreground="{StaticResource Muted}"
                  AutomationProperties.LiveSetting="Polite" FontSize="12.5"/>
       <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="使用原话" Click="UseRaw" Margin="0,0,12,0" ToolTip="把识别原话放入草稿，不改变全局模式"/>
         <Button Content="取消" IsCancel="True" Margin="0,0,12,0"/>
         <Button x:Name="ApplyDraft" Content="应用到预览" Click="Accept" Style="{StaticResource Primary}"/>
       </StackPanel>

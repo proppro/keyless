@@ -63,13 +63,17 @@
                      Text="在输入框里按下快捷键"/>
           <TextBlock x:Name="Hint" FontSize="13" Foreground="{StaticResource Muted}" HorizontalAlignment="Center"
                      Text="说完再按一次，文字就会出现在光标处。" TextWrapping="Wrap" TextAlignment="Center"/>
+          <Button x:Name="RepairShortcut" Visibility="Collapsed" Content="自动选择快捷键" Click="FindShortcut"
+                  Foreground="{StaticResource Ink}" Background="{StaticResource Wash}" Margin="0,8,0,0"/>
         </StackPanel>
 
         <Grid x:Name="ResultPanel" Visibility="Collapsed">
           <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="38"/></Grid.RowDefinitions>
-          <TextBox x:Name="Editor" TextChanged="TextEdited" IsUndoEnabled="False" BorderThickness="0" Padding="0,4"
+          <TextBox x:Name="Editor" TextChanged="TextEdited" SelectionChanged="TrackSelection" UndoLimit="30" BorderThickness="0" Padding="0,4"
                    FontSize="19" TextBlock.LineHeight="32" VerticalContentAlignment="Top" TextWrapping="Wrap"
                    AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="本次听写文字"/>
+          <Button x:Name="Compare" Grid.Row="1" Visibility="Collapsed" Click="Review"
+                  HorizontalAlignment="Left" Foreground="{StaticResource Ink}" Background="{StaticResource Wash}"/>
           <Button Grid.Row="1" x:Name="Learn" Click="LearnWord" HorizontalAlignment="Left"
                   Background="{StaticResource Wash}" Foreground="{StaticResource Ink}" Visibility="Collapsed">
             <TextBlock x:Name="LearnLabel" TextTrimming="CharacterEllipsis"/>
@@ -101,8 +105,12 @@
       </Grid>
 
       <Border x:Name="MessageBar" Grid.Row="2" Visibility="Collapsed" Margin="24,0,24,10">
-        <TextBlock x:Name="Message" Foreground="{StaticResource Alert}" FontSize="12.5"
+        <DockPanel>
+          <Button DockPanel.Dock="Right" x:Name="UseDefaultDevice" Visibility="Collapsed" Click="SwitchMicrophone"
+                  Foreground="{StaticResource Ink}" Content="改用系统默认" Background="{StaticResource Wash}"/>
+          <TextBlock x:Name="Message" VerticalAlignment="Center" Foreground="{StaticResource Alert}" FontSize="12.5"
                    TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Assertive"/>
+        </DockPanel>
       </Border>
 
       <!-- Minimal pure-white bottom action bar with hairline divider -->

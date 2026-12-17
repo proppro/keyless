@@ -13,6 +13,8 @@ internal interface IAudioInput : IDisposable
     IAsyncEnumerable<float[]> Read(CancellationToken cancellation);
 }
 
+internal sealed class MissingMicrophoneException() : InvalidOperationException("找不到所选麦克风，可切换到系统默认设备。");
+
 internal sealed record MicDevice(string Id, string Title, int Number)
 {
     public override string ToString() => Title;
@@ -48,7 +50,7 @@ internal sealed class Microphone : IAudioInput
     public Microphone(string device)
     {
         var chosen = MicDevice.Available().Find(d => d.Id == device)
-            ?? throw new InvalidOperationException("找不到所选麦克风，请在设置中重新选择。");
+            ?? throw new MissingMicrophoneException();
         _input = new WaveIn
         {
             DeviceNumber = chosen.Number,

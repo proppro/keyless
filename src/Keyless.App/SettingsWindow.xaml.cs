@@ -10,7 +10,7 @@ namespace Keyless.App;
 
 public partial class SettingsWindow : Window
 {
-    private readonly Preferences _current;
+    private Preferences _current;
     private readonly bool _wordsOnly;
     private readonly Func<Preferences, string?> _apply;
     private readonly ObservableCollection<WordRule> _words;
@@ -26,6 +26,8 @@ public partial class SettingsWindow : Window
         if (wordsOnly)
         {
             Transfer.Visibility = Visibility.Visible;
+            ResetEndings.Visibility = Enum.GetValues<Scene>().Any(s => current.Ending(s) != SentenceEnd.Default)
+                ? Visibility.Visible : Visibility.Collapsed;
             Title = TitleText.Text = "个人词典";
             Options.Visibility = Visibility.Collapsed;
             DictionaryPanel.Visibility = Visibility.Visible;
@@ -35,6 +37,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        SpeechCleanup.IsChecked = current.CleanSpeech;
+        LearnOutside.IsChecked = current.LearnSelection;
         Terms.IsChecked = current.TechnicalTerms;
         Chat.IsChecked = current.WeChatStyle;
         Office.IsChecked = current.WordStyle;
@@ -159,6 +163,13 @@ public partial class SettingsWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError("无法写入词典文件。"); }
     }
 
+    private void ForgetEndings(object sender, RoutedEventArgs e)
+    {
+        foreach (var scene in Enum.GetValues<Scene>()) _current = _current.WithEnding(scene, SentenceEnd.Default);
+        ResetEndings.Content = "保存后重置";
+        ResetEndings.IsEnabled = false;
+    }
+
     private void Discard(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void Save(object sender, RoutedEventArgs e)
@@ -170,6 +181,8 @@ public partial class SettingsWindow : Window
             WeChatStyle = Chat.IsChecked == true,
             WordStyle = Office.IsChecked == true,
             EditorStyle = Code.IsChecked == true,
+            CleanSpeech = SpeechCleanup.IsChecked == true,
+            LearnSelection = LearnOutside.IsChecked == true,
             TechnicalTerms = Terms.IsChecked == true,
             Shortcut = ((ShortcutSpec)KeysChoice.SelectedItem).Value,
             Trigger = (ActivationMode)TriggerChoice.SelectedIndex,

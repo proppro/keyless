@@ -14,6 +14,7 @@ public sealed partial class Writing
     private readonly Dictionary<string, WordRule> _rules = new(StringComparer.OrdinalIgnoreCase);
     private readonly int[] _lengths;
     private readonly SearchValues<string>? _terms;
+    private readonly HashSet<WordRule> _generated = new(ReferenceEqualityComparer.Instance);
 
     public Writing(IEnumerable<WordRule> rules, bool technicalTerms = false)
     {
@@ -36,13 +37,49 @@ public sealed partial class Writing
         }
         if (technicalTerms)
         {
-            foreach (var rule in TechnicalTerms)
-                _rules.TryAdd(rule.Heard, rule);
+            // Learn casing and split pronunciations of confirmed names, without adding
+            // visible dictionary entries or reinterpreting the user's replacement.
+            foreach (var rule in _rules.Values.ToArray())
+            {
+                var name = rule.Written;
+                if (name.Length is < 3 or > 32 || !name.All(char.IsAsciiLetter) ||
+                    !name.Skip(1).Any(char.IsAsciiLetterUpper)) continue;
+                AddVariant(name, name);
+                AddVariant(CamelBoundary().Replace(name, " "), name);
+                if (name.Length <= 6 && name.All(char.IsAsciiLetterUpper))
+                    AddVariant(string.Join(" ", name.ToCharArray()), name);
+            }
+            foreach (var rule in TechnicalTerms) AddVariant(rule.Heard, rule.Written);
+            foreach (var name in Names)
+            {
+                AddVariant(name, name);
+                if (name.Length is >= 2 and <= 6 && name.All(char.IsAsciiLetterUpper))
+                    AddVariant(string.Join(" ", name.ToCharArray()), name);
+            }
         }
         if (_rules.Count == 0) { _lengths = []; return; }
         _lengths = _rules.Keys.Select(key => key.Length).Distinct().OrderDescending().ToArray();
         _terms = SearchValues.Create(_rules.Keys.ToArray(), StringComparison.OrdinalIgnoreCase);
     }
+
+    private void AddVariant(string heard, string written)
+    {
+        var rule = new WordRule(heard, written);
+        if (_rules.TryAdd(heard, rule)) _generated.Add(rule);
+    }
+
+    [GeneratedRegex(@"(?<=[a-z])(?=[A-Z])")]
+    private static partial Regex CamelBoundary();
+
+    private static readonly string[] Names =
+    [
+        "Keyless", "GitHub", "GitLab", "ChatGPT", "OpenAI", "Claude", "Gemini", "DeepSeek",
+        "TypeScript", "JavaScript", "Python", "PyTorch", "Docker", "Kubernetes", "PostgreSQL",
+        "MySQL", "SQLite", "Redis", "Linux", "Windows", "macOS", "Android", "iOS", "iPhone",
+        "iPad", "MacBook", "AirPods", "Figma", "Notion", "Slack", "PowerPoint", "Excel",
+        "PDF", "PPT", "HTML", "CSS", "JSON", "SQL", "SDK", "URL", "HTTP", "HTTPS", "UI",
+        "UX", "CPU", "GPU", "USB", "AI", "GPT", "LLM", "VPN", "WiFi", "README.md", "Node.js"
+    ];
 
     private static readonly WordRule[] TechnicalTerms =
     [
@@ -50,10 +87,16 @@ public sealed partial class Writing
         new("codex", "Codex"), new("code x", "Codex"), new("扣德克斯", "Codex"),
         new("api", "API"), new("a p i", "API"), new("诶皮艾", "API"),
         new("chat gpt", "ChatGPT"), new("chatgpt", "ChatGPT"), new("open ai", "OpenAI"),
-        new("openai", "OpenAI"), new("vs code", "VS Code"), new("vscode", "VS Code")
+        new("openai", "OpenAI"), new("vs code", "VS Code"), new("vscode", "VS Code"),
+        new("git lab", "GitLab"), new("deep seek", "DeepSeek"), new("key less", "Keyless"),
+        new("chat g p t", "ChatGPT"), new("open a i", "OpenAI"), new("v s code", "VS Code"),
+        new("type script", "TypeScript"), new("java script", "JavaScript"), new("node js", "Node.js"),
+        new("my sql", "MySQL"), new("power point", "PowerPoint"), new("mac os", "macOS"),
+        new("i phone", "iPhone"), new("i pad", "iPad"), new("i o s", "iOS"),
+        new("c plus plus", "C++"), new("c sharp", "C#"), new("c加加", "C++"),
+        new("read me 点 md", "README.md"), new("readme 点 md", "README.md"),
+        new("positioning 点 md", "positioning.md")
     ];
-
-    private static readonly HashSet<WordRule> BuiltIns = new(TechnicalTerms, ReferenceEqualityComparer.Instance);
 
     private static bool HasControl(string value)
     {
@@ -62,7 +105,7 @@ public sealed partial class Writing
         return false;
     }
 
-    public string Format(string transcript, WritingStyle style)
+    public string Format(string transcript, WritingStyle style, bool cleanSpeech = true)
     {
         var text = transcript.Trim();
         if (style == WritingStyle.Verbatim || text.Length == 0) return text;
@@ -73,6 +116,7 @@ public sealed partial class Writing
             var cleaned = Filler().Replace(text, "$1");
             if (cleaned.Any(char.IsLetterOrDigit)) text = cleaned.Trim();
         }
+        if (cleanSpeech) text = SpokenText.Clean(text);
         if (style == WritingStyle.Chat && text.EndsWith('。') && text.Length > 1)
             text = text[..^1];
         return ReplaceWords(text);
@@ -99,7 +143,7 @@ public sealed partial class Writing
                 if (pos > 0 && InWord(rule.Heard[0]) && InWord(input[pos - 1])) continue;
                 if (end < input.Length && InWord(rule.Heard[^1]) && InWord(input[end])) continue;
                 // Do not change URLs, file names, addresses or qualified identifiers.
-                if (BuiltIns.Contains(rule) && IsIdentifier(input, pos, end)) continue;
+                if (_generated.Contains(rule) && IsIdentifier(input, pos, end)) continue;
                 match = rule;
                 break;
             }
@@ -107,6 +151,11 @@ public sealed partial class Writing
             if (match is null)
             {
                 pos++;
+                continue;
+            }
+            if (input.AsSpan(pos, match.Heard.Length).SequenceEqual(match.Written))
+            {
+                pos += match.Heard.Length;
                 continue;
             }
             output ??= new StringBuilder(input.Length);
@@ -118,8 +167,8 @@ public sealed partial class Writing
     }
 
     private static bool IsIdentifier(string input, int start, int end) =>
-        start > 0 && "./@\\-".Contains(input[start - 1]) ||
-        end < input.Length && ("/@\\-".Contains(input[end]) ||
+        start > 0 && "./@\\-=?&#".Contains(input[start - 1]) ||
+        end < input.Length && (input.AsSpan(end).StartsWith("://") || "/@\\-=&#".Contains(input[end]) ||
             input[end] == '.' && end + 1 < input.Length && InWord(input[end + 1]));
 
     private static bool InWord(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';
