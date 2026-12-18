@@ -24,26 +24,14 @@ jobs:
           $enhanced = '${{ matrix.edition }}' -eq 'enhanced'
           .\scripts\Publish.ps1 -Enhanced:$enhanced
           .\scripts\Test-KeylessUpdate.ps1
-      - name: Replay Mandarin audio with the packaged recognizer
+      - name: Check the Windows dictation interface
+        if: matrix.edition == 'standard'
         shell: pwsh
         run: |
-          .\scripts\Get-Models.ps1 -WithSamples
-          $folder = (Get-ChildItem artifacts -Directory -Filter 'Keyless-*-win-x64' | Select-Object -First 1).FullName
-          $wav = (Resolve-Path '.local/sherpa-onnx-*-17/test_wavs/zh.wav').Path
+          $archive = (Get-Content models.lock.json -Raw | ConvertFrom-Json).archive.name
           $probe = '.\tools\Keyless.Probe\bin\Release\net10.0-windows\win-x64\Keyless.Probe.exe'
-          if ('${{ matrix.edition }}' -eq 'enhanced') {
-            $archive = (Get-Content models.lock.json -Raw | ConvertFrom-Json).enhanced.archive
-            tar.exe -xf ".local/$archive.tar.bz2" -C .local "$archive/test_wavs/rag_math.wav"
-            if ($LASTEXITCODE) { throw 'Cannot extract second reference' }
-            & $probe --check-math "$folder/models" ".local/$archive/test_wavs/rag_math.wav"
-            $mathResult = $LASTEXITCODE
-          }
-          & $probe --check-dictation "$folder/models" $wav
-          if ($LASTEXITCODE -or $mathResult) { throw 'Speech verification failed' }
-          if ('${{ matrix.edition }}' -eq 'standard') {
-            & $probe --ui $wav .local/checks
-            if ($LASTEXITCODE) { throw 'Windows UI check failed' }
-          }
+          & $probe --ui ".local/$archive/test_wavs/zh.wav" .local/checks
+          if ($LASTEXITCODE) { throw 'Windows UI check failed' }
       - uses: actions/upload-artifact@v6
         with:
           name: Keyless-${{ matrix.edition }}-win-x64

@@ -63,6 +63,7 @@ if ($Enhanced) {
     $archive = Join-Path $cache 'funasr.tar.bz2'
     Get-KeylessFile "$($nano.archive).tar.bz2" $archive $nano.sha256
     $members = @($nano.files | ForEach-Object { "$($nano.archive)/$($_.name)" })
+    if ($WithSamples) { $members += "$($nano.archive)/test_wavs/rag_math.wav" }
     tar.exe -xf $archive -C $cache @members
     if ($LASTEXITCODE -ne 0) { throw 'Cannot extract Fun-ASR-Nano.' }
     foreach ($file in $nano.files) {

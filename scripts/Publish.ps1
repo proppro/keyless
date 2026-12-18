@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    & (Join-Path $PSScriptRoot 'Get-Models.ps1') -Enhanced:$Enhanced
+    & (Join-Path $PSScriptRoot 'Get-Models.ps1') -Enhanced:$Enhanced -WithSamples
     dotnet restore .\Keyless.slnx --locked-mode --nologo
     if ($LASTEXITCODE) { throw 'Locked restore failed.' }
     dotnet build .\Keyless.slnx -c Release --no-restore -warnaserror --nologo
@@ -32,8 +32,8 @@ try {
     $notices = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory -Force
     Get-ChildItem -Path .\licenses\*.txt -File | Copy-Item -Destination $notices.FullName
 
+    $manifest = Get-Content models.lock.json -Raw | ConvertFrom-Json
     if ($Enhanced) {
-        $manifest = Get-Content models.lock.json -Raw | ConvertFrom-Json
         foreach ($file in $manifest.enhanced.files) {
             $source = Join-Path $root ".local/$($manifest.enhanced.archive)/$($file.name)"
             $dest = Join-Path $stage "models/funasr/$($file.name)"
@@ -41,6 +41,15 @@ try {
             [IO.File]::Copy($source, $dest)
         }
         Remove-Item -LiteralPath (Join-Path $stage 'models/model.int8.onnx'), (Join-Path $stage 'models/tokens.txt')
+    }
+    # A successful model load does not prove that CPU inference returns usable text.
+    $probe = Join-Path $root 'tools/Keyless.Probe/bin/Release/net10.0-windows/win-x64/Keyless.Probe.exe'
+    $reference = Join-Path $root ".local/$($manifest.archive.name)/test_wavs/zh.wav"
+    & $probe --check-dictation "$stage/models" $reference
+    if ($LASTEXITCODE) { throw 'Mandarin or silence verification failed.' }
+    if ($Enhanced) {
+        & $probe --check-math "$stage/models" ".local/$($manifest.enhanced.archive)/test_wavs/rag_math.wav"
+        if ($LASTEXITCODE) { throw 'Enhanced recognition verification failed.' }
     }
     $exe = Join-Path $stage 'Keyless.exe'
     $check = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
