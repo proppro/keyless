@@ -79,8 +79,9 @@ public partial class SettingsWindow : Window
         try
         {
             _ = new Writing(_words.Where(item => item != _editing).Append(candidate));
-            if (_editing is null) _words.Insert(0, candidate);
-            else _words[_words.IndexOf(_editing)] = candidate;
+            // Recognition reads the newest eligible terms from the end.
+            if (_editing != null) _words.Remove(_editing);
+            _words.Add(candidate);
             ResetFields();
             WordList.ScrollIntoView(candidate);
             return true;

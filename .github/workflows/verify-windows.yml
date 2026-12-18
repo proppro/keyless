@@ -1,0 +1,48 @@
+name: Verify Windows dictation
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, enhanced]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Test, package and load the Windows app
+        shell: pwsh
+        run: |
+          $enhanced = '${{ matrix.edition }}' -eq 'enhanced'
+          .\scripts\Publish.ps1 -Enhanced:$enhanced
+          .\scripts\Test-KeylessUpdate.ps1
+      - name: Replay Mandarin audio with the packaged recognizer
+        shell: pwsh
+        run: |
+          .\scripts\Get-Models.ps1 -WithSamples
+          $folder = (Get-ChildItem artifacts -Directory -Filter 'Keyless-*-win-x64' | Select-Object -First 1).FullName
+          $wav = (Resolve-Path '.local/sherpa-onnx-*-17/test_wavs/zh.wav').Path
+          $probe = '.\tools\Keyless.Probe\bin\Release\net10.0-windows\win-x64\Keyless.Probe.exe'
+          & $probe --check-dictation "$folder/models" $wav
+          if ($LASTEXITCODE) { throw 'Speech verification failed' }
+          if ('${{ matrix.edition }}' -eq 'standard') {
+            & $probe --ui $wav .local/checks
+            if ($LASTEXITCODE) { throw 'Windows UI check failed' }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Keyless-${{ matrix.edition }}-win-x64
+          path: |
+            artifacts/*.zip
+            artifacts/*.zip.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

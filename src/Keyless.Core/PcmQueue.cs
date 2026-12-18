@@ -5,9 +5,9 @@ using System.Threading.Channels;
 namespace Keyless.Core;
 
 /// <summary>Single-reader 16-bit mono capture queue. A frame is valid until the reader advances.</summary>
-public sealed class PcmQueue
+public sealed class PcmQueue(int capacity = 250)
 {
-    private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(new BoundedChannelOptions(250)
+    private readonly Channel<float[]> _frames = Channel.CreateBounded<float[]>(new BoundedChannelOptions(capacity)
     {
         SingleReader = true,
         SingleWriter = false

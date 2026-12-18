@@ -8,6 +8,7 @@ internal interface IAudioInput : IDisposable
 {
     float Level { get; }
     long LastFrameTicks { get; }
+    bool CaptureEnded { get; }
     void Start();
     void Stop();
     IAsyncEnumerable<float[]> Read(CancellationToken cancellation);
@@ -39,7 +40,11 @@ internal sealed record MicDevice(string Id, string Title, int Number)
 /// <summary>One short-lived capture. Only the speech worker reads the bounded PCM queue.</summary>
 internal sealed class Microphone : IAudioInput
 {
-    private readonly PcmQueue _frames = new();
+    // Allocate frames only as they arrive. A slow model may still be decoding the
+    // previous phrase while the user continues the same five-minute dictation.
+    private readonly PcmQueue _frames = new(DictationTiming.CaptureFrames);
+    private volatile bool _captureEnded;
+    public bool CaptureEnded => _captureEnded;
     private readonly WaveIn _input;
     private int _stopped;
     private float _level;
@@ -55,7 +60,7 @@ internal sealed class Microphone : IAudioInput
         {
             DeviceNumber = chosen.Number,
             WaveFormat = new WaveFormat(SpeechEngine.SampleRate, 16, 1),
-            BufferMilliseconds = 40,
+            BufferMilliseconds = DictationTiming.FrameMilliseconds,
             NumberOfBuffers = 4
         };
         _input.DataAvailable += OnAudio;
@@ -76,9 +81,12 @@ internal sealed class Microphone : IAudioInput
         Interlocked.Exchange(ref _lastFrame, Environment.TickCount64);
     }
 
-    private void OnStopped(object? sender, StoppedEventArgs e) =>
+    private void OnStopped(object? sender, StoppedEventArgs e)
+    {
+        _captureEnded = true;
         _frames.Complete(e.Exception ?? (Volatile.Read(ref _stopped) == 0
             ? new InvalidOperationException("录音中断，请检查麦克风连接。") : null));
+    }
 
     public IAsyncEnumerable<float[]> Read(CancellationToken cancellation) =>
         _frames.Read(cancellation);
@@ -87,7 +95,7 @@ internal sealed class Microphone : IAudioInput
     {
         if (Interlocked.Exchange(ref _stopped, 1) == 1) return;
         try { _input.StopRecording(); }
-        catch (Exception ex) { _frames.Complete(ex); }
+        catch (Exception ex) { _captureEnded = true; _frames.Complete(ex); }
     }
 
     public void Dispose()

@@ -31,7 +31,10 @@ public sealed record Learning(string Label, Preferences Next)
             {
                 var from = before.Substring(span.Start, span.Length);
                 var to = after[span.Start..^tail.Length];
-                if (Revision.IsTerm(from) && Revision.IsTerm(to) && to.Length <= 24 &&
+                bool splitName = from.Split(' ') is [var left, var right] &&
+                    left.Length >= 2 && right.Length >= 2 && left.All(char.IsAsciiLetter) &&
+                    right.All(char.IsAsciiLetter) && to.All(char.IsAsciiLetter) && to.Skip(1).Any(char.IsAsciiLetterUpper);
+                if ((Revision.IsTerm(from) || splitName) && Revision.IsTerm(to) && to.Length <= 24 &&
                     TryPair(new(from, to)) is { } proposal) return proposal;
             }
         }
@@ -64,8 +67,8 @@ public sealed record Learning(string Label, Preferences Next)
         {
             int index = Array.FindIndex(prefs.Words, w => w.Heard.Trim().Equals(item.Heard, StringComparison.OrdinalIgnoreCase));
             if (index < 0 && prefs.Words.Length >= Writing.MaxRules) return null;
-            WordRule[] words = index < 0 ? [.. prefs.Words, item] : [.. prefs.Words];
-            if (index >= 0) words[index] = item;
+            WordRule[] words = index < 0 ? [.. prefs.Words, item] :
+                [.. prefs.Words[..index], .. prefs.Words[(index + 1)..], item];
             var next = prefs with { Words = words };
             if (!Reproduces(next)) return null;
             string verb = index >= 0 ? "更新" : "记住";

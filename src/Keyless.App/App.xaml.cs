@@ -43,6 +43,7 @@ public partial class App : Application
             var store = new PreferencesStore(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json"));
             var window = new MainWindow(store, _ => throw new InvalidOperationException(), false);
             new WindowInteropHelper(window).EnsureHandle();
+            Keyless.Speech.ModelFiles.Verify(Path.Combine(AppContext.BaseDirectory, "models"));
             await window.LoadEngineAsync();
             status = window.EngineReady ? 0 : 2;
             window.PrepareShutdown();

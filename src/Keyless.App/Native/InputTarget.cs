@@ -122,7 +122,8 @@ internal sealed class InputTarget : IDisposable
             || _focus == 0 || _focus != FocusOf(thread);
     }
 
-    public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation, Func<bool>? triggerDown = null)
+    public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation, Func<bool>? triggerDown = null,
+        Func<bool>? canStillInsert = null)
     {
         if (_attempted) return DeliveryResult.ManualOnly;
         _attempted = true;
@@ -148,6 +149,7 @@ internal sealed class InputTarget : IDisposable
         ObserveFocus();
         if (_lost) return DeliveryResult.FocusChanged;
         if (KeysHeld()) return DeliveryResult.ModifiersHeld;
+        if (canStillInsert?.Invoke() == false) return DeliveryResult.ManualOnly;
         uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
         if (sent == events.Length && text.Length <= 256) Source = new(_window, _focus, _process, now);
         return TextDelivery.Submission(sent, events.Length);

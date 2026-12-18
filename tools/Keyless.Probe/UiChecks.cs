@@ -205,6 +205,7 @@ internal static class UiChecks
         public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public float Level { get; private set; }
         public long LastFrameTicks => Environment.TickCount64;
+        public bool CaptureEnded => _end.Task.IsCompleted;
         public void Start() { }
         public void Stop() => _end.TrySetResult();
         public void Dispose() => Stop();

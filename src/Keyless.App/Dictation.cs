@@ -18,6 +18,8 @@ public partial class MainWindow
         public CancellationTokenSource Cancel { get; } = new();
         public Stopwatch Clock { get; } = Stopwatch.StartNew();
         public Stopwatch FinishTime { get; } = new();
+        public Stopwatch SinceProgress { get; } = new();
+        public bool Delayed { get; set; }
         public bool ShowOverlay { get; set; } = overlay;
         public bool Hold { get; } = hold;
         public int DisplayedSecond { get; set; }
@@ -82,8 +84,9 @@ public partial class MainWindow
             {
                 Dispatcher.InvokeAsync(() =>
                 {
-                    if (_session == session && !token.IsCancellationRequested)
-                        Partial.Text = phrase.Length > 23 ? "…" + phrase[^23..] : phrase;
+                    if (_session != session || token.IsCancellationRequested) return;
+                    if (session.FinishTime.IsRunning) session.SinceProgress.Restart();
+                    Partial.Text = phrase.Length > 23 ? "…" + phrase[^23..] : phrase;
                 });
             }
             // Native inference and speech detection run off both the UI and the capture callback.
@@ -102,15 +105,19 @@ public partial class MainWindow
 
             var plan = DictationPlan.Create(_prefs, _writing, transcript.Punctuated, style, scene);
             var delivery = target is null || plan.Review != ReviewReason.None ? DeliveryResult.Preview :
-                await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true);
+                !DictationTiming.CanInsert(session.FinishTime.Elapsed) ? DeliveryResult.ManualOnly :
+                await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true,
+                    () => DictationTiming.CanInsert(session.FinishTime.Elapsed));
             token.ThrowIfCancellationRequested();
             if (_closing) return;
+            if (punctuation && engine.PunctuationUnavailable)
+                Notify("标点模型未就绪，已保留听写。完整解压安装包后重启可恢复。", false);
             _scene = scene;
             _resultStyle = style;
             _transcript = transcript;
             _hasResult = true;
             SetEditor(plan.Text, plan.Review);
-            if (_prefs.LearnSelection && style != WritingStyle.Verbatim) _source = target?.Source;
+            if (_prefs.LearnSelection && style != WritingStyle.Verbatim && delivery == DeliveryResult.Inserted) _source = target?.Source;
             var status = delivery switch
             {
                 DeliveryResult.Inserted => "已提交输入",
@@ -212,6 +219,7 @@ public partial class MainWindow
         if (session.FinishTime.IsRunning) return;
         session.Clock.Stop();
         session.FinishTime.Start();
+        session.SinceProgress.Start();
         session.Input.Stop();
         if (_closing) return;
         SetState(cancel ? "取消中" : "识别中", "Blue");
@@ -226,10 +234,18 @@ public partial class MainWindow
         session.Target?.ObserveFocus();
         if (session.FinishTime.IsRunning)
         {
-            if (session.FinishTime.Elapsed.TotalSeconds > 10 && !session.Cancel.IsCancellationRequested)
+            if (session.Cancel.IsCancellationRequested) return;
+            var waiting = session.FinishTime.Elapsed;
+            if (DictationTiming.Timeout(session.Input.CaptureEnded, waiting, session.SinceProgress.Elapsed) is { } error)
             {
-                session.Fault = "等待录音设备或识别结果超时，请重试。";
+                session.Fault = error;
                 EndListening(true);
+            }
+            else if (!session.Delayed && !DictationTiming.CanInsert(waiting))
+            {
+                session.Delayed = true;
+                ListenLabel.Text = "完成后预览";
+                if (session.ShowOverlay) _overlay.ShowNotice("仍在识别 · 完成后可复制", 0);
             }
             return;
         }
@@ -239,7 +255,7 @@ public partial class MainWindow
             EndListening(true);
             return;
         }
-        if (session.Clock.Elapsed.TotalMinutes >= 5 ||
+        if (session.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds ||
             (session.Hold && _hotkeys is { IsTriggerDown: false }))
         {
             EndListening(false);

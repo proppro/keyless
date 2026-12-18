@@ -7,6 +7,20 @@ namespace Keyless.Probe;
 
 internal static class MixedSpeech
 {
+    public static async Task<int> CheckAsync(string models, string wave)
+    {
+        var prefs = new Preferences();
+        using var engine = new SpeechEngine(models);
+        var hotwords = SpeechVocabulary.Hotwords(prefs, prefs.Style);
+        var result = await engine.TranscribeDraftAsync(Program.Frames(Program.ReadWave(wave)), hotwords, true);
+        Console.WriteLine($"Enhanced={engine.Enhanced}, transcription={result.Punctuated}");
+        if (!result.Raw.Contains("开放") || !result.Raw.Contains("下午") || engine.PunctuationUnavailable)
+            throw new InvalidDataException("The reference recording did not transcribe correctly.");
+        var silence = await engine.TranscribeDraftAsync(Program.Frames(new float[32000]), hotwords, true);
+        if (silence.Raw.Length != 0) throw new InvalidDataException("Silence produced text.");
+        return 0;
+    }
+
     // Only use explicitly supplied test recordings. The desktop app never records a corpus.
     public static async Task<int> RunAsync(string models, string manifest, string recordings)
     {

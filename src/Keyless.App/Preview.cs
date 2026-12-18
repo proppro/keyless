@@ -25,6 +25,27 @@ public partial class MainWindow
     private Learning? Candidate(string after) =>
         _reviewReason != ReviewReason.None ? null : Learning.Propose(_prefs, DraftSource, _resultStyle, _scene, _baseline, after, _selected);
 
+    private TermHint? CurrentHint() => _hasResult && !_edited && _reviewReason == ReviewReason.None &&
+        Editor.Text == _baseline ? TermHint.Suggest(_baseline, _prefs, _resultStyle) : null;
+
+    private void RefreshSpellingHint()
+    {
+        var hint = CurrentHint();
+        SpellingHint.Content = hint == null ? "" : $"仅改本次预览 · {hint.Heard} → {hint.Written}";
+        SpellingHint.Visibility = hint == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void UseSpellingHint(object sender, RoutedEventArgs e)
+    {
+        if (CurrentHint() is not { } hint) return;
+        Editor.SelectAll();
+        Editor.SelectedText = hint.Preview;
+        Editor.CaretIndex = Editor.Text.Length;
+        _suggest.Stop();
+        ResultNote.Text = "已修改预览 · 可复制";
+        Editor.Focus();
+    }
+
     private void OfferWord()
     {
         var label = _undoLearning != null ? "已记住，下次生效   ·   撤销" : Candidate(Editor.Text)?.Label ?? "";

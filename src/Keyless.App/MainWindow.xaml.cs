@@ -286,11 +286,13 @@ public partial class MainWindow : Window
         CopyLabel.Text = "复制";
         _edited = false;
         _rendering = false;
+        RefreshSpellingHint();
     }
 
     private void TextEdited(object sender, TextChangedEventArgs e)
     {
         if (_rendering || !_hasResult) return;
+        SpellingHint.Visibility = Visibility.Collapsed;
         _edited = Editor.Text != _baseline;
         _source = null;
         _suggest.Stop();
@@ -358,6 +360,7 @@ public partial class MainWindow : Window
             SetEditor(plan.Text, plan.Review);
             ResultNote.Text = "仅更改当前预览";
         }
+        else RefreshSpellingHint();
     }
 
     private string? Apply(Preferences next, bool retryShortcut = false)

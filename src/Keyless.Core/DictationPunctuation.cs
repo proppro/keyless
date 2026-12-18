@@ -18,6 +18,9 @@ public static partial class DictationPunctuation
     [GeneratedRegex(@"(?<=[一-鿿])吗。(?=\z|[一-鿿])")]
     private static partial Regex Question();
 
+    [GeneratedRegex(@"(?<=[A-Za-z0-9])[ ，。]*[，。][ ，。]*(?=[A-Za-z0-9])|(?<=[零〇一二两三四五六七八九十百千万亿])[ ，。]*[，。][ ，。]*(?=[零〇一二两三四五六七八九十百千万亿])")]
+    private static partial Regex SeparatedValues();
+
     // The punctuation model may remove spaces, split names or normalize words.
     // Align against the original and copy only punctuation at safe boundaries.
     public static string Restore(string raw, Func<string, string> predict)
@@ -32,7 +35,8 @@ public static partial class DictationPunctuation
         if (stops > 0 && (stops < 3 || text.Length > stops * 9)) return text;
         // Preserve existing commas unless the recognizer produced a series of short fragments.
         if (stops == 0 && text.Contains('，')) return text;
-        if (text.Contains("不要") || text.Contains("不能") || text.Contains("禁止")) return text;
+        // Never turn “12。34” into “1234”, or “不。要…” into “不要…”.
+        if (text.AsSpan().ContainsAny("不没别无未禁") || SeparatedValues().IsMatch(text)) return text;
         string input = text.Replace("。", "").Replace("，", "");
         string predicted = predict(input).Replace(" ", "");
         var result = new StringBuilder(input.Length + 8);

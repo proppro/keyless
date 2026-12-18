@@ -15,14 +15,17 @@ public sealed class SpeechEngine : IDisposable
     private readonly OfflineRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
     private int _busy;
-    private readonly OfflinePunctuation _punctuation;
+    private readonly string _modelDirectory;
+    private OfflinePunctuation? _punctuation;
+    public bool PunctuationUnavailable { get; private set; }
     public bool Enhanced { get; }
     // The single-consumer gate protects the ring across calls, including cancellation.
     private readonly AudioWindow _history = new(22 * SampleRate);
 
     public SpeechEngine(string modelDirectory, int threads = 0, string language = "zh")
     {
-        ModelFiles.Verify(modelDirectory);
+        _modelDirectory = modelDirectory;
+        ModelFiles.VerifyRecognizer(modelDirectory);
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
@@ -61,19 +64,37 @@ public sealed class SpeechEngine : IDisposable
         vadConfig.SileroVad.MinSpeechDuration = .08f;
         vadConfig.SileroVad.MaxSpeechDuration = 12f;
         vadConfig.SileroVad.WindowSize = FrameSamples;
-        var punctuation = new OfflinePunctuationConfig();
-        punctuation.Model.CtTransformer = Path.Combine(modelDirectory, "punctuation.onnx");
-        punctuation.Model.NumThreads = 1;
-        try
-        {
-            _vad = new VoiceActivityDetector(vadConfig, 30);
-            _punctuation = new OfflinePunctuation(punctuation);
-        }
+        try { _vad = new VoiceActivityDetector(vadConfig, 30); }
         catch
         {
-            _vad?.Dispose();
             _recognizer.Dispose();
             throw;
+        }
+    }
+
+    // Most short utterances already have punctuation. Load the optional network
+    // only on the audio worker when there is an eligible sentence to repair.
+    private string PredictPunctuation(string text)
+    {
+        if (_punctuation is null)
+        {
+            var config = new OfflinePunctuationConfig();
+            config.Model.CtTransformer = ModelFiles.VerifyPunctuation(_modelDirectory);
+            config.Model.NumThreads = 1;
+            _punctuation = new OfflinePunctuation(config);
+        }
+        return _punctuation.AddPunct(text);
+    }
+
+    private string Punctuate(string raw)
+    {
+        if (PunctuationUnavailable) return raw;
+        try { return DictationPunctuation.Restore(raw, PredictPunctuation); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+            or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
+        {
+            PunctuationUnavailable = true;
+            return raw;
         }
     }
 
@@ -126,7 +147,7 @@ public sealed class SpeechEngine : IDisposable
             cancellation.ThrowIfCancellationRequested();
             string raw = text.ToString();
             string punctuated = restorePunctuation
-                ? DictationPunctuation.Restore(raw, _punctuation.AddPunct) : raw;
+                ? Punctuate(raw) : raw;
             cancellation.ThrowIfCancellationRequested();
             return new Transcript(raw, punctuated);
         }
@@ -174,7 +195,7 @@ public sealed class SpeechEngine : IDisposable
         int state = Interlocked.CompareExchange(ref _busy, -1, 0);
         if (state == -1) return;
         if (state == 1) throw new InvalidOperationException("请先结束录音。");
-        _punctuation.Dispose();
+        _punctuation?.Dispose();
         _vad.Dispose();
         _recognizer.Dispose();
     }
