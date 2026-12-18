@@ -67,6 +67,20 @@ if ($Enhanced) {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot extract Fun-ASR-Nano.' }
     foreach ($file in $nano.files) {
         $source = Join-Path $cache "$($nano.archive)/$($file.name)"
+        if ($file.name -eq 'encoder_adaptor.int8.onnx') {
+            if (!(Test-KeylessFile $source $file.sourceSha256)) { throw "Unexpected upstream encoder." }
+            if (-not ('EncoderCompatibility' -as [type])) {
+                Add-Type -Path (Join-Path $PSScriptRoot 'EncoderCompatibility.cs')
+            }
+            $converted = "$source.$([Guid]::NewGuid().ToString('N')).tmp"
+            try {
+                [EncoderCompatibility]::ConvertFile($source, $converted)
+                if (!(Test-KeylessFile $converted $file.sha256)) { throw 'Encoder conversion failed.' }
+                Move-Item -LiteralPath $converted -Destination $source -Force
+            } finally {
+                if (Test-Path -LiteralPath $converted) { Remove-Item -LiteralPath $converted }
+            }
+        }
         if (!(Test-KeylessFile $source $file.sha256)) { throw "Bad Fun-ASR-Nano file: $source" }
     }
 }

@@ -48,7 +48,8 @@
       },
       {
         "name": "encoder_adaptor.int8.onnx",
-        "sha256": "d0246c823f2c34133ae0efee395d8a189c8f92643e3432f866939ee34d34492c"
+        "sourceSha256": "d0246c823f2c34133ae0efee395d8a189c8f92643e3432f866939ee34d34492c",
+        "sha256": "2a59299c622dbd039566159c1dbc058027078c979e301734539e6b60de47888f"
       },
       {
         "name": "llm.int8.onnx",

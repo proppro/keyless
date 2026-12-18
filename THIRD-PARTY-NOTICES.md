@@ -5,7 +5,7 @@
 | 组件 | 来源和作者 | 许可文件 |
 | --- | --- | --- |
 | 轻量版 SenseVoiceSmall，INT8 ONNX | 阿里巴巴集团、FunAudioLLM 的 [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall)。[sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) 团队提供 2024-07-17 转换版 `model.int8.onnx` 和 `tokens.txt` | [FunASR 模型开源协议 1.1](licenses/FunASR-Model.txt) |
-| 热词增强版 Fun-ASR-Nano-2512 INT8 | 阿里巴巴 [FunAudioLLM](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512)，[Wasser1462](https://github.com/Wasser1462/FunASR-nano-onnx) 转换，[sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/funasr-nano/index.html) 发布 2025-12-30 版，含 Qwen3-0.6B 分词文件 | [Apache 2.0](licenses/Sherpa-ONNX.txt) |
+| 热词增强版 Fun-ASR-Nano-2512 INT8 | 阿里巴巴 [FunAudioLLM](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512)，[Wasser1462](https://github.com/Wasser1462/FunASR-nano-onnx) 转换，[sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/funasr-nano/index.html) 发布 2025-12-30 版，含 Qwen3-0.6B 分词文件。Keyless 在打包时将编码器矩阵权重和零点从 INT8 等值转换为 UINT8，兼容 AVX2 处理器 | [Apache 2.0](licenses/Sherpa-ONNX.txt) |
 | CT-Transformer 标点模型 INT8 | 阿里巴巴 [FunASR](https://modelscope.cn/models/iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch) 的 punc_ct-transformer_zh-cn-common-vocab272727，sherpa-onnx 发布的量化转换版 | [FunASR 模型开源协议 1.1](licenses/FunASR-Model.txt) |
 | Silero VAD | [Silero Team](https://github.com/snakers4/silero-vad)，通过 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) 获取 `silero_vad.onnx` | [MIT](licenses/Silero-VAD.txt) |
 | sherpa-onnx 2.0.4 | [The Next-gen Kaldi team / Xiaomi](https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.4) 的 C# 接口及 Windows x64 库 | [Apache 2.0](licenses/Sherpa-ONNX.txt) |
