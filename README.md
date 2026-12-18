@@ -4,8 +4,7 @@
 
 **免费、纯本地的 Windows 离线语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[下载 v0.2.5 增强版](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-Enhanced-v0.2.5-win-x64.zip) ·
-[下载 v0.2.5 轻量版](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-v0.2.5-win-x64.zip) ·
+[v0.2.5 正式版](https://github.com/proppro/keyless/releases/tag/v0.2.5) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
 [性能实测](docs/performance.md) ·
 [设计规范](DESIGN.md) ·
@@ -19,15 +18,14 @@
 
 ---
 
-## v0.2.5 正式版 · Windows x64
+## Windows x64 下载 · 任选一个
 
-| 使用场景 | 下载 |
-| --- | --- |
-| 经常中英混说，希望优先识别 Codex、GitHub 等专名 | [增强版 ZIP](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-Enhanced-v0.2.5-win-x64.zip) |
-| 主要说中文，更看重响应速度和低内存占用 | [轻量版 ZIP](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-v0.2.5-win-x64.zip) 或 [轻量版 7z](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-v0.2.5-win-x64.7z) |
-| 已有完整的 v0.2.4，想节省流量升级到轻量版 | [增量包](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-Update-v0.2.4-to-v0.2.5-win-x64.zip) · [升级说明](docs/releases/v0.2.5.md) |
+- **[增强版 ZIP · 938 MB](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-Enhanced-v0.2.5-win-x64.zip)**　经常中英混说、口述代码或项目名，推荐选这个。
+- **[轻量版 ZIP · 291 MB](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-v0.2.5-win-x64.zip)**　主要说中文，或希望响应更快、内存占用更低。
 
-两版共用个人词典和偏好，只需选一个。升级前请从托盘退出旧版，完整包解压到新目录。增强版需要完整下载。
+首次安装和升级都用同一个 ZIP。升级前请从托盘退出旧版，解压到新目录，双击 `Keyless.exe`。两版共用个人词典和偏好。
+
+## v0.2.5 听写改进
 
 - 增强版在识别前加入内置技术热词和最近确认的个人写法。自然和聊天模式会结合上下文整理术语，遇到有歧义的写法可在预览里选择纠错。
 - 两版都能在本机恢复标点，减少短暂停顿造成的错误断句。停止听写后若等待达到 10 秒，结果留在预览里，避免输入到其他窗口。

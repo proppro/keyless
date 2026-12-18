@@ -61,20 +61,10 @@ jobs:
           [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $delta).Path, (Join-Path $PWD '.local/patch'))
           .\.local\patch\Expand-KeylessUpdate.ps1 -Previous .local/previous -Destination .local/upgraded
 
-          $seven = Join-Path $PWD "$folder.7z"
-          Push-Location -LiteralPath $folder
-          try {
-            7z.exe a -t7z -mx=5 -mmt=2 $seven '.\*'
-            if ($LASTEXITCODE) { throw '7z creation failed.' }
-          } finally { Pop-Location }
-          $digest = (Get-FileHash -LiteralPath $seven).Hash.ToLowerInvariant()
-          "$digest  $([IO.Path]::GetFileName($seven))" | Set-Content -LiteralPath "$seven.sha256" -Encoding ascii
-          7z.exe x $seven '-o.local/seven' -y
-          if ($LASTEXITCODE) { throw '7z extraction failed.' }
           [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path "$folder.zip").Path, (Join-Path $PWD '.local/zip'))
           $root = (Resolve-Path $folder).Path
           $files = @(Get-ChildItem -LiteralPath $root -Recurse -File)
-          foreach ($copy in '.local/upgraded', '.local/zip', '.local/seven') {
+          foreach ($copy in '.local/upgraded', '.local/zip') {
             if (@(Get-ChildItem -LiteralPath $copy -Recurse -File).Count -ne $files.Count) { throw "File count mismatch in $copy" }
             foreach ($file in $files) {
               $name = [IO.Path]::GetRelativePath($root, $file.FullName)
@@ -85,7 +75,7 @@ jobs:
           }
           $check = Start-Process .\.local\upgraded\Keyless.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru
           if (!$check.WaitForExit(60000) -or $check.ExitCode -ne 0) { throw 'Upgrade self-test failed.' }
-          Write-Host "All three distributions verified ($($files.Count) files each)."
+          Write-Host "Portable ZIP and offline upgrade verified ($($files.Count) files each)."
 
       - name: Publish GitHub Release
         shell: pwsh
@@ -96,16 +86,26 @@ jobs:
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } elseif ($env:INPUT_TAG) { $env:INPUT_TAG } else { "v$version" }
           if ($tag -ne "v$version") { throw 'Release tag and project version differ.' }
-          $bundle = "artifacts/Keyless-$tag-win-x64"
-          $archives = @("$bundle.zip", "artifacts/Keyless-Enhanced-$tag-win-x64.zip")
-          if ($version -eq '0.2.5') { $archives += @("$bundle.7z", "artifacts/Keyless-Update-v0.2.4-to-$tag-win-x64.zip") }
-          $files = foreach ($archive in $archives) {
-            $hash = (Get-FileHash -LiteralPath $archive).Hash
+          $archives = @("artifacts/Keyless-Enhanced-$tag-win-x64.zip", "artifacts/Keyless-$tag-win-x64.zip")
+          $checksums = foreach ($archive in $archives) {
+            $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($hash -ne ((Get-Content -LiteralPath "$archive.sha256" -Raw).Trim() -split '\s+')[0]) { throw "Checksum mismatch for $archive" }
-            $archive
-            "$archive.sha256"
+            "$hash  $([IO.Path]::GetFileName($archive))"
           }
           $notes = "docs/releases/$tag.md"
-          $options = if (Test-Path -LiteralPath $notes) { @('--notes-file', $notes) } else { @('--generate-notes') }
-          gh release create $tag @files --target $env:GITHUB_SHA --title "无键 Keyless $tag · Windows 离线正式版" @options --latest
+          $body = @(
+            if (Test-Path -LiteralPath $notes) { (Get-Content -LiteralPath $notes -Raw).TrimEnd() }
+            ''
+            '<details>'
+            '<summary>文件校验（SHA-256）</summary>'
+            ''
+            '```text'
+            $checksums
+            '```'
+            ''
+            '</details>'
+          )
+          $releaseNotes = "artifacts/$tag-release.md"
+          $body | Set-Content -LiteralPath $releaseNotes -Encoding utf8
+          gh release create $tag @archives --target $env:GITHUB_SHA --title "无键 Keyless $tag · Windows 离线正式版" --notes-file $releaseNotes --latest
           if ($LASTEXITCODE) { throw 'Release creation failed.' }
