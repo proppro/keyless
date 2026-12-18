@@ -22,7 +22,7 @@
 
 ## v0.2.5 试用版
 
-针对中英混说、停顿和标点的改进见 [试用说明](docs/releases/v0.2.5.md) 和 [识别对照](docs/recognition-v025.md)。Windows 下运行 `./scripts/Publish.ps1` 生成轻量版，添加 `-Enhanced` 生成带个人热词的 Fun-ASR-Nano 增强版。两个版本均自带 CT-Transformer 标点模型，只需运行其中一个。下方 v0.2.4 说明对应上一正式版。
+针对中英混说、停顿和标点的改进见 [试用说明](docs/releases/v0.2.5.md)、[识别对照](docs/recognition-v025.md)和[问题与解决清单](docs/quality-v025.md)。Windows 下运行 `./scripts/Publish.ps1` 生成轻量版，添加 `-Enhanced` 生成带个人热词的 Fun-ASR-Nano 增强版。两个版本均自带 CT-Transformer 标点模型，只需运行其中一个。下方 v0.2.4 说明对应上一正式版。
 
 ## v0.2.4 新功能
 
@@ -36,7 +36,7 @@
 
 ## 从语音到文字
 
-Windows 完整包自带两个离线模型。Silero VAD 找出有人声的片段，SenseVoiceSmall 通过 sherpa-onnx 在本机 CPU 上把片段转为文字。`tokens.txt` 是字符与词元对照表。模型文件的校验值见 [models.lock.json](models.lock.json)。
+v0.2.4 Windows 完整包自带两个离线模型。Silero VAD 找出有人声的片段，SenseVoiceSmall 通过 sherpa-onnx 在本机 CPU 上把片段转为文字。`tokens.txt` 是字符与词元对照表。模型文件的校验值见 [models.lock.json](models.lock.json)。
 
 「原话」保留识别输出。「自然」和「聊天」用本地规则处理重复、术语和标点。记住的词对和句号偏好保存在本机设置中，语音模型的权重保持不变。
 
