@@ -29,6 +29,9 @@ try {
     )
     if ($LASTEXITCODE) { throw 'Publish failed.' }
     Copy-Item -LiteralPath '.\THIRD-PARTY-NOTICES.md', '.\docs\快速开始.txt', '.\models.lock.json' -Destination $stage
+    Copy-Item -LiteralPath '.\precision.lock.json' -Destination $stage
+    $optional = New-Item -Path (Join-Path $stage 'scripts') -ItemType Directory -Force
+    Copy-Item -LiteralPath '.\scripts\Install-Precision.ps1' -Destination $optional.FullName
     $notices = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory -Force
     Get-ChildItem -Path .\licenses\*.txt -File | Copy-Item -Destination $notices.FullName
 

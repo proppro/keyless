@@ -13,6 +13,9 @@ public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
 public sealed record Preferences
 {
     public WritingStyle Style { get; init; } = WritingStyle.Natural;
+    // Persist the extra mode as an optional flag so older releases can still load
+    // the dictionary and previous everyday style when switching between folders.
+    public bool NotesMode { get; init; }
     public Shortcut Shortcut { get; init; } = Shortcut.CtrlAltSpace;
     public ActivationMode Trigger { get; init; } = ActivationMode.Toggle;
     public SpeechLanguage Language { get; init; } = SpeechLanguage.Mandarin;
@@ -20,6 +23,7 @@ public sealed record Preferences
     public string Device { get; init; } = "";
     public bool TechnicalTerms { get; init; } = true;
     public bool CleanSpeech { get; init; } = true;
+    public bool UsePrecision { get; init; } = true;
     public bool LearnSelection { get; init; }
     public SentenceEnd GeneralEnd { get; init; }
     public SentenceEnd ChatEnd { get; init; }
@@ -39,7 +43,7 @@ public sealed record Preferences
 
     public WritingStyle StyleFor(string processName) => StyleFor(SceneFor(processName));
 
-    public WritingStyle StyleFor(Scene scene) => Style == WritingStyle.Verbatim ? Style : scene switch
+    public WritingStyle StyleFor(Scene scene) => NotesMode ? WritingStyle.Notes : Style == WritingStyle.Verbatim ? Style : scene switch
     {
         Scene.Chat when WeChatStyle => WritingStyle.Chat,
         Scene.Document when WordStyle => WritingStyle.Natural,
@@ -76,7 +80,7 @@ public sealed record Preferences
 
     public void Validate()
     {
-        if (!Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
+        if (!Enum.IsDefined(Style) || Style == WritingStyle.Notes || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
             || !Enum.IsDefined(Language) || Device is null || Device.Length > 256 || Words is null)
             throw new ArgumentException("设置格式无效。");
         if (!Enum.IsDefined(GeneralEnd) || !Enum.IsDefined(ChatEnd) ||

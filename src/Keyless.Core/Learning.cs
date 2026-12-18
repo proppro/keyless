@@ -6,7 +6,7 @@ public sealed record Learning(string Label, Preferences Next)
     public static Learning? Propose(Preferences prefs, string raw, WritingStyle style, Scene scene,
         string before, string after, (int Start, int Length)? selected = null)
     {
-        if (style == WritingStyle.Verbatim || before == after || before.Length is 0 or > 8192 ||
+        if (style is WritingStyle.Verbatim or WritingStyle.Notes || before == after || before.Length is 0 or > 8192 ||
             after.Length is 0 or > 8192 || !TextDelivery.CanType(after)) return null;
         var ending = after == before + "。" ? SentenceEnd.KeepPeriod :
             before == after + "。" ? SentenceEnd.OmitPeriod : SentenceEnd.Default;

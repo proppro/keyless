@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private SettingsWindow? _settings;
     private bool _closing, _loading, _rendering, _edited, _trayHintShown;
     private Transcript _transcript = new("", "");
+    private VoiceNotes? _lastNotes;
     private string DraftSource => _resultStyle == WritingStyle.Verbatim || !_prefs.CleanSpeech
         ? _transcript.Raw : _transcript.Punctuated;
     private bool _hasResult;
@@ -140,9 +141,10 @@ public partial class MainWindow : Window
         try
         {
             var folder = modelDirectory ?? Path.Combine(AppContext.BaseDirectory, "models");
-            var engine = await Task.Run(() => new SpeechEngine(folder, language: language));
+            var engine = await Task.Run(() => new SpeechEngine(folder, language: language, usePrecision: _prefs.UsePrecision));
             if (_closing) { engine.Dispose(); return; }
             _engine = engine;
+            if (engine.PrecisionUnavailable) Notify("精听包未就绪，已切换至内置识别。", false);
         }
         catch (Exception ex)
         {
@@ -202,9 +204,12 @@ public partial class MainWindow : Window
             });
         }
         var hold = _prefs.Trigger == ActivationMode.Hold;
-        Headline.Text = _bindFailed ? "这个快捷键已被占用" : hold ? "在输入框里按住快捷键" : "在输入框里按下快捷键";
+        bool notes = _prefs.NotesMode;
+        Headline.Text = _bindFailed ? "这个快捷键已被占用" : notes ? "说出想法，自动整理成纪要" :
+            hold ? "在输入框里按住快捷键" : "在输入框里按下快捷键";
         Hint.Text = _bindFailed ? "可一键换用空闲快捷键，也可直接点下方按钮听写。"
-            : (hold ? "说完松开，" : "说完再按一次，") + (_prefs.InsertAtCursor ? "文字就会出现在光标处。" : "在无键里预览并复制文字。");
+            : (hold ? "说完松开，" : "说完再按一次，") + (notes ? "在无键里核对摘要和分类。" :
+                _prefs.InsertAtCursor ? "文字就会出现在光标处。" : "在无键里预览并复制文字。");
         ListenButton.ToolTip = "在这里试说，结果留在无键中";
     }
 
@@ -212,7 +217,8 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         var ready = _engine is not null;
-        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" : _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
+        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" : _engine?.Precision == true ? "精听就绪" :
+            _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
                  !ready || _bindFailed ? "Alert" : "Success");
         ListenButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = true;
         ListenButton.Background = (Brush)FindResource("Blue");
@@ -246,9 +252,11 @@ public partial class MainWindow : Window
     private void RenderMode()
     {
         _rendering = true;
-        OriginalMode.IsChecked = _prefs.Style == WritingStyle.Verbatim;
-        NaturalMode.IsChecked = _prefs.Style == WritingStyle.Natural;
-        ChatMode.IsChecked = _prefs.Style == WritingStyle.Chat;
+        var style = _prefs.StyleFor(Scene.General);
+        OriginalMode.IsChecked = style == WritingStyle.Verbatim;
+        NaturalMode.IsChecked = style == WritingStyle.Natural;
+        ChatMode.IsChecked = style == WritingStyle.Chat;
+        NotesMode.IsChecked = style == WritingStyle.Notes;
         _rendering = false;
     }
 
@@ -281,8 +289,15 @@ public partial class MainWindow : Window
         Editor.IsUndoEnabled = true;
         Editor.ScrollToHome();
         _reviewReason = review;
+        Editor.FontSize = review == ReviewReason.Notes ? 16 : 19;
+        TextBlock.SetLineHeight(Editor, review == ReviewReason.Notes ? 27 : 32);
         Compare.Visibility = review == ReviewReason.None ? Visibility.Collapsed : Visibility.Visible;
-        Compare.Content = review == ReviewReason.Correction ? "已整理改口 · 核对原话" : "已分成列表 · 核对原话";
+        Compare.Content = review switch
+        {
+            ReviewReason.Notes => "核对原话",
+            ReviewReason.Correction => "已整理改口 · 核对原话",
+            _ => "已分成列表 · 核对原话"
+        };
         CopyLabel.Text = "复制";
         _edited = false;
         _rendering = false;
@@ -307,6 +322,7 @@ public partial class MainWindow : Window
     {
         _hasResult = false;
         _transcript = new("", "");
+        _lastNotes = null;
         SetEditor("");
         Notify("");
         RenderIdle();
@@ -334,15 +350,17 @@ public partial class MainWindow : Window
     private void ChangeMode(object sender, RoutedEventArgs e)
     {
         if (_rendering || !IsInitialized) return;
-        var style = sender == OriginalMode ? WritingStyle.Verbatim :
+        var style = sender == OriginalMode ? WritingStyle.Verbatim : sender == NotesMode ? WritingStyle.Notes :
             sender == ChatMode ? WritingStyle.Chat : WritingStyle.Natural;
-        if (Apply(_prefs with { Style = style }) is { } error)
+        bool notes = style == WritingStyle.Notes;
+        if (Apply(_prefs with { NotesMode = notes, Style = notes ? _prefs.Style : style }) is { } error)
         {
             RenderMode();
             Notify(error);
             return;
         }
         if (!_edited) _resultStyle = style;
+        RenderHint();
         Reformat();
     }
 
@@ -355,6 +373,8 @@ public partial class MainWindow : Window
         }
         if (!_hasResult) return;
         var plan = DictationPlan.Create(_prefs, _writing, DraftSource, _resultStyle, _scene);
+        if (plan.Notes is { } draft && _lastNotes is { } last && draft.NumberedText == last.NumberedText)
+            plan = plan with { Text = last.Render() };
         if (Editor.Text != plan.Text || plan.Review != _reviewReason)
         {
             SetEditor(plan.Text, plan.Review);
@@ -416,7 +436,11 @@ public partial class MainWindow : Window
                 OfferWord();
                 Reformat();
             }
-            if (original.Language != _prefs.Language) { await LoadEngineAsync(); return; }
+            if (original.Language != _prefs.Language || original.UsePrecision != _prefs.UsePrecision)
+            {
+                await LoadEngineAsync();
+                return;
+            }
         }
         RenderIdle();
     }

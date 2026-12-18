@@ -56,6 +56,7 @@ internal static class MixedSpeech
             var pcm = Program.ReadWave(Path.Combine(recordings, row[0]));
             var sw = Stopwatch.StartNew();
             var result = await engine.TranscribeDraftAsync(Program.Frames(pcm), words, true);
+            if (result.FellBack) throw new InvalidDataException($"Precision inference failed on {row[0]}");
             var plan = DictationPlan.Create(prefs, writer, result.Punctuated, prefs.Style, Scene.General);
             sw.Stop();
             if (plan.Text == row[1]) exact++;

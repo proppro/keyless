@@ -97,6 +97,9 @@
           </Grid>
         </Grid>
 
+        <TextBox x:Name="NotePreview" Visibility="Collapsed" IsReadOnly="True" BorderThickness="0" Padding="0,4"
+                 FontSize="16" TextBlock.LineHeight="27" VerticalContentAlignment="Top" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" AutomationProperties.Name="原句纪要"/>
         <StackPanel x:Name="Listening" Visibility="Collapsed" VerticalAlignment="Center">
           <local:LevelMeter x:Name="InputMeter" Width="176" Height="42" BarCount="21" Symmetric="True"
                             Ink="{StaticResource Ink}" HorizontalAlignment="Center" Margin="0,0,0,14"/>
@@ -129,6 +132,8 @@
                            Checked="ChangeMode" ToolTip="去掉独立的嗯、呃，套用个人词典"/>
               <RadioButton x:Name="ChatMode" Style="{StaticResource Segment}" Content="聊天"
                            Checked="ChangeMode" ToolTip="采用自然写法，省略最后的中文句号"/>
+              <RadioButton x:Name="NotesMode" Style="{StaticResource Segment}" Content="纪要"
+                           Checked="ChangeMode" ToolTip="说完自动提取摘要、决定、待办和问题，只在无键里预览"/>
             </StackPanel>
           </Border>
           <Button x:Name="CancelButton" Click="CancelClick" Content="取消" Visibility="Collapsed"

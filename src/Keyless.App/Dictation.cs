@@ -20,6 +20,7 @@ public partial class MainWindow
         public Stopwatch FinishTime { get; } = new();
         public Stopwatch SinceProgress { get; } = new();
         public bool Delayed { get; set; }
+        public CancellationTokenSource? Refinement { get; set; }
         public bool ShowOverlay { get; set; } = overlay;
         public bool Hold { get; } = hold;
         public int DisplayedSecond { get; set; }
@@ -48,7 +49,8 @@ public partial class MainWindow
 
     private async void ListenClick(object sender, RoutedEventArgs e)
     {
-        if (_session != null) EndListening(false);
+        if (_session?.Refinement is { } refinement) refinement.Cancel();
+        else if (_session != null) EndListening(false);
         else if (_engine is null) await LoadEngineAsync();
         else await BeginListeningAsync(false);
     }
@@ -60,9 +62,10 @@ public partial class MainWindow
         if (_closing || _session != null || _engine is null || _loading || _settings != null) return;
         var window = shortcut ? InputTarget.GetForegroundWindow() : 0;
         var external = shortcut && !InputTarget.IsOwnWindow(window);
-        using var target = external && _prefs.InsertAtCursor ? InputTarget.Capture(window) : null;
         var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
         var style = _prefs.StyleFor(scene);
+        using var target = external && _prefs.InsertAtCursor && style != WritingStyle.Notes
+            ? InputTarget.Capture(window) : null;
         _source = null;
         var engine = _engine;
         Notify("");
@@ -90,7 +93,7 @@ public partial class MainWindow
                 });
             }
             // Native inference and speech detection run off both the UI and the capture callback.
-            var hotwords = engine.Enhanced ? SpeechVocabulary.Hotwords(_prefs, style) : "";
+            var hotwords = engine.Enhanced || engine.Precision ? SpeechVocabulary.Hotwords(_prefs, style) : "";
             bool punctuation = _prefs.CleanSpeech && style != WritingStyle.Verbatim;
             var transcript = await Task.Run(() => engine.TranscribeDraftAsync(
                 session.Input.Read(token), hotwords, punctuation, Preview, token), token);
@@ -104,6 +107,39 @@ public partial class MainWindow
             }
 
             var plan = DictationPlan.Create(_prefs, _writing, transcript.Punctuated, style, scene);
+            bool semantic = false;
+            if (plan.Notes is { CanRefine: true } draft && engine.SemanticNotes)
+            {
+                session.SinceProgress.Restart();
+                SetState("正在提炼摘要", "Blue");
+                if (session.ShowOverlay) Restore();
+                Listening.Visibility = StopIcon.Visibility = Visibility.Collapsed;
+                NotePreview.Text = plan.Text;
+                NotePreview.ScrollToHome();
+                NotePreview.Visibility = Visibility.Visible;
+                ListenLabel.Text = "使用原句纪要";
+                AutomationProperties.SetName(ListenButton, ListenLabel.Text);
+                ListenButton.ToolTip = "跳过本地 AI 提炼，保留上方的原句和分类";
+                ListenButton.IsEnabled = true;
+                using var refine = CancellationTokenSource.CreateLinkedTokenSource(token);
+                session.Refinement = refine;
+                VoiceNotes? refined = null;
+                try { refined = await Task.Run(() => engine.RefineAsync(draft, refine.Token), refine.Token); }
+                catch (OperationCanceledException) when (refine.IsCancellationRequested) { }
+                finally
+                {
+                    session.Refinement = null;
+                    NotePreview.Text = "";
+                    NotePreview.Visibility = Visibility.Collapsed;
+                }
+                token.ThrowIfCancellationRequested();
+                if (_closing) return;
+                if (refined != null && !refine.IsCancellationRequested)
+                {
+                    semantic = true;
+                    plan = plan with { Text = refined.Render(), Notes = refined };
+                }
+            }
             var delivery = target is null || plan.Review != ReviewReason.None ? DeliveryResult.Preview :
                 !DictationTiming.CanInsert(session.FinishTime.Elapsed) ? DeliveryResult.ManualOnly :
                 await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true,
@@ -112,11 +148,14 @@ public partial class MainWindow
             if (_closing) return;
             if (punctuation && engine.PunctuationUnavailable)
                 Notify("标点模型未就绪，已保留听写。完整解压安装包后重启可恢复。", false);
+            if (transcript.FellBack)
+                Notify("精听未返回完整结果，已用内置模型补听，请核对原话。", false);
             _scene = scene;
             _resultStyle = style;
             _transcript = transcript;
             _hasResult = true;
             SetEditor(plan.Text, plan.Review);
+            _lastNotes = plan.Notes;
             if (_prefs.LearnSelection && style != WritingStyle.Verbatim && delivery == DeliveryResult.Inserted) _source = target?.Source;
             var status = delivery switch
             {
@@ -129,10 +168,11 @@ public partial class MainWindow
                 DeliveryResult.ManualOnly => "请手动复制",
                 _ => "可能缺字，请先核对"
             };
-            var sceneLabel = style == _prefs.Style ? "" : style switch
+            var sceneLabel = style == _prefs.StyleFor(Scene.General) ? "" : style switch
             {
                 WritingStyle.Chat => "聊天 · ", WritingStyle.Natural => "自然 · ", _ => "原话 · "
             };
+            if (plan.Notes != null) status = semantic ? "本地 AI 纪要" : "原句纪要";
             ResultNote.Text = $"{sceneLabel}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
             if (delivery is DeliveryResult.Inserted)
             {
@@ -241,7 +281,7 @@ public partial class MainWindow
                 session.Fault = error;
                 EndListening(true);
             }
-            else if (!session.Delayed && !DictationTiming.CanInsert(waiting))
+            else if (session.Refinement == null && !session.Delayed && !DictationTiming.CanInsert(waiting))
             {
                 session.Delayed = true;
                 ListenLabel.Text = "完成后预览";

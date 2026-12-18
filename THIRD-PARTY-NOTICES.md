@@ -16,3 +16,7 @@
 模型来源和 SHA-256 见仓库的 `models.lock.json`。原始许可也可在 [FunASR](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) 及各项目查看。
 
 可选的测试使用 [Google FLEURS](https://huggingface.co/datasets/google/fleurs) 简体中文朗读数据，遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。数据集与系统语音合成样本均不进入发布包。
+
+语音测试还使用 [BAAI CS-Dialogue](https://huggingface.co/datasets/BAAI/CS-Dialogue) 的少量中英混说片段，仅作非商业评测，采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。未分发音频或逐句内容。
+
+可选模型包由用户单独下载安装，来源与 SHA-256 见 `precision.lock.json`。包括 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13435) 的 Windows Vulkan 构建（[MIT](https://github.com/ggml-org/llama.cpp/blob/b13435/LICENSE)）、[Qwen3-ASR-1.7B](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF) 及 [Qwen3-4B-Instruct-2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) 的 GGUF 量化文件（[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)）。

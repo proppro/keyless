@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Keyless.Core;
 
-public enum WritingStyle { Verbatim, Natural, Chat }
+public enum WritingStyle { Verbatim, Natural, Chat, Notes }
 
 public sealed record WordRule(string Heard, string Written);
 
@@ -55,6 +55,11 @@ public sealed partial class Writing
                 AddVariant(heard, "Codex", contextual: true);
             foreach (var heard in new[] { "给他", "给他哈", "ge up", "ge号", "g他", "git up", "吉特哈伯", "吉塔布", "贴擦布", "贴财布", "嗯ge", "ge" })
                 AddVariant(heard, "GitHub", contextual: true);
+            // CTC can emit two copies of a letter. Only repair complete names
+            // in the corresponding programming context, never arbitrary identifiers.
+            foreach (var name in new[] { "GitHub", "GitLab", "Python" })
+                for (int i = 0; i < name.Length; i++)
+                    AddVariant(name.Insert(i, name[i].ToString()), name, contextual: true);
             foreach (var name in Names)
             {
                 AddVariant(name, name);
@@ -195,6 +200,11 @@ public sealed partial class Writing
     {
         var left = input.AsSpan(0, start).TrimEnd();
         var right = input.AsSpan(end).TrimStart();
+        if (rule.Written == "Python")
+            return right.StartsWith("脚本") || right.StartsWith("代码") || right.StartsWith("解释器");
+        if (rule.Heard.Length == 7 && rule.Written is "GitHub" or "GitLab" && rule.Heard.All(char.IsAsciiLetter))
+            return right.StartsWith("仓库") || right.StartsWith("上的") ||
+                left.EndsWith("提交到") || left.EndsWith("推送到") || left.EndsWith("推到");
         if (rule.Written == "Codex")
         {
             if (!(left.EndsWith("用") || left.EndsWith("打开") || left.EndsWith("让"))) return false;

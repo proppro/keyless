@@ -19,6 +19,68 @@ internal static class UiChecks
     public static int Run(string wav, string output) => RunWpf(() => CheckUi(wav, output));
     public static int RunInput(bool waitForFocus) => RunWpf(() => InputChecks.Exercise(waitForFocus));
 
+    public static int RunNotes(string models, string wav, string output, bool skip) => RunWpf(async () =>
+    {
+        Directory.CreateDirectory(output);
+        string path = Path.Combine(output, $"check-{Guid.NewGuid():N}.json");
+        var store = new PreferencesStore(path);
+        var samples = Program.ReadWave(wav);
+        var replay = new Replay(samples);
+        var window = new MainWindow(store, _ => replay, false);
+        Offscreen(window);
+        window.Show();
+        try
+        {
+            await window.LoadEngineAsync(models);
+            Require(window.EngineReady, window.Message.Text);
+            window.NotesMode.IsChecked = true;
+            Require(store.Load(out _).NotesMode, "Notes mode was not saved");
+            var session = window.BeginListeningAsync(false);
+            await replay.Ready.Task.WaitAsync(TimeSpan.FromSeconds(90));
+            var latency = Stopwatch.StartNew();
+            window.EndListening(false);
+            string? preview = null;
+            while (!session.IsCompleted && latency.Elapsed.TotalSeconds < 90)
+            {
+                if (window.NotePreview.IsVisible)
+                {
+                    Console.WriteLine($"First draft after {latency.ElapsedMilliseconds} ms");
+                    preview = window.NotePreview.Text;
+                    if (skip) Press(window.ListenButton);
+                    break;
+                }
+                await Task.Delay(20);
+            }
+            await session.WaitAsync(TimeSpan.FromSeconds(95));
+            string notes = window.Editor.Text;
+            Console.WriteLine($"{window.StateText.Text} {window.ResultNote.Text} {latency.ElapsedMilliseconds} ms {window.Message.Text}");
+            Console.WriteLine(notes);
+            Require(window.Compare.IsVisible && !window.Learn.IsVisible && notes.Contains('　'), "Missing grouped notes");
+            Require(!window.Message.Text.Contains("精听未"), "Precision failed");
+            if (skip) Require(preview == notes && window.ResultNote.Text.Contains("原句纪要"), "Skip lost the draft");
+            if (!skip && File.Exists(Path.Combine(models, "precision", "writer.gguf")) && preview != null)
+                Require(window.ResultNote.Text.Contains("本地 AI"), "Semantic model fell back to local rules");
+            Capture(window, output, "notes-compact");
+            window.Height = 448;
+            Capture(window, output, "notes");
+            window.OriginalMode.IsChecked = true;
+            Console.WriteLine($"Raw: {window.Editor.Text}");
+            Require(window.Editor.Text.Length > 0 && window.Editor.Text != notes, "Original unavailable");
+            window.NotesMode.IsChecked = true;
+            Require(window.Editor.Text == notes, "Switching back lost the result");
+            window.Editor.AppendText("手动修改");
+            window.NaturalMode.IsChecked = true;
+            Require(window.Editor.Text.EndsWith("手动修改"), "Lost manual edit");
+            Require(!System.Text.RegularExpressions.Regex.Unescape(File.ReadAllText(path)).Contains("手动修改"), "Persisted transcript");
+        }
+        finally
+        {
+            window.PrepareShutdown();
+            window.Close();
+            File.Delete(path);
+        }
+    });
+
     private static int RunWpf(Func<Task> run)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -168,20 +230,22 @@ internal static class UiChecks
         File.Delete(settingsPath);
         Console.WriteLine("UI checks passed. No microphone access.");
 
-        void Capture(Window target, string name, double scale = 1)
-        {
-            target.UpdateLayout();
-            var visual = (FrameworkElement)target.Content;
-            int width = (int)Math.Ceiling(visual.ActualWidth * scale);
-            int height = (int)Math.Ceiling(visual.ActualHeight * scale);
-            var image = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            image.Render(visual);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            using var file = File.Create(Path.Combine(output, $"{name}.png"));
-            encoder.Save(file);
-            Console.WriteLine($"Captured {name} ({width}x{height})");
-        }
+        void Capture(Window target, string name, double scale = 1) => UiChecks.Capture(target, output, name, scale);
+    }
+
+    private static void Capture(Window target, string output, string name, double scale = 1)
+    {
+        target.UpdateLayout();
+        var visual = (FrameworkElement)target.Content;
+        int width = (int)Math.Ceiling(visual.ActualWidth * scale);
+        int height = (int)Math.Ceiling(visual.ActualHeight * scale);
+        var image = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        image.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(Path.Combine(output, $"{name}.png"));
+        encoder.Save(file);
+        Console.WriteLine($"Captured {name} ({width}x{height})");
     }
 
     private static void Offscreen(Window target)

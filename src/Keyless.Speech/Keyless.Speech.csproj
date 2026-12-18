@@ -6,5 +6,6 @@
     <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
     <ProjectReference Include="../Keyless.Core/Keyless.Core.csproj" />
     <EmbeddedResource Include="../../models.lock.json" LogicalName="models.lock.json" />
+    <EmbeddedResource Include="../../precision.lock.json" LogicalName="precision.lock.json" />
   </ItemGroup>
 </Project>

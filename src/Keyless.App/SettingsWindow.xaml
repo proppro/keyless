@@ -117,7 +117,10 @@
         <Label Grid.Row="8" Content="跨应用纠错"/>
         <CheckBox Grid.Row="8" Grid.Column="1" x:Name="LearnOutside" Content="按 Ctrl + Alt + K 读取选中的修订句" VerticalAlignment="Center"
                   ToolTip="听写后两分钟内，在原输入框中选中修改后的整句，按组合键。点击确认后才保存词对或句号偏好。"/>
-        <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{StaticResource Muted}" FontSize="12.5"
+        <CheckBox x:Name="Precision" Grid.Row="9" Grid.ColumnSpan="2" Visibility="Collapsed"
+                  VerticalAlignment="Center" Content="启用本地大模型包（精听或语义纪要）"
+                  ToolTip="使用本机的可选模型，首次加载可能较慢。关闭后使用内置识别和规则分类。"/>
+        <TextBlock x:Name="OptionsFootnote" Grid.Row="9" Grid.ColumnSpan="2" Foreground="{StaticResource Muted}" FontSize="12.5"
                    VerticalAlignment="Center" Text="原话模式保留识别结果。记住的写法和句号偏好可在个人词典管理。"/>
       </Grid>
       <Grid x:Name="DictionaryPanel" Grid.Row="1" Margin="24,0,24,0" Visibility="Collapsed">
@@ -125,7 +128,7 @@
           <RowDefinition Height="Auto"/><RowDefinition Height="28"/><RowDefinition Height="36"/>
           <RowDefinition Height="18"/><RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock Text="在「自然」和「聊天」中，用你指定的写法替换识别结果。" TextWrapping="Wrap"
+        <TextBlock Text="在「自然」「聊天」和「纪要」中，用你指定的写法替换识别结果。" TextWrapping="Wrap"
                    Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,2,0,12"/>
         <Grid Grid.Row="1" Grid.RowSpan="2">
           <Grid.ColumnDefinitions>

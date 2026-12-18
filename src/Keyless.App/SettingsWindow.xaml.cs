@@ -38,6 +38,12 @@ public partial class SettingsWindow : Window
         }
 
         SpeechCleanup.IsChecked = current.CleanSpeech;
+        Precision.IsChecked = current.UsePrecision;
+        if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "models", "precision")))
+        {
+            Precision.Visibility = Visibility.Visible;
+            OptionsFootnote.Visibility = Visibility.Collapsed;
+        }
         LearnOutside.IsChecked = current.LearnSelection;
         Terms.IsChecked = current.TechnicalTerms;
         if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "models", "funasr")))
@@ -194,6 +200,7 @@ public partial class SettingsWindow : Window
             Trigger = (ActivationMode)TriggerChoice.SelectedIndex,
             Device = ((MicDevice)DeviceChoice.SelectedItem).Id,
             Language = (SpeechLanguage)LanguageChoice.SelectedIndex,
+            UsePrecision = Precision.IsChecked == true,
             InsertAtCursor = DeliveryChoice.SelectedIndex == 0
         };
         if (_apply(next) is { } error) ShowError(error);

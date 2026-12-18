@@ -25,7 +25,9 @@ internal static class Corpus
             var pcm = Program.ReadWave(Path.Combine(data, split, file));
             samples += pcm.Length;
             var watch = Stopwatch.StartNew();
-            var hypothesis = await engine.TranscribeAsync(Program.Frames(pcm));
+            var transcript = await engine.TranscribeDraftAsync(Program.Frames(pcm), "", false);
+            if (transcript.FellBack) throw new InvalidDataException($"Precision inference failed on {file}");
+            var hypothesis = transcript.Raw;
             times.Add(watch.Elapsed.TotalMilliseconds);
             transcripts.AppendData(Encoding.UTF8.GetBytes(hypothesis + "\n"));
             var output = Normalize(hypothesis);

@@ -11,6 +11,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--notes" or "--skip-notes", var modelFolder, var recording, var results])
+            return UiChecks.RunNotes(modelFolder, recording, results, args[0] == "--skip-notes");
         if (args is ["--check-dictation" or "--check-math", var packagedModels, var sample])
             return MixedSpeech.CheckAsync(packagedModels, sample, args[0] == "--check-math").GetAwaiter().GetResult();
         if (args is ["--mixed", var directory, var manifest, var recordings])
