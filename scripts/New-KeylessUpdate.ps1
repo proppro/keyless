@@ -70,12 +70,12 @@ $files = foreach ($item in Get-ChildItem -LiteralPath $currentPath -File -Recurs
     $name = $item.FullName.Substring($currentPath.Length + 1).Replace('\', '/')
     if ($name -eq 'Keyless.exe') { continue }
     $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
-    if ($name.StartsWith('models/')) {
+    if ($name.StartsWith('models/') -and $name -cne 'models/punctuation.onnx') {
         if ((Get-FileHash -LiteralPath (Join-Path $previousPath $name)).Hash -ne $hash) {
             throw "Model changed. Distribute the full package instead: $name"
         }
     } else {
-        if ($name -notmatch '^(licenses/)?[\p{L}0-9_.-]+\.(txt|md|json)$') { throw "Unexpected portable file: $name" }
+        if ($name -cne 'models/punctuation.onnx' -and $name -notmatch '^(licenses/)?[\p{L}0-9_.-]+\.(txt|md|json)$') { throw "Unexpected portable file: $name" }
         $dest = Join-Path $stage "files/$name"
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
         [IO.File]::Copy($item.FullName, $dest)

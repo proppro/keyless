@@ -23,7 +23,7 @@ public partial class MainWindow
     }
 
     private Learning? Candidate(string after) =>
-        _reviewReason != ReviewReason.None ? null : Learning.Propose(_prefs, _raw, _resultStyle, _scene, _baseline, after, _selected);
+        _reviewReason != ReviewReason.None ? null : Learning.Propose(_prefs, DraftSource, _resultStyle, _scene, _baseline, after, _selected);
 
     private void OfferWord()
     {
@@ -42,7 +42,7 @@ public partial class MainWindow
         var previous = _prefs;
         if (Apply(next) is { } error) { Notify(error); return; }
         _undoLearning = _undoLearning == null ? previous : null;
-        _baseline = _prefs.Compose(_writing, _raw, _resultStyle, _scene);
+        _baseline = _prefs.Compose(_writing, DraftSource, _resultStyle, _scene);
         _selected = null;
         Notify("");
         OfferWord();
@@ -87,7 +87,7 @@ public partial class MainWindow
 
     private void Review(object sender, RoutedEventArgs e)
     {
-        var dialog = new ReviewWindow(_raw, Editor.Text) { Owner = this };
+        var dialog = new ReviewWindow(_transcript.Raw, Editor.Text) { Owner = this };
         _reviewing = true;
         try
         {

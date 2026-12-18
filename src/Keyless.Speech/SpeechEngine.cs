@@ -4,6 +4,8 @@ using SherpaOnnx;
 
 namespace Keyless.Speech;
 
+public sealed record Transcript(string Raw, string Punctuated);
+
 /// <summary>One warmed model per application. Only the audio worker may use the native objects.</summary>
 public sealed class SpeechEngine : IDisposable
 {
@@ -13,6 +15,8 @@ public sealed class SpeechEngine : IDisposable
     private readonly OfflineRecognizer _recognizer;
     private readonly VoiceActivityDetector _vad;
     private int _busy;
+    private readonly OfflinePunctuation _punctuation;
+    public bool Enhanced { get; }
     // The single-consumer gate protects the ring across calls, including cancellation.
     private readonly AudioWindow _history = new(22 * SampleRate);
 
@@ -22,10 +26,26 @@ public sealed class SpeechEngine : IDisposable
         var config = new OfflineRecognizerConfig();
         config.FeatConfig.SampleRate = SampleRate;
         config.FeatConfig.FeatureDim = 80;
-        config.ModelConfig.SenseVoice.Model = Path.Combine(modelDirectory, "model.int8.onnx");
-        config.ModelConfig.SenseVoice.Language = language;
-        config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
-        config.ModelConfig.Tokens = Path.Combine(modelDirectory, "tokens.txt");
+        var enhanced = Path.Combine(modelDirectory, "funasr");
+        Enhanced = Directory.Exists(enhanced);
+        if (Enhanced)
+        {
+            ref var nano = ref config.ModelConfig.FunAsrNano;
+            nano.EncoderAdaptor = Path.Combine(enhanced, "encoder_adaptor.int8.onnx");
+            nano.LLM = Path.Combine(enhanced, "llm.int8.onnx");
+            nano.Embedding = Path.Combine(enhanced, "embedding.int8.onnx");
+            nano.Tokenizer = Path.Combine(enhanced, "Qwen3-0.6B");
+            nano.Language = language == "zh" ? "中文" : "";
+            nano.Itn = 1;
+            nano.MaxNewTokens = 192;
+        }
+        else
+        {
+            config.ModelConfig.SenseVoice.Model = Path.Combine(modelDirectory, "model.int8.onnx");
+            config.ModelConfig.SenseVoice.Language = language;
+            config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
+            config.ModelConfig.Tokens = Path.Combine(modelDirectory, "tokens.txt");
+        }
         // Leave a third of logical CPUs for the foreground app. More than eight workers
         // showed little benefit on this model and can increase scheduling overhead.
         config.ModelConfig.NumThreads = threads > 0 ? threads : Math.Clamp(Environment.ProcessorCount * 2 / 3, 1, 8);
@@ -35,15 +55,34 @@ public sealed class SpeechEngine : IDisposable
         var vadConfig = new VadModelConfig();
         vadConfig.SileroVad.Model = Path.Combine(modelDirectory, "silero_vad.onnx");
         vadConfig.SileroVad.Threshold = .32f;
-        vadConfig.SileroVad.MinSilenceDuration = .50f;
+        // Do not split short pauses inside a bilingual phrase. Releasing the
+        // shortcut flushes immediately, without waiting out this interval.
+        vadConfig.SileroVad.MinSilenceDuration = .75f;
         vadConfig.SileroVad.MinSpeechDuration = .08f;
         vadConfig.SileroVad.MaxSpeechDuration = 12f;
         vadConfig.SileroVad.WindowSize = FrameSamples;
-        _vad = new VoiceActivityDetector(vadConfig, 30);
+        var punctuation = new OfflinePunctuationConfig();
+        punctuation.Model.CtTransformer = Path.Combine(modelDirectory, "punctuation.onnx");
+        punctuation.Model.NumThreads = 1;
+        try
+        {
+            _vad = new VoiceActivityDetector(vadConfig, 30);
+            _punctuation = new OfflinePunctuation(punctuation);
+        }
+        catch
+        {
+            _vad?.Dispose();
+            _recognizer.Dispose();
+            throw;
+        }
     }
 
     public async Task<string> TranscribeAsync(IAsyncEnumerable<float[]> audio,
-        Action<string>? onPhrase = null, CancellationToken cancellation = default)
+        Action<string>? onPhrase = null, CancellationToken cancellation = default) =>
+        (await TranscribeDraftAsync(audio, "", false, onPhrase, cancellation).ConfigureAwait(false)).Raw;
+
+    public async Task<Transcript> TranscribeDraftAsync(IAsyncEnumerable<float[]> audio, string hotwords,
+        bool restorePunctuation, Action<string>? onPhrase = null, CancellationToken cancellation = default)
     {
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             throw new InvalidOperationException("模型正在处理另一段语音。");
@@ -85,7 +124,11 @@ public sealed class SpeechEngine : IDisposable
             _vad.Flush();
             Drain();
             cancellation.ThrowIfCancellationRequested();
-            return text.ToString();
+            string raw = text.ToString();
+            string punctuated = restorePunctuation
+                ? DictationPunctuation.Restore(raw, _punctuation.AddPunct) : raw;
+            cancellation.ThrowIfCancellationRequested();
+            return new Transcript(raw, punctuated);
         }
         finally
         {
@@ -103,7 +146,7 @@ public sealed class SpeechEngine : IDisposable
                 var clip = history.Take(segment.Start, segment.Samples.Length, SampleRate / 2, SampleRate / 2);
                 _vad.Pop();
                 if (clip.Length == 0) continue;
-                var result = Decode(clip);
+                var result = Decode(clip, hotwords);
                 cancellation.ThrowIfCancellationRequested();
                 if (result.Length == 0) continue;
                 if (text.Length > 0 && char.IsAsciiLetterOrDigit(result[0])
@@ -115,11 +158,12 @@ public sealed class SpeechEngine : IDisposable
         }
     }
 
-    private string Decode(float[] samples)
+    private string Decode(float[] samples, string hotwords)
     {
         if (samples.Length < SampleRate / 2) Array.Resize(ref samples, SampleRate / 2);
         using var stream = _recognizer.CreateStream();
         if (stream.Handle == IntPtr.Zero) throw new InvalidOperationException("语音模型初始化失败。");
+        if (Enhanced && hotwords.Length > 0) stream.SetOption("hotwords", hotwords);
         stream.AcceptWaveform(SampleRate, samples);
         _recognizer.Decode(stream);
         return stream.Result.Text.Trim();
@@ -130,6 +174,7 @@ public sealed class SpeechEngine : IDisposable
         int state = Interlocked.CompareExchange(ref _busy, -1, 0);
         if (state == -1) return;
         if (state == 1) throw new InvalidOperationException("请先结束录音。");
+        _punctuation.Dispose();
         _vad.Dispose();
         _recognizer.Dispose();
     }

@@ -20,6 +20,10 @@
 
 > **从 v0.2.3 升级**　保留旧版完整目录，下载[增量更新包](https://github.com/proppro/keyless/releases/download/v0.2.4/Keyless-Update-v0.2.3-to-v0.2.4-win-x64.zip)，按[升级说明](docs/releases/v0.2.4.md)还原到新目录。首次使用请下载上方完整 ZIP 或 [7z 版](https://github.com/proppro/keyless/releases/download/v0.2.4/Keyless-v0.2.4-win-x64.7z)。
 
+## v0.2.5 试用版
+
+针对中英混说、停顿和标点的改进见 [试用说明](docs/releases/v0.2.5.md) 和 [识别对照](docs/recognition-v025.md)。Windows 下运行 `./scripts/Publish.ps1` 生成轻量版，添加 `-Enhanced` 生成带个人热词的 Fun-ASR-Nano 增强版。两个版本均自带 CT-Transformer 标点模型，只需运行其中一个。下方 v0.2.4 说明对应上一正式版。
+
 ## v0.2.4 新功能
 
 - **改一次，记住写法。** 点听写完成后的胶囊即可修改预览。选中错词再改，有助于准确识别中文词界。确认「记住」或「更新」后才写入个人词典，句号偏好按场景分别记忆。确认后可撤销。

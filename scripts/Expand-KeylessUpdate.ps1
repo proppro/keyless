@@ -23,7 +23,7 @@ foreach ($item in $manifest.Files) {
     $name = [string]$item.Path
     if ($name -cmatch '^models/(model\.int8\.onnx|tokens\.txt|silero_vad\.onnx)$') {
         $from = Join-Path $source $name
-    } elseif ($name -match '^(licenses/)?[\p{L}0-9_.-]+\.(txt|md|json)$') {
+    } elseif ($name -ceq 'models/punctuation.onnx' -or $name -match '^(licenses/)?[\p{L}0-9_.-]+\.(txt|md|json)$') {
         $from = Join-Path $PSScriptRoot "files/$name"
     } else { throw "Unexpected file in update: $name" }
     $to = Join-Path $dest $name

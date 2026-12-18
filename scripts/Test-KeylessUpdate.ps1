@@ -14,6 +14,7 @@ foreach ($folder in $old, $new) {
     [IO.Directory]::CreateDirectory((Join-Path $folder 'models')) | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $folder 'models/tokens.txt'), [byte[]](7,8,9))
 }
+[IO.File]::WriteAllBytes((Join-Path $new 'models/punctuation.onnx'), [byte[]](1,2,3))
 $oldFile = Join-Path $old 'Keyless.exe'
 $newFile = Join-Path $new 'Keyless.exe'
 [IO.File]::WriteAllBytes($oldFile, $bytes)
@@ -30,7 +31,7 @@ if ((Get-Item -LiteralPath $zip).Length -ge 16KB) { throw 'Missing block reuse.'
 $apply = Join-Path $expanded 'Expand-KeylessUpdate.ps1'
 $result = Join-Path $dir 'result'
 & $apply -Previous $old -Destination $result
-foreach ($name in 'Keyless.exe','models/tokens.txt','notice.txt') {
+foreach ($name in 'Keyless.exe','models/tokens.txt','models/punctuation.onnx','notice.txt') {
     if ((Get-FileHash -LiteralPath (Join-Path $result $name)).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path $new $name)).Hash) { throw "Wrong output: $name" }
 }

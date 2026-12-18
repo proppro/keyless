@@ -14,6 +14,7 @@ public sealed partial class Writing
     private readonly Dictionary<string, WordRule> _rules = new(StringComparer.OrdinalIgnoreCase);
     private readonly int[] _lengths;
     private readonly SearchValues<string>? _terms;
+    private readonly HashSet<WordRule> _contextual = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<WordRule> _generated = new(ReferenceEqualityComparer.Instance);
 
     public Writing(IEnumerable<WordRule> rules, bool technicalTerms = false)
@@ -50,6 +51,10 @@ public sealed partial class Writing
                     AddVariant(string.Join(" ", name.ToCharArray()), name);
             }
             foreach (var rule in TechnicalTerms) AddVariant(rule.Heard, rule.Written);
+            foreach (var heard in new[] { "扣袋", "codeex", "koex", "扣得克斯", "扣迪克斯", "科德克斯" })
+                AddVariant(heard, "Codex", contextual: true);
+            foreach (var heard in new[] { "给他", "给他哈", "ge up", "ge号", "g他", "git up", "吉特哈伯", "吉塔布", "贴擦布", "贴财布", "嗯ge", "ge" })
+                AddVariant(heard, "GitHub", contextual: true);
             foreach (var name in Names)
             {
                 AddVariant(name, name);
@@ -62,10 +67,12 @@ public sealed partial class Writing
         _terms = SearchValues.Create(_rules.Keys.ToArray(), StringComparison.OrdinalIgnoreCase);
     }
 
-    private void AddVariant(string heard, string written)
+    private void AddVariant(string heard, string written, bool contextual = false)
     {
         var rule = new WordRule(heard, written);
-        if (_rules.TryAdd(heard, rule)) _generated.Add(rule);
+        if (!_rules.TryAdd(heard, rule)) return;
+        _generated.Add(rule);
+        if (contextual) _contextual.Add(rule);
     }
 
     [GeneratedRegex(@"(?<=[a-z])(?=[A-Z])")]
@@ -83,6 +90,7 @@ public sealed partial class Writing
 
     private static readonly WordRule[] TechnicalTerms =
     [
+        new("git。hub", "GitHub"), new("git，hub", "GitHub"), new("code。x", "Codex"),
         new("吉特哈布", "GitHub"), new("git hub", "GitHub"), new("github", "GitHub"),
         new("codex", "Codex"), new("code x", "Codex"), new("扣德克斯", "Codex"),
         new("api", "API"), new("a p i", "API"), new("诶皮艾", "API"),
@@ -105,7 +113,7 @@ public sealed partial class Writing
         return false;
     }
 
-    public string Format(string transcript, WritingStyle style, bool cleanSpeech = true)
+    public string Format(string transcript, WritingStyle style, bool cleanSpeech = true, bool spaceTerms = false)
     {
         var text = transcript.Trim();
         if (style == WritingStyle.Verbatim || text.Length == 0) return text;
@@ -116,14 +124,20 @@ public sealed partial class Writing
             var cleaned = Filler().Replace(text, "$1");
             if (cleaned.Any(char.IsLetterOrDigit)) text = cleaned.Trim();
         }
-        if (cleanSpeech) text = SpokenText.Clean(text);
+        if (cleanSpeech) text = DictationPunctuation.Repair(SpokenText.Clean(text));
         if (style == WritingStyle.Chat && text.EndsWith('。') && text.Length > 1)
             text = text[..^1];
-        return ReplaceWords(text);
+        string formatted = ReplaceWords(text, spaceTerms);
+        return cleanSpeech && _contextual.Count != 0 && formatted.Contains("上。")
+            ? RepositoryPause().Replace(formatted, "$1")
+            : formatted;
     }
 
+    [GeneratedRegex(@"((?:GitHub|GitLab) ?上)。 *(?=(?:我的|你的|我们的|的)(?:仓库|项目|代码))")]
+    private static partial Regex RepositoryPause();
+
     // Literal, left-to-right, longest match. A replacement is never interpreted as another rule.
-    private string ReplaceWords(string input)
+    private string ReplaceWords(string input, bool spaceTerms)
     {
         if (_terms is null) return input;
         var lookup = _rules.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -144,6 +158,7 @@ public sealed partial class Writing
                 if (end < input.Length && InWord(rule.Heard[^1]) && InWord(input[end])) continue;
                 // Do not change URLs, file names, addresses or qualified identifiers.
                 if (_generated.Contains(rule) && IsIdentifier(input, pos, end)) continue;
+                if (_contextual.Contains(rule) && !FitsContext(rule, input, pos, end)) continue;
                 match = rule;
                 break;
             }
@@ -153,17 +168,49 @@ public sealed partial class Writing
                 pos++;
                 continue;
             }
-            if (input.AsSpan(pos, match.Heard.Length).SequenceEqual(match.Written))
+            int next = pos + match.Heard.Length;
+            bool spaced = spaceTerms && _generated.Contains(match) && char.IsAsciiLetter(match.Written[0]);
+            bool before = spaced && pos > 0 && IsHan(input[pos - 1]);
+            bool after = spaced && next < input.Length && IsHan(input[next]);
+            if (!before && !after && input.AsSpan(pos, match.Heard.Length).SequenceEqual(match.Written))
             {
                 pos += match.Heard.Length;
                 continue;
             }
             output ??= new StringBuilder(input.Length);
-            output.Append(input, pending, pos - pending).Append(match.Written);
+            output.Append(input, pending, pos - pending);
+            if (before && output.Length > 0 && output[^1] != ' ') output.Append(' ');
+            output.Append(match.Written);
+            if (after) output.Append(' ');
             pos += match.Heard.Length;
             pending = pos;
         }
         return output is null ? input : output.Append(input, pending, input.Length - pending).ToString();
+    }
+
+    private static bool IsHan(char c) => c is >= '一' and <= '鿿';
+
+    // A phonetic near-match alone is not evidence. In particular, 给他 is usually a pronoun.
+    private static bool FitsContext(WordRule rule, string input, int start, int end)
+    {
+        var left = input.AsSpan(0, start).TrimEnd();
+        var right = input.AsSpan(end).TrimStart();
+        if (rule.Written == "Codex")
+        {
+            if (!(left.EndsWith("用") || left.EndsWith("打开") || left.EndsWith("让"))) return false;
+            if (right.StartsWith("来")) right = right[1..];
+            return right.StartsWith("写") || right.StartsWith("检查") || right.StartsWith("生成代码") ||
+                right.StartsWith("编程") || right.StartsWith("修改代码") || right.StartsWith("开发");
+        }
+        if (rule.Heard is "ge" or "嗯ge")
+            return (left.EndsWith("查找一下") || left.EndsWith("找一下") || left.EndsWith("搜索")) &&
+                (right.StartsWith("上。我的仓库") || right.StartsWith("上我的仓库") || right.StartsWith("上的仓库"));
+        if (rule.Heard == "给他" || rule.Heard == "给他哈")
+            return (left.EndsWith("提交到") || left.EndsWith("推送到") || left.EndsWith("上传到")) &&
+                (right.StartsWith("仓库") || right.StartsWith("上的仓库"));
+        return right.StartsWith("仓库") || right.StartsWith("上的仓库") ||
+            right.StartsWith("上的项目") || right.StartsWith("上的代码") ||
+            (left.EndsWith("提交到") || left.EndsWith("推送到")) && (right.IsEmpty || right[0] == '。');
     }
 
     private static bool IsIdentifier(string input, int start, int end) =>

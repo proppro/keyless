@@ -21,8 +21,8 @@
     <ProjectReference Include="../Keyless.Speech/Keyless.Speech.csproj" />
     <Resource Include="Assets/Keyless.ico" />
   </ItemGroup>
-  <ItemGroup Condition="Exists('../../models/model.int8.onnx') And Exists('../../models/tokens.txt') And Exists('../../models/silero_vad.onnx')">
-    <Content Include="../../models/model.int8.onnx;../../models/tokens.txt;../../models/silero_vad.onnx"
+  <ItemGroup Condition="Exists('../../models/model.int8.onnx') And Exists('../../models/tokens.txt') And Exists('../../models/silero_vad.onnx') And Exists('../../models/punctuation.onnx')">
+    <Content Include="../../models/model.int8.onnx;../../models/tokens.txt;../../models/silero_vad.onnx;../../models/punctuation.onnx"
              Link="models/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
              ExcludeFromSingleFile="true" />

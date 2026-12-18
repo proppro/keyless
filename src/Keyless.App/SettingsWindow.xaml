@@ -113,7 +113,7 @@
           <CheckBox x:Name="Code" Content="编辑器原话" ToolTip="VS Code、Visual Studio、Cursor、Windsurf"/>
         </WrapPanel>
         <Label Grid.Row="7" Content="口语整理"/>
-        <CheckBox Grid.Row="7" Grid.Column="1" x:Name="SpeechCleanup" Content="去掉口吃式重复，保留否定和强调" VerticalAlignment="Center"/>
+        <CheckBox Grid.Row="7" Grid.Column="1" x:Name="SpeechCleanup" Content="整理停顿、断句和重复，保留原话可查" VerticalAlignment="Center"/>
         <Label Grid.Row="8" Content="跨应用纠错"/>
         <CheckBox Grid.Row="8" Grid.Column="1" x:Name="LearnOutside" Content="按 Ctrl + Alt + K 读取选中的修订句" VerticalAlignment="Center"
                   ToolTip="听写后两分钟内，在原输入框中选中修改后的整句，按组合键。点击确认后才保存词对或句号偏好。"/>
@@ -174,7 +174,7 @@
       <Border Grid.Row="3" Background="{StaticResource Paper}" Padding="24,0" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0">
         <Grid>
           <StackPanel Orientation="Horizontal">
-          <TextBlock x:Name="Footnote" Text="无键   0.2.4" Foreground="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Footnote" Text="无键   0.2.5" Foreground="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"/>
           <StackPanel x:Name="Transfer" Orientation="Horizontal" Margin="8,0,0,0" Visibility="Collapsed">
             <Button Click="Import" Content="导入"/>
             <Button Click="Export" Content="导出"/>

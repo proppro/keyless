@@ -28,7 +28,9 @@ public partial class MainWindow : Window
     private System.Drawing.Icon? _trayImage;
     private SettingsWindow? _settings;
     private bool _closing, _loading, _rendering, _edited, _trayHintShown;
-    private string _raw = "";
+    private Transcript _transcript = new("", "");
+    private string DraftSource => _resultStyle == WritingStyle.Verbatim || !_prefs.CleanSpeech
+        ? _transcript.Raw : _transcript.Punctuated;
     private bool _hasResult;
     private bool _bindFailed;
     private bool _loadFailed;
@@ -210,7 +212,7 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         var ready = _engine is not null;
-        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" : "离线就绪",
+        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" : _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
                  !ready || _bindFailed ? "Alert" : "Success");
         ListenButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = true;
         ListenButton.Background = (Brush)FindResource("Blue");
@@ -302,7 +304,7 @@ public partial class MainWindow : Window
     private void ClearText(object sender, RoutedEventArgs e)
     {
         _hasResult = false;
-        _raw = "";
+        _transcript = new("", "");
         SetEditor("");
         Notify("");
         RenderIdle();
@@ -350,7 +352,7 @@ public partial class MainWindow : Window
             return;
         }
         if (!_hasResult) return;
-        var plan = DictationPlan.Create(_prefs, _writing, _raw, _resultStyle, _scene);
+        var plan = DictationPlan.Create(_prefs, _writing, DraftSource, _resultStyle, _scene);
         if (Editor.Text != plan.Text || plan.Review != _reviewReason)
         {
             SetEditor(plan.Text, plan.Review);

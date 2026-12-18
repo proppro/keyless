@@ -62,7 +62,7 @@ public sealed record Preferences
     {
         var effective = style == WritingStyle.Chat && Ending(scene) == SentenceEnd.KeepPeriod
             ? WritingStyle.Natural : style;
-        var text = writer.Format(raw, effective, CleanSpeech);
+        var text = writer.Format(raw, effective, CleanSpeech, spaceTerms: TechnicalTerms);
         if (style == WritingStyle.Verbatim || text.Length == 0) return text;
         return Ending(scene) switch
         {

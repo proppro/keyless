@@ -87,7 +87,11 @@ public partial class MainWindow
                 });
             }
             // Native inference and speech detection run off both the UI and the capture callback.
-            var raw = await Task.Run(() => engine.TranscribeAsync(session.Input.Read(token), Preview, token), token);
+            var hotwords = engine.Enhanced ? SpeechVocabulary.Hotwords(_prefs, style) : "";
+            bool punctuation = _prefs.CleanSpeech && style != WritingStyle.Verbatim;
+            var transcript = await Task.Run(() => engine.TranscribeDraftAsync(
+                session.Input.Read(token), hotwords, punctuation, Preview, token), token);
+            var raw = transcript.Raw;
             token.ThrowIfCancellationRequested();
             if (_closing) return;
             if (string.IsNullOrWhiteSpace(raw))
@@ -96,14 +100,14 @@ public partial class MainWindow
                 return;
             }
 
-            var plan = DictationPlan.Create(_prefs, _writing, raw, style, scene);
+            var plan = DictationPlan.Create(_prefs, _writing, transcript.Punctuated, style, scene);
             var delivery = target is null || plan.Review != ReviewReason.None ? DeliveryResult.Preview :
                 await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true);
             token.ThrowIfCancellationRequested();
             if (_closing) return;
             _scene = scene;
             _resultStyle = style;
-            _raw = raw;
+            _transcript = transcript;
             _hasResult = true;
             SetEditor(plan.Text, plan.Review);
             if (_prefs.LearnSelection && style != WritingStyle.Verbatim) _source = target?.Source;

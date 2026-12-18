@@ -9,13 +9,25 @@ public static class ModelFiles
     {
         using var stream = typeof(ModelFiles).Assembly.GetManifestResourceStream("models.lock.json")!;
         using var manifest = JsonDocument.Parse(stream);
-        foreach (var item in manifest.RootElement.GetProperty("files").EnumerateArray())
+        var root = manifest.RootElement;
+        var enhanced = Path.Combine(folder, "funasr");
+        bool useNano = Directory.Exists(enhanced);
+        foreach (var item in root.GetProperty("files").EnumerateArray())
         {
-            var name = item.GetProperty("name").GetString()!;
-            using var file = File.OpenRead(Path.Combine(folder, name));
-            var digest = Convert.ToHexString(SHA256.HashData(file));
-            if (digest != item.GetProperty("sha256").GetString())
-                throw new InvalidDataException($"模型校验失败，文件 {name} 不完整。");
+            if (useNano && item.GetProperty("inArchive").GetBoolean()) continue;
+            Check(folder, item.GetProperty("name").GetString()!, item.GetProperty("sha256"));
         }
+        if (useNano)
+            foreach (var item in root.GetProperty("enhanced").GetProperty("files").EnumerateArray())
+                Check(enhanced, item.GetProperty("name").GetString()!, item.GetProperty("sha256"));
+
+        Check(folder, "punctuation.onnx", root.GetProperty("punctuation").GetProperty("fileSha256"));
+    }
+
+    private static void Check(string folder, string name, JsonElement hash)
+    {
+        using var file = File.OpenRead(Path.Combine(folder, name));
+        if (!SHA256.HashData(file).AsSpan().SequenceEqual(Convert.FromHexString(hash.GetString()!)))
+            throw new InvalidDataException($"模型校验失败，文件 {name} 不完整。");
     }
 }

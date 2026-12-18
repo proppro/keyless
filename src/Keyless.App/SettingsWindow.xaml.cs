@@ -40,6 +40,11 @@ public partial class SettingsWindow : Window
         SpeechCleanup.IsChecked = current.CleanSpeech;
         LearnOutside.IsChecked = current.LearnSelection;
         Terms.IsChecked = current.TechnicalTerms;
+        if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "models", "funasr")))
+        {
+            Terms.Content = "优先识别个人词典、GitHub、Codex 等术语";
+            ((System.Windows.Controls.ComboBoxItem)LanguageChoice.Items[1]).Content = "自动识别（中、英、日）";
+        }
         Chat.IsChecked = current.WeChatStyle;
         Office.IsChecked = current.WordStyle;
         Code.IsChecked = current.EditorStyle;

@@ -1,11 +1,11 @@
 ﻿# Build the portable Windows x64 distribution. The application itself never downloads a model.
 [CmdletBinding()]
-param()
+param([switch]$Enhanced)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    & (Join-Path $PSScriptRoot 'Get-Models.ps1')
+    & (Join-Path $PSScriptRoot 'Get-Models.ps1') -Enhanced:$Enhanced
     dotnet restore .\Keyless.slnx --locked-mode --nologo
     if ($LASTEXITCODE) { throw 'Locked restore failed.' }
     dotnet build .\Keyless.slnx -c Release --no-restore -warnaserror --nologo
@@ -16,6 +16,7 @@ try {
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
     $name = "Keyless-v$version-win-x64"
     $output = Join-Path $root 'artifacts'
+    if ($Enhanced) { $name = "Keyless-Enhanced-v$version-win-x64" }
     $bundle = Join-Path $output $name
     $archive = Join-Path $output "$name.zip"
     $stage = Join-Path $root ('.local/publish-' + [guid]::NewGuid().ToString('N'))
@@ -31,6 +32,16 @@ try {
     $notices = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory -Force
     Get-ChildItem -Path .\licenses\*.txt -File | Copy-Item -Destination $notices.FullName
 
+    if ($Enhanced) {
+        $manifest = Get-Content models.lock.json -Raw | ConvertFrom-Json
+        foreach ($file in $manifest.enhanced.files) {
+            $source = Join-Path $root ".local/$($manifest.enhanced.archive)/$($file.name)"
+            $dest = Join-Path $stage "models/funasr/$($file.name)"
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
+            [IO.File]::Copy($source, $dest)
+        }
+        Remove-Item -LiteralPath (Join-Path $stage 'models/model.int8.onnx'), (Join-Path $stage 'models/tokens.txt')
+    }
     $exe = Join-Path $stage 'Keyless.exe'
     $check = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
     if (!$check.WaitForExit(60000) -or $check.ExitCode -ne 0) { throw "Package self-test failed: $($check.ExitCode)" }
@@ -59,7 +70,7 @@ try {
     if ((Split-Path $resolvedStage -Parent) -ne (Join-Path $root '.local') -or
         (Split-Path $resolvedStage -Leaf) -notmatch '^publish-[0-9a-f]{32}$' -or
         (Resolve-Path -LiteralPath $output).Path -ne (Join-Path $root 'artifacts') -or
-        $name -notmatch '^Keyless-v[0-9.]+-win-x64$' -or
+        $name -notmatch '^Keyless(-Enhanced)?-v[0-9.]+-win-x64$' -or
         (Get-Item -LiteralPath $output).LinkType -or (Get-Item -LiteralPath $stage).LinkType -or
         (Get-Item -LiteralPath (Join-Path $root '.local')).LinkType) {
         throw 'Unexpected package output path.'

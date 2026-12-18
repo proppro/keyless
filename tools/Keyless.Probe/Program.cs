@@ -11,6 +11,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--mixed", var directory, var manifest, var recordings])
+            return MixedSpeech.RunAsync(directory, manifest, recordings).GetAwaiter().GetResult();
         if (args is ["--perf", var folder, var samples])
             return Performance.RunAsync(folder, samples).GetAwaiter().GetResult();
         if (args is ["--ui", var wave, var output]) return UiChecks.Run(wave, output);
