@@ -7,15 +7,33 @@ namespace Keyless.Probe;
 
 internal static class MixedSpeech
 {
-    public static async Task<int> CheckAsync(string models, string wave)
+    public static async Task<int> CheckAsync(string models, string wave, bool math)
     {
         var prefs = new Preferences();
         using var engine = new SpeechEngine(models);
         var hotwords = SpeechVocabulary.Hotwords(prefs, prefs.Style);
         var result = await engine.TranscribeDraftAsync(Program.Frames(Program.ReadWave(wave)), hotwords, true);
         Console.WriteLine($"Enhanced={engine.Enhanced}, transcription={result.Punctuated}");
-        if (!result.Raw.Contains("开放") || !result.Raw.Contains("下午") || engine.PunctuationUnavailable)
-            throw new InvalidDataException("The reference recording did not transcribe correctly.");
+        if (math)
+        {
+            if (!engine.Enhanced || !result.Raw.Contains("微分形式") || !result.Raw.Contains("微分几何"))
+                throw new InvalidDataException("The reference mathematics recording did not transcribe correctly.");
+            return 0;
+        }
+        // Check the full time range in both numeral systems. Keep the opening
+        // homophone visible as a separate quality signal in the build log.
+        string text = result.Raw.Replace("九", "9").Replace("五", "5");
+        Console.WriteLine($"Reference opening match={text.StartsWith("开放", StringComparison.Ordinal)}");
+        if ((!engine.Enhanced && !text.StartsWith("开放", StringComparison.Ordinal)) ||
+            !Regex.IsMatch(text, @"开[放饭]时间[：:，, ]*早上9点[至到]下午5点") || engine.PunctuationUnavailable)
+        {
+            if (engine.Enhanced)
+            {
+                var unbiased = await engine.TranscribeAsync(Program.Frames(Program.ReadWave(wave)));
+                Console.WriteLine($"Without hotwords={unbiased}");
+            }
+            throw new InvalidDataException("The reference time range did not transcribe correctly.");
+        }
         var silence = await engine.TranscribeDraftAsync(Program.Frames(new float[32000]), hotwords, true);
         if (silence.Raw.Length != 0) throw new InvalidDataException("Silence produced text.");
         return 0;

@@ -11,8 +11,8 @@ internal static class Program
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        if (args is ["--check-dictation", var packagedModels, var sample])
-            return MixedSpeech.CheckAsync(packagedModels, sample).GetAwaiter().GetResult();
+        if (args is ["--check-dictation" or "--check-math", var packagedModels, var sample])
+            return MixedSpeech.CheckAsync(packagedModels, sample, args[0] == "--check-math").GetAwaiter().GetResult();
         if (args is ["--mixed", var directory, var manifest, var recordings])
             return MixedSpeech.RunAsync(directory, manifest, recordings).GetAwaiter().GetResult();
         if (args is ["--perf", var folder, var samples])

@@ -169,6 +169,13 @@ public sealed class SpeechEngine : IDisposable
                 if (clip.Length == 0) continue;
                 var result = Decode(clip, hotwords);
                 cancellation.ThrowIfCancellationRequested();
+                // A biased decode can return no text even on a voiced segment.
+                // Retry that segment alone, once, without prompting. Never retry silence.
+                if (result.Length == 0 && Enhanced && hotwords.Length > 0)
+                {
+                    result = Decode(clip, "");
+                    cancellation.ThrowIfCancellationRequested();
+                }
                 if (result.Length == 0) continue;
                 if (text.Length > 0 && char.IsAsciiLetterOrDigit(result[0])
                     && (char.IsAsciiLetterOrDigit(text[^1]) || ".,!?".Contains(text[^1])))
