@@ -4,7 +4,7 @@
 
 ## Platform
 
-v0.3.2 测试版面向 Windows x64，提供使用共享运行时的 Mini 和自带运行时的 Portable。
+v0.3.2 正式版面向 Windows x64，提供使用共享运行时的 Mini 和自带运行时的 Portable。
 
 ## Stack
 

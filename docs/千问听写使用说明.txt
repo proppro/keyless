@@ -1,4 +1,4 @@
-Keyless v0.3.2  ·  Windows x64  ·  千问听写测试版
+Keyless v0.3.2  ·  Windows x64  ·  千问听写正式版
 
 从托盘退出旧版，解压到新文件夹，运行 Keyless.exe。
 Portable 自带运行时。Mini 需要 .NET 10 桌面运行时 x64。

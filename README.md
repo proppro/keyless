@@ -6,15 +6,13 @@
 
 <img src="docs/images/qwen-ready.png" width="420" alt="Keyless 连接后只显示麦克风和右 Ctrl 提示">
 
-[正式版 v0.3.1 Portable](https://github.com/proppro/keyless/releases/download/v0.3.1/Keyless-Qwen-Portable-v0.3.1-win-x64.zip)　·　[正式版 v0.3.1 Mini](https://github.com/proppro/keyless/releases/download/v0.3.1/Keyless-Qwen-Mini-v0.3.1-win-x64.zip)　·　[发行说明与校验值](https://github.com/proppro/keyless/releases/tag/v0.3.1)
+[正式版 v0.3.2 Portable](https://github.com/proppro/keyless/releases/download/v0.3.2/Keyless-Qwen-Portable-v0.3.2-win-x64.zip)　·　[正式版 v0.3.2 Mini](https://github.com/proppro/keyless/releases/download/v0.3.2/Keyless-Qwen-Mini-v0.3.2-win-x64.zip)　·　[发行说明与校验值](https://github.com/proppro/keyless/releases/tag/v0.3.2)
 
 </div>
 
-## v0.3.2 测试版
+## v0.3.2 正式版
 
-[Windows 构建](https://github.com/proppro/keyless/actions/workflows/verify-windows.yml?query=branch%3Acodex%2Fv0.3.2-personal) · [随包使用说明](docs/千问听写使用说明.txt)
-
-打开最近一次成功的测试，下载 Mini 或 Portable 工件，解压其中的应用 ZIP。上方的 v0.3.1 链接用于回退。
+[随包使用说明](docs/千问听写使用说明.txt) · [回退至 v0.3.1](https://github.com/proppro/keyless/releases/tag/v0.3.1)
 
 ### 输入框兼容
 
