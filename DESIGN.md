@@ -3,7 +3,7 @@ name: "无键"
 description: "Windows 中文听写工具的界面规范"
 colors:
   ink: "#232335"
-  title: "#232335"
+  title: "#191A20"
   accent: "#6748EA"
   navigation: "#F8F8FC"
   selection: "#EDE9FF"
@@ -16,7 +16,7 @@ colors:
   field-edge: "#E2E2E7"
   success: "#16A34A"
   alert: "#DC2626"
-  recording: "#DC2626"
+  recording: "#E5414F"
   capsule: "#111111"
   capsule-edge: "#2A2A2A"
   live-dot: "#EF4444"
@@ -24,7 +24,7 @@ colors:
 typography:
   title:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
-    fontSize: "24px"
+    fontSize: "17px"
     fontWeight: 600
   keycap:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
@@ -32,7 +32,7 @@ typography:
     fontWeight: 600
   transcript:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
-    fontSize: "17px"
+    fontSize: "18px"
     fontWeight: 400
     lineHeight: 1.68
   body:
@@ -67,7 +67,7 @@ spacing:
   dialog: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent}"
+    backgroundColor: "{colors.title}"
     textColor: "{colors.paper}"
     typography: "{typography.action}"
     rounded: "{rounded.primary}"
@@ -113,24 +113,22 @@ components:
     padding: "0 14px"
 ---
 
-# 无键 0.3.0 Windows 设计规范
+# 无键 0.3.1 Windows 设计规范
 
-## 主窗口
+## 一个窗口，按需显示
 
-使用 WPF 原生控件。默认尺寸 1000 × 756，最小 760 × 600，尺寸以 Windows 设备无关单位计算。左侧 182 宽的导航栏放置「语音听写」「历史记录」「个人词典」「写作风格」「个人记忆」。状态与偏好设置固定在底部。右上角的在线服务入口持续标明是否开启。
+主窗口使用 WPF，尺寸 420 × 314，单位均为 Windows 设备无关像素。只显示当前操作需要的信息。标题栏左侧保留 Keyless 标志，右侧提供当前步骤的操作和关闭按钮。
 
-听写页的视觉中心为直径 78 的麦克风按钮。静止声波用蓝、紫、粉渐变绘制，不持续刷新。录音时按钮变为红色停止键，声波跟随麦克风电平变化，保留计时、取消入口和阶段性文本。尊重系统关闭动画的选择，在窗口不可见时跳过声波刷新。
-
-下半区随任务变化。首次进入可切换聊天、邮件与开发示例。听写完成后，上方是只读原话，下方是可编辑的结果。多行文本允许滚动。当前稿的复制、清空、整理和记忆按钮就近放置。切换模式不得覆盖已手改的内容，失败和取消保留上一条预览。
+- [首次连接](docs/images/qwen-connection.png)只有千问 API Key、北京地域业务空间 ID 和连接按钮。输入前可查密钥申请说明。告知音频去向、计费和本机保存方式。验证期间禁用重复提交，失败就地提示。
+- [待机](docs/images/qwen-ready.png)的视觉中心为直径 76 的深色麦克风按钮。下方只提示按住右 Ctrl。声波在待机时静止。
+- [收音](docs/images/qwen-listening.png)时按钮变为红色停止键，声波跟随音量变化。中间结果替换当前句，允许取消。尊重系统关闭动画的选择，在窗口不可见时跳过声波刷新。
+- [试说结果](docs/images/qwen-result.png)可编辑和滚动，底部可再次听写、清空或复制。失败和取消保留上一条预览。
+- [个人词典](docs/images/qwen-dictionary.png)在设置中按需打开，只管理转写后的词语替换。
 
 ## 外部输入
 
-全局听写沿用黑色悬浮胶囊，位于前台窗口所在屏幕的工作区底部，不抢输入焦点。用户可点击结束，右键或 Esc 取消。没有把握确认原控件、超时、需核对的改口、列表、记忆和在线改写均保留在预览中。程序不模拟回车或自动粘贴。
-
-## 个人数据
-
-整句记忆和历史页分别管理。整句确认框同时显示原话、修改稿和适用场景。历史默认关闭，关闭前提示将清除历史。删除与明文导出前确认，读写错误留在当前页。加密记录不可读时停止写入，提供查找文件和恢复账户的提示。个人词典和场景句号偏好保持独立。
+在前台窗口所属屏幕底部使用无焦点黑色浮条。录音时显示红点和音量，处理时显示三个点，成功输入后消失。遇到密码框或不可验证的目标，不发起语音请求。仅预览、超时或输入受限时，保留已获得的有效结果供用户核对。程序不自动粘贴或模拟回车。
 
 ## 验收
 
-使用仓库中的 Windows WPF 界面检查保存正常尺寸、150% 渲染、紧凑窗口、缺少设备、长文本和记忆流程的画面。额外在真实系统上核对缩放、键盘焦点、快捷键冲突、不同语言输入法，以及麦克风插拔和多屏焦点切换。
+Windows 界面检查使用模拟输入，覆盖以上状态、取消和密钥错误。跨进程测试在单独启动的测试框中验证右 Ctrl 听写、原光标输入和焦点变化。真实录音、网络及第三方应用另行验证。

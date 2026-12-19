@@ -1,4 +1,6 @@
-# Keyless · Windows 纯 API 版
+# Keyless · v0.3.0 多服务预览版
+
+本页记录[历史分支](https://github.com/proppro/keyless/tree/codex/v0.3.0-api-only)。当前千问听写的下载与配置见[主页](../README.md)。
 
 ## 从旧版切换
 
