@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Keyless</AssemblyName>
+    <PackageId>Keyless.Cloud</PackageId>
+    <RootNamespace>Keyless.App</RootNamespace>
+    <Product>Keyless</Product>
+    <Description>无键 · 纯 API 语音输入</Description>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <ApplicationManifest>../Keyless.App/app.manifest</ApplicationManifest>
+    <ApplicationIcon>../Keyless.App/Assets/Keyless.ico</ApplicationIcon>
+    <Desktop>../Keyless.App</Desktop>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Keyless.CloudProbe" />
+    <ProjectReference Include="../Keyless.Core/Keyless.Core.csproj" />
+    <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <Resource Include="$(Desktop)/Assets/Keyless.ico" Link="Assets/Keyless.ico" />
+    <Page Include="$(Desktop)/Theme.xaml;$(Desktop)/OverlayWindow.xaml;$(Desktop)/PhraseWindow.xaml;$(Desktop)/SettingsWindow.xaml" Link="%(Filename)%(Extension)" />
+    <Compile Include="$(Desktop)/OverlayWindow.xaml.cs;$(Desktop)/LevelMeter.cs;$(Desktop)/SettingsWindow.xaml.cs;$(Desktop)/PhraseWindow.xaml.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="$(Desktop)/Native/InputTarget.cs;$(Desktop)/Native/Hotkeys.cs;$(Desktop)/Audio/Microphone.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

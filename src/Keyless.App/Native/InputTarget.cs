@@ -13,6 +13,7 @@ internal sealed class InputTarget : IDisposable
     private readonly Task<int[]?> _identity;
     private readonly TaskCompletionSource _stopWatching = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _lost;
+    internal bool LostFocus => _lost;
     private bool _attempted;
     public CorrectionSource? Source { get; private set; }
 

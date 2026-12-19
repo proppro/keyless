@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Keyless.App/Keyless.App.csproj" />
+    <Project Path="src/Keyless.Cloud/Keyless.Cloud.csproj" />
     <Project Path="src/Keyless.Core/Keyless.Core.csproj" />
     <Project Path="src/Keyless.Speech/Keyless.Speech.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Keyless.Tests/Keyless.Tests.csproj" />
     <Project Path="tools/Keyless.Probe/Keyless.Probe.csproj" />
+    <Project Path="tools/Keyless.CloudProbe/Keyless.CloudProbe.csproj" />
   </Folder>
 </Solution>

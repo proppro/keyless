@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Keyless.Core;
 
 /// <summary>One duplex task per dictation. No disk staging and no cross-provider retry.</summary>
-public sealed class QwenRealtime
+public sealed class QwenRealtime : ISpeechApi
 {
     private readonly Func<CancellationToken, Task<WebSocket>> _connect;
     public string Workspace { get; }

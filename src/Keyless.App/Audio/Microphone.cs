@@ -1,5 +1,4 @@
 using Keyless.Core;
-using Keyless.Speech;
 using NAudio.Wave;
 
 namespace Keyless.App.Audio;
@@ -42,7 +41,7 @@ internal sealed class Microphone : IAudioInput
 {
     // Allocate frames only as they arrive. A slow model may still be decoding the
     // previous phrase while the user continues the same five-minute dictation.
-    private readonly PcmQueue _frames = new(DictationTiming.CaptureFrames);
+    private readonly PcmQueue _frames;
     private volatile bool _captureEnded;
     public bool CaptureEnded => _captureEnded;
     private readonly WaveIn _input;
@@ -52,8 +51,9 @@ internal sealed class Microphone : IAudioInput
     public float Level => Volatile.Read(ref _level);
     public long LastFrameTicks => Interlocked.Read(ref _lastFrame);
 
-    public Microphone(string device)
+    public Microphone(string device, int capacity = DictationTiming.CaptureFrames)
     {
+        _frames = new PcmQueue(capacity);
         // WAVE_MAPPER already follows the system default. Enumerating all device names
         // on every key press delays the first captured sample on some audio drivers.
         int number = device.Length == 0 ? -1 : MicDevice.Available().Find(d => d.Id == device)?.Number
@@ -61,7 +61,7 @@ internal sealed class Microphone : IAudioInput
         _input = new WaveIn
         {
             DeviceNumber = number,
-            WaveFormat = new WaveFormat(SpeechEngine.SampleRate, 16, 1),
+            WaveFormat = new WaveFormat(DictationTiming.SampleRate, 16, 1),
             BufferMilliseconds = DictationTiming.FrameMilliseconds,
             NumberOfBuffers = 4
         };

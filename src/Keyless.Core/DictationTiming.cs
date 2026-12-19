@@ -3,6 +3,7 @@ namespace Keyless.Core;
 /// <summary>Capture, local processing and permission to type have independent deadlines.</summary>
 public static class DictationTiming
 {
+    public const int SampleRate = 16000;
     public const int FrameMilliseconds = 40;
     public const int RecordingSeconds = 300;
     public const int CaptureFrames = (RecordingSeconds + 1) * 1000 / FrameMilliseconds;

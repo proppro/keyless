@@ -1,12 +1,50 @@
 name: Verify Windows dictation
 on:
   workflow_dispatch:
+    inputs:
+      cloud_only:
+        type: boolean
+        description: Build the API-only Windows app without local models
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  cloud:
+    if: inputs.cloud_only
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Test and package API-only Windows builds
+        shell: pwsh
+        run: ./scripts/Publish-Cloud.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Keyless-API-screens
+          path: artifacts/cloud/screens/*.png
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Keyless-API-Mini
+          path: artifacts/cloud/Keyless-API-Mini-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Keyless-API-Portable
+          path: artifacts/cloud/Keyless-API-Portable-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
   package:
+    if: ${{ !inputs.cloud_only }}
     runs-on: windows-latest
     timeout-minutes: 25
     strategy:
