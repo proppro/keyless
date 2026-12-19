@@ -78,6 +78,9 @@ internal static class InputChecks
             outcome = await changed.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
                 "Control focus change was not respected.");
+            // Let the previous focus event drain before starting a new hold.
+            await Task.Delay(150);
+            CheckFocus(other);
             using var returned = InputTarget.Capture();
             UiChecks.Require(await returned.CanStartOnlineAsync(), "Second field was not initially eligible");
             recipient.Focus();
@@ -89,12 +92,24 @@ internal static class InputChecks
             UiChecks.Require(!await returned.StillEditableAsync(), "Focus return permitted history");
             password.Focus();
             CheckFocus(password);
+            // The preceding focus change can still be queued in UI Automation.
+            // A pending event and a password check are both reasons to deny this first attempt.
+            using (var switching = InputTarget.Capture())
+            {
+                UiChecks.Require(!await switching.CanStartOnlineAsync(), "Password switch allowed an online request");
+                outcome = await switching.TryInsertAsync(sample, default);
+                UiChecks.Require(outcome is DeliveryResult.CannotVerify or DeliveryResult.FocusChanged
+                    && password.SecurePassword.Length == 0, $"Password switch allowed delivery: {outcome}");
+            }
+            // A stable password field must also fail independently of a focus change.
+            await Task.Delay(150);
+            CheckFocus(password);
             using var secret = InputTarget.Capture();
             UiChecks.Require(!await secret.CanStartOnlineAsync() && !await secret.StillEditableAsync(),
                 "A password field permitted history or an online request");
             outcome = await secret.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.CannotVerify && password.SecurePassword.Length == 0,
-                "Password exclusion failed.");
+                $"Password exclusion failed: {outcome}, length={password.SecurePassword.Length}.");
             Console.WriteLine("Focus change and password checks passed.");
 
             using var first = new Hotkeys(hwnd);
