@@ -30,6 +30,7 @@ public partial class CloudWindow : Window
     private ISpeechApi? _speech;
     private CancellationTokenSource? _checking;
     private bool _exiting, _modal, _hasResult;
+    private string _original = "";
     private Hotkeys? _hotkeys;
     private TrayIcon? _tray;
     private OverlayWindow? _overlay;
@@ -301,9 +302,26 @@ public partial class CloudWindow : Window
         finally { _modal = false; Arm(); }
     }
 
+    private void Teach(object sender, RoutedEventArgs e)
+    {
+        if (Busy) return;
+        _modal = true;
+        _control.Dispose();
+        _overlay?.Dismiss();
+        try
+        {
+            bool learnEdit = sender == Coach && _hasResult;
+            var dialog = new TeachingWindow(_prefs, SavePreferences,
+                learnEdit ? _original : "", learnEdit ? Editor.Text : "") { Owner = this };
+            dialog.ShowDialog();
+        }
+        finally { _modal = false; Arm(); }
+    }
+
     private void Display(string text)
     {
         _hasResult = true;
+        _original = text;
         Editor.IsUndoEnabled = false;
         Editor.Text = text;
         Editor.IsUndoEnabled = true;
@@ -319,6 +337,7 @@ public partial class CloudWindow : Window
     private void ClearDraft()
     {
         _hasResult = false;
+        _original = "";
         Editor.IsUndoEnabled = false;
         Editor.Clear();
         Editor.IsUndoEnabled = true;

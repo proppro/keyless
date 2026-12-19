@@ -67,6 +67,15 @@ internal static class AdaptiveChecks
                 var outcome = await changed.TryInsertAsync("禁止", true, default, () => host.IsActive);
                 Require(outcome == DeliveryResult.FocusChanged && opaque.Text == "前后", $"Different editor got input: {outcome}");
             }
+            await Focus(editor);
+            using (var returned = new InputTarget.DictationTarget(hwnd))
+            {
+                Require(await returned.CanStartOnlineAsync(), "Could not arm focus return");
+                await Focus(readOnly);
+                await Focus(editor);
+                var outcome = await returned.TryInsertAsync("禁止", false, default, () => host.IsActive);
+                Require(outcome == DeliveryResult.FocusChanged && editor.Text == "保留", $"Focus return permitted delivery: {outcome}");
+            }
             await Focus(password);
             using (var blocked = new InputTarget.DictationTarget(hwnd))
             {

@@ -66,6 +66,7 @@
             <Button.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="千问连接…" Click="Connect"/>
+                <MenuItem Header="教我…" Click="Teach"/>
                 <MenuItem Header="个人词典…" Click="Words"/>
                 <MenuItem Header="兼容粘贴" x:Name="PasteMode" Click="SwitchPaste"/>
                 <MenuItem Header="仅预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
@@ -182,6 +183,7 @@
               <TextBlock x:Name="CopyLabel" Text="复制" Margin="6,0,0,0"/>
             </StackPanel>
           </Button>
+          <Button x:Name="Coach" Content="教我" Click="Teach" DockPanel.Dock="Right" Foreground="{StaticResource DeepBlue}" ToolTip="改好文字后，教我记住这个改动"/>
           <Button x:Name="Clear" Content="清空" Click="ClearResult" DockPanel.Dock="Right" Margin="0,0,6,0"/>
         </DockPanel>
       </Grid>

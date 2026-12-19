@@ -210,6 +210,22 @@ internal static class UiChecks
             Shot(dictionary, output, "dictionary");
             dictionary.Close();
 
+            var teaching = new TeachingWindow(prefs.Load(out _), next => { prefs.Save(next); return null; });
+            Show(teaching);
+            teaching.Message.Text = "听成了吉米妮";
+            teaching.Submit();
+            Require(!teaching.Decision.IsVisible, "Incomplete teaching turn was saved");
+            teaching.Message.Text = "Gemini";
+            teaching.Submit();
+            Require(teaching.Decision.IsVisible && teaching.Share.IsVisible && teaching.Share.IsChecked != true,
+                "Missing teaching review or upload opt-in");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(teaching, output, "teaching");
+            teaching.AcceptProposal();
+            Require(!teaching.Decision.IsVisible && prefs.Load(out _).Words.Length == 3 &&
+                prefs.Load(out _).SharedNames.Length == 0, "Local teaching was not saved");
+            teaching.Close();
+            Console.WriteLine("Local teaching and explicit hotword consent checks passed.");
             var speech = new SyntheticSpeech { Source = "无建支持中英文输入。" };
             TestCapture? microphone = null;
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
@@ -224,6 +240,11 @@ internal static class UiChecks
             Require(window.Result.IsVisible && window.Editor.Text == "无键支持中英文输入。", "User dictionary lost");
             Require(microphone?.Disposed == true, "Capture leaked");
 
+            speech.Source = "让吉米妮检查anti gravity。";
+            var learned = window.BeginAsync(false);
+            window.End(false);
+            await learned.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(window.Editor.Text == "让 Gemini 检查 Antigravity。", "A new window did not use learned preferences");
             speech.Source = "用 codex 看一下 github 上的 api 文档。";
             var example = window.BeginAsync(false);
             window.End(false);
@@ -283,7 +304,7 @@ internal static class UiChecks
             WritingStyle style, Action<string> preview, CancellationToken token)
         {
             Interlocked.Increment(ref Calls);
-            Require(preferences.Words.Length == 0 && style == WritingStyle.Natural, "Legacy style or vocabulary sent");
+            Require(preferences.Words.Length == 0 && preferences.SharedNames.Length == 0 && style == WritingStyle.Natural, "Legacy style or vocabulary sent");
             await foreach (var frame in frames.WithCancellation(token))
             {
                 Started.TrySetResult();

@@ -214,7 +214,7 @@ internal sealed partial class InputTarget : IDisposable
     // WPF controls may share an HWND. A rapid switch away and back must still revoke delivery.
     // UI Automation serializes subscription changes system-wide. Repeated registration/removal
     // can stall for seconds. Share one lazy, data-free signal until disconnect or shutdown.
-    // Only active targets subscribe. The only cached field we use is its runtime ID.
+    // Only active targets subscribe. Only non-content UIA metadata is cached.
     private sealed class FocusNotifications
     {
         public event Action? Changed;
@@ -235,8 +235,12 @@ internal sealed partial class InputTarget : IDisposable
                 if (observe == null || sender is not AutomationElement field) return;
                 try
                 {
-                    // Read only the runtime ID cached by UIA, never the field's text.
-                    if (field.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] { Length: > 0 } id)
+                    // Parent windows and IME popups also raise focus events without
+                    // becoming the active editor. A different sender alone is not a move.
+                    var type = field.Cached.ControlType;
+                    if (field.Cached.HasKeyboardFocus && (type == ControlType.Edit ||
+                        type == ControlType.ComboBox || type == ControlType.Document) &&
+                        field.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] { Length: > 0 } id)
                         observe(id);
                 }
                 catch (Exception) { } // A disappearing provider cannot confirm a change.
@@ -245,6 +249,8 @@ internal sealed partial class InputTarget : IDisposable
             {
                 var cache = new CacheRequest();
                 cache.Add(AutomationElement.RuntimeIdProperty);
+                cache.Add(AutomationElement.ControlTypeProperty);
+                cache.Add(AutomationElement.HasKeyboardFocusProperty);
                 using (cache.Activate()) Automation.AddAutomationFocusChangedEventHandler(changed);
                 try
                 {
