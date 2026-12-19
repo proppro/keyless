@@ -111,7 +111,7 @@ public sealed class PersonalDictationTests
     {
         Preferences saved = new() { Words = [new("机密", "SecretTerm")] };
         var dialog = new TeachingSession(saved, next => { saved = next; return null; });
-        dialog.Say("我常用 Antigravity 和 Gemini。");
+        dialog.Say("我常用 antigravity 和 gemini。");
         Assert.Equal(["Antigravity", "Gemini"], dialog.OptionalNames);
         dialog.Confirm(true);
         Assert.Equal(["Antigravity", "Gemini"], saved.SharedNames);
@@ -159,5 +159,49 @@ public sealed class PersonalDictationTests
         dialog.Say("记住 sk-123-test-key");
         Assert.False(dialog.Pending);
         Assert.Empty(dialog.OptionalNames);
+    }
+
+    [Fact]
+    public void CompactSpacingKeepsEnglishPhrasesAndRestoresTheDefault()
+    {
+        Preferences saved = new();
+        var coach = new TeachingSession(saved, next => { saved = next; return null; });
+        var writer = new Writing([], true);
+        coach.Say("我希望中英文之间不要加空格");
+        coach.Confirm(false);
+        Assert.Equal("请用Gemini检查AI tools的结果。",
+            saved.FinalizeDictation(writer, "请用 Gemini 检查 AI tools 的结果。", Scene.General));
+        coach.Say("恢复默认中英文空格");
+        coach.Confirm(false);
+        Assert.Equal("请用 Gemini 检查。", saved.FinalizeDictation(writer, "请用gemini检查。", Scene.General));
+    }
+
+    [Fact]
+    public void NaturalPhrasePreferenceAndReviewDoNotCommitUnrelatedChanges()
+    {
+        Preferences saved = new();
+        var coach = new TeachingSession(saved, next => { saved = next; return null; });
+        coach.Say("我喜欢用咱们代替我们");
+        coach.Confirm(false);
+        Assert.Equal("咱们试试", new Writing(saved.Words, true).ApplyDictionary("我们试试"));
+        coach.Say("记住 SecondName");
+        coach.Say("查看");
+        coach.Confirm(true);
+        Assert.Empty(saved.SharedNames);
+        Assert.Single(saved.Words);
+    }
+
+    [Fact]
+    public void EditedEnglishSpacingAndOverridingBuiltInsAreLearnable()
+    {
+        Preferences saved = new();
+        var coach = new TeachingSession(saved, next => { saved = next; return null; });
+        Assert.Contains("吉米妮 → Gemini", coach.TeachEdit("打开吉米妮。", "打开 Gemini。"));
+        coach.Confirm(false);
+        coach.Say("把吉米尼写成 GeminiUltra");
+        coach.Confirm(false);
+        var writer = new Writing(saved.Words, true);
+        Assert.Equal("请用 GeminiUltra。", writer.ApplyDictionary("请用吉米尼。"));
+        Assert.Equal("https://example.test/吉米尼", writer.ApplyDictionary("https://example.test/吉米尼"));
     }
 }

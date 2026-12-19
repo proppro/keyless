@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using Keyless.App.Native;
 using Keyless.Core;
 using static Keyless.Probe.UiChecks;
@@ -23,6 +24,25 @@ internal static class AdaptiveChecks
         }
     }
 
+    private sealed class VirtualEditor : Control
+    {
+        public int PasteCount { get; private set; }
+        protected override AutomationPeer OnCreateAutomationPeer() => new VirtualPeer(this);
+        private sealed class VirtualPeer(VirtualEditor owner) : FrameworkElementAutomationPeer(owner)
+        {
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Pane;
+            protected override string GetClassNameCore() => "VirtualInput";
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                PasteCount++;
+                e.Handled = true;
+            }
+        }
+    }
+
     [DllImport("user32.dll")]
     private static extern void NotifyWinEvent(uint kind, nint hwnd, int obj, int child);
 
@@ -30,12 +50,13 @@ internal static class AdaptiveChecks
     {
         var editor = new TextBox();
         var opaque = new CustomEditor { Text = "前后" };
+        var virtualBox = new VirtualEditor { Focusable = true, Height = 34, Width = 210 };
         var password = new PasswordBox();
         var readOnly = new TextBox { IsReadOnly = true };
         var host = new Window
         {
             Width = 300, Height = 240, Title = "Isolated Keyless input checks",
-            Content = new StackPanel { Children = { editor, opaque, password, readOnly } }
+            Content = new StackPanel { Children = { editor, opaque, password, readOnly, virtualBox } }
         };
         Application.Current.MainWindow = host;
         host.Show();
@@ -101,6 +122,26 @@ internal static class AdaptiveChecks
                 Require(await target.TryInsertAsync("重复", true, default, () => host.IsActive) == DeliveryResult.ManualOnly,
                     "Pasted twice");
             }
+            await Focus(virtualBox);
+            var manual = new InputTarget.DictationTarget(hwnd);
+            using (manual)
+            {
+                Require(await manual.CanStartOnlineAsync() && manual.Opaque, "Custom drawing was not treated as opaque");
+                Require(await manual.TryInsertAsync("手动", false, default, () => true) == DeliveryResult.CannotVerify,
+                    "An opaque control received unsolicited keys");
+            }
+            Require(await manual.PasteOnRequestAsync("手动", () => host.IsActive) == DeliveryResult.Inserted,
+                "One-time paste unavailable");
+            await Task.Delay(200);
+            Require(virtualBox.PasteCount == 1 && Clipboard.GetText() == "手动", "One-time paste was lost or duplicated");
+            Require(await manual.PasteOnRequestAsync("重复", () => true) == DeliveryResult.ManualOnly,
+                "A repeated click issued a second shortcut");
+            var stale = new InputTarget.DictationTarget(hwnd);
+            using (stale) Require(await stale.CanStartOnlineAsync(), "Unable to start second opaque dictation");
+            await Focus(password);
+            Require(await stale.PasteOnRequestAsync("拒绝", () => host.IsActive) != DeliveryResult.Inserted &&
+                Clipboard.GetText() == "手动", "Manual paste followed the focus into a password field");
+            Console.WriteLine("One-time paste and focus revalidation passed.");
             Console.WriteLine("Adaptive checks passed: duplicate focus, changed editor, password, read-only and custom paste.");
         }
         finally { host.Close(); }

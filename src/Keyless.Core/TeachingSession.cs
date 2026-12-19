@@ -107,7 +107,13 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
         var names = EnglishNames().Matches(text).Select(m => m.Value).Where(QwenRealtime.ValidName)
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(7).ToArray();
         if (names.Length > 6) return "这句话里的名字有点多。每次最多教我 6 个名字。";
-        if (names.Length > 0) return ProposeWords(names.Select(n => new WordRule(n, n)).ToArray());
+        if (names.Length > 0)
+        {
+            // A casual lowercase mention should not override the product's official spelling.
+            var normalized = names.Select(n => Same(n, "Antigravity") ? "Antigravity" :
+                Same(n, "Gemini") ? "Gemini" : n);
+            return ProposeWords(normalized.Select(n => new WordRule(n, n)).ToArray());
+        }
         if (text.StartsWith("记住") || text.StartsWith("我常用"))
         {
             string name = Strip(text[(text.StartsWith("记住") ? 2 : 3)..]);

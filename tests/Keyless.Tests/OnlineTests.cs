@@ -235,6 +235,28 @@ public class OnlineTests
     }
 
     [Fact]
+    public async Task SendsOnlyApprovedSpellingsAndBuiltInsOnTheWire()
+    {
+        var socket = new ScriptedSocket();
+        var service = new QwenRealtime(socket, shareWords: false, cleanSpeech: true);
+        var prefs = new Preferences
+        {
+            Words = [new("云兔", "CloudHop"), new("机密", "PrivateProject")],
+            SharedNames = ["CloudHop"]
+        };
+        prefs.Validate();
+        await service.TranscribeAsync(Input().Read(), prefs, WritingStyle.Natural, _ => { }, default);
+        var terms = socket.Start.GetProperty("payload").GetProperty("parameters").GetProperty("vocabulary");
+        Assert.Equal(4, terms.GetProperty("CloudHop").GetInt32());
+        Assert.Equal(3, terms.GetProperty("Gemini").GetInt32());
+        Assert.Equal(3, terms.GetProperty("Antigravity").GetInt32());
+        Assert.False(terms.TryGetProperty("云兔", out _));
+        Assert.False(terms.TryGetProperty("PrivateProject", out _));
+        Assert.False(terms.TryGetProperty("机密", out _));
+        Assert.Empty(prefs.WithWords([new("云兔", "EditedName")]).SharedNames);
+    }
+
+    [Fact]
     public async Task MessageCleanupIsNativeToOneAsrCallAndDoesNotSendDictionary()
     {
         var socket = new ScriptedSocket("heartbeat");

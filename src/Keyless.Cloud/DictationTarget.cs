@@ -20,7 +20,7 @@ internal sealed partial class InputTarget
         private volatile bool _armed, _moved;
         private int _checking;
         internal string Movement { get; private set; } = "";
-        private bool _attempted;
+        private bool _attempted, _manualAttempted;
         internal bool LeftWindow { get; private set; }
         internal bool Moved => _moved || LeftWindow;
         private volatile bool _password;
@@ -131,7 +131,9 @@ internal sealed partial class InputTarget
             if ((style & 0x20) != 0) return new(FieldKind.Password, null); // ES_PASSWORD
             var field = AutomationElement.FocusedElement;
             if (field?.Current.IsPassword == true) return new(FieldKind.Password, null);
-            int[]? id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null;
+            int[]? id = null;
+            try { id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null; }
+            catch (NotSupportedException) { }
             if ((style & 0x800) != 0 || field?.Current.IsEnabled == false) return new(FieldKind.ReadOnly, id);
 
             // An edit hosted by a renderer need not have the top-level window's process ID.
@@ -194,6 +196,8 @@ internal sealed partial class InputTarget
         // The recording guard has been disposed. Reacquire and compare the original target.
         internal async Task<DeliveryResult> PasteOnRequestAsync(string text, Func<bool> valid)
         {
+            if (_manualAttempted) return DeliveryResult.ManualOnly;
+            _manualAttempted = true;
             if (!Opaque || Moved || !valid() || _window != GetForegroundWindow()) return DeliveryResult.FocusChanged;
             using var now = new DictationTarget(_window);
             if (now._process != _process || now._thread != _thread || now._focus != _focus ||
@@ -243,8 +247,7 @@ internal sealed partial class InputTarget
             if (paste && sent is > 0 and < 4)
             {
                 // Release only keys we pressed if the system accepted a partial shortcut. Never retry the text.
-                var up = events[Math.Max(2, (int)sent)..];
-                if (sent == 1) up = events[3..];
+                var up = sent == 2 ? events[2..] : events[3..];
                 SendInput((uint)up.Length, up, Marshal.SizeOf<Input>());
             }
             return TextDelivery.Submission(sent, events.Length);
