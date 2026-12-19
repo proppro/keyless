@@ -11,7 +11,9 @@ internal sealed class InputTarget : IDisposable
     private readonly nint _focus;
     private readonly uint _process;
     private readonly Task<int[]?> _identity;
-    private bool _lost, _attempted;
+    private readonly TaskCompletionSource _stopWatching = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private volatile bool _lost;
+    private bool _attempted;
     public CorrectionSource? Source { get; private set; }
 
     // No live hook, COM reference or text is kept after delivery. The user must select
@@ -62,6 +64,7 @@ internal sealed class InputTarget : IDisposable
 
     public void Dispose()
     {
+        _stopWatching.TrySetResult();
         if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
         if (_focusHook != 0) UnhookWinEvent(_focusHook);
         GC.KeepAlive(_observer);
@@ -94,7 +97,7 @@ internal sealed class InputTarget : IDisposable
         };
         _foregroundHook = SetWinEventHook(foreground, foreground, 0, _observer, 0, 0, 0);
         if (process != 0) _focusHook = SetWinEventHook(focusChanged, focusChanged, 0, _observer, process, 0, 0);
-        _identity = _focusHook == 0 || _foregroundHook == 0 ? Task.FromResult<int[]?>(null) : IdentifyAsync();
+        _identity = _focusHook == 0 || _foregroundHook == 0 ? Task.FromResult<int[]?>(null) : WatchFocusAsync();
     }
 
     public static bool IsOwnWindow() => IsOwnWindow(GetForegroundWindow());
@@ -118,8 +121,8 @@ internal sealed class InputTarget : IDisposable
     {
         if (_lost) return;
         var thread = GetWindowThreadProcessId(_window, out var process);
-        _lost = _window == 0 || _window != GetForegroundWindow() || _process != process
-            || _focus == 0 || _focus != FocusOf(thread);
+        if (_window == 0 || _window != GetForegroundWindow() || _process != process
+            || _focus == 0 || _focus != FocusOf(thread)) _lost = true;
     }
 
     internal async Task<bool> CanStartOnlineAsync()
@@ -194,18 +197,49 @@ internal sealed class InputTarget : IDisposable
         return true;
     }
 
-    private async Task<int[]?> IdentifyAsync()
+    private int[]? Identify()
+    {
+        var element = AutomationElement.FocusedElement;
+        if (!IsEditable(element, _process)) return null;
+        return element.GetRuntimeId() is { Length: > 0 } id ? id : null;
+    }
+
+    // WPF controls can share an HWND and emit only UI Automation notifications. Even
+    // a switch away and back between two timer ticks must invalidate this session.
+    // Subscribe and unsubscribe on the same background MTA, never on the dispatcher.
+    private async Task<int[]?> WatchFocusAsync()
     {
         if (_window == 0 || _focus == 0 || _process == 0) return null;
-        try
+        var ready = new TaskCompletionSource<int[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Factory.StartNew(() =>
         {
-            return await Task.Run(() =>
+            AutomationFocusChangedEventHandler changed = (_, _) => _lost = true;
+            try
             {
-                var element = AutomationElement.FocusedElement;
-                if (!IsEditable(element, _process)) return null;
-                return element.GetRuntimeId() is { Length: > 0 } id ? id : null;
-            }).WaitAsync(TimeSpan.FromMilliseconds(750));
+                if (_stopWatching.Task.IsCompleted) return;
+                Automation.AddAutomationFocusChangedEventHandler(changed);
+                try
+                {
+                    var id = Identify();
+                    ready.TrySetResult(id);
+                    if (id != null) _stopWatching.Task.GetAwaiter().GetResult();
+                }
+                finally { Automation.RemoveAutomationFocusChangedEventHandler(changed); }
+            }
+            catch (Exception) { /* Missing providers leave delivery in preview mode. */ }
+            finally { ready.TrySetResult(null); }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try { return await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(750)); }
+        catch (TimeoutException)
+        {
+            _stopWatching.TrySetResult();
+            return null;
         }
+    }
+
+    private async Task<int[]?> IdentifyAsync()
+    {
+        try { return await Task.Run(Identify).WaitAsync(TimeSpan.FromMilliseconds(750)); }
         catch (Exception)
         {
             // UI Automation providers are external processes. A timeout or unsupported control is preview-only.

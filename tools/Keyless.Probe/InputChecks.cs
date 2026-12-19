@@ -79,13 +79,14 @@ internal static class InputChecks
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
                 "Control focus change was not respected.");
             using var returned = InputTarget.Capture();
-            await Task.Delay(120);
+            UiChecks.Require(await returned.CanStartOnlineAsync(), "Second field was not initially eligible");
             recipient.Focus();
             other.Focus();
             await Task.Delay(120);
             outcome = await returned.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
-                "Returning to the original field must not restore permission.");
+                $"Returning to the original field must not restore permission: {outcome}.");
+            UiChecks.Require(!await returned.StillEditableAsync(), "Focus return permitted history");
             password.Focus();
             CheckFocus(password);
             using var secret = InputTarget.Capture();
