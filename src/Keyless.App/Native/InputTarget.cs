@@ -122,6 +122,13 @@ internal sealed class InputTarget : IDisposable
             || _focus == 0 || _focus != FocusOf(thread);
     }
 
+    internal async Task<bool> CanStartOnlineAsync()
+    {
+        var identity = await _identity;
+        ObserveFocus();
+        return !_lost && identity != null;
+    }
+
     public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation, Func<bool>? triggerDown = null,
         Func<bool>? canStillInsert = null)
     {

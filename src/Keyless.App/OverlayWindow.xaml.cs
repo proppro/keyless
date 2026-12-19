@@ -33,8 +33,10 @@ public partial class OverlayWindow : Window
         };
     }
 
-    public void Begin()
+    public void Begin(string label = "")
     {
+        OnlineLabel.Text = label;
+        OnlineLabel.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();

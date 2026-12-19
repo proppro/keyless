@@ -36,6 +36,8 @@
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                     WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button x:Name="OnlineButton" Click="OpenOnline" ToolTip="在线服务（仅本次运行）"
+                  AutomationProperties.Name="在线服务" FontSize="13" Content="在线"/>
           <Button x:Name="WordsButton" Click="OpenWords" ToolTip="个人词典" AutomationProperties.Name="个人词典">
             <StackPanel Orientation="Horizontal">
               <Viewbox Width="15" Height="15"><Path Style="{StaticResource Glyph}" Data="{StaticResource BookShape}"/></Viewbox>

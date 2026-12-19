@@ -42,6 +42,8 @@
           </Button.Template>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse x:Name="LiveDot" Fill="#EF4444" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBlock x:Name="OnlineLabel" Foreground="White" FontSize="12" VerticalAlignment="Center"
+                       Visibility="Collapsed" Margin="0,0,9,0"/>
             <local:LevelMeter x:Name="Meter" Width="70" Height="18" BarCount="11" Symmetric="True" Ink="White" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>

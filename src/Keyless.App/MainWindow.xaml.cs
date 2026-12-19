@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private readonly bool _useShell;
     private readonly OverlayWindow _overlay = new();
     private Preferences _prefs;
+    private OnlineOptions _online = new();
+    private bool Ready => _engine != null || _online.Speech != null;
     private Writing _writing;
     private SpeechEngine? _engine;
     internal bool EngineReady => _engine is not null;
@@ -130,7 +132,7 @@ public partial class MainWindow : Window
         _loading = true;
         if (_loadFailed) Notify("");
         _loadFailed = false;
-        ListenButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = false;
+        ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = false;
         ListenLabel.Text = "正在准备";
         SetState("准备模型", "Muted");
         _engine?.Dispose();
@@ -174,7 +176,7 @@ public partial class MainWindow : Window
     {
         var key = ShortcutSpec.Get(_prefs.Shortcut);
         Keycaps.Children.Clear();
-        if (_engine is null)
+        if (!Ready)
         {
             Headline.Text = _loadFailed ? "离线模型未就绪" : "正在准备离线模型";
             Hint.Text = _loadFailed ? "解决下方问题后，点击「重新加载」。" : "显示「离线就绪」后就可以开始听写。";
@@ -211,10 +213,14 @@ public partial class MainWindow : Window
     private void RenderIdle()
     {
         if (_loading) return;
-        var ready = _engine is not null;
-        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" : _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
+        var ready = Ready;
+        OnlineButton.Content = _online.Speech != null || _online.Polish != null ? "在线 · 开" : "在线";
+        OnlineButton.Foreground = (Brush)FindResource(_online.Speech != null || _online.Polish != null ? "Ink" : "Muted");
+        SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" :
+                 _online.Speech != null ? "千问实时" : _online.Automatic ? "在线整理" :
+                 _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
                  !ready || _bindFailed ? "Alert" : "Success");
-        ListenButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = true;
+        ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = true;
         ListenButton.Background = (Brush)FindResource("Blue");
         ListenLabel.Text = ready ? "开始听写" : "重新加载";
         AutomationProperties.SetName(ListenButton, ListenLabel.Text);
@@ -282,7 +288,12 @@ public partial class MainWindow : Window
         Editor.ScrollToHome();
         _reviewReason = review;
         Compare.Visibility = review == ReviewReason.None ? Visibility.Collapsed : Visibility.Visible;
-        Compare.Content = review == ReviewReason.Correction ? "已整理改口 · 核对原话" : "已分成列表 · 核对原话";
+        Compare.Content = review switch
+        {
+            ReviewReason.Correction => "已整理改口 · 核对原话",
+            ReviewReason.Online => "在线改写 · 核对原话",
+            _ => "已分成列表 · 核对原话"
+        };
         CopyLabel.Text = "复制";
         _edited = false;
         _rendering = false;
@@ -393,6 +404,25 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenOnline(object sender, RoutedEventArgs e)
+    {
+        if (_reviewing || _settings != null || _loading || _session != null || _closing) return;
+        _reviewing = true;
+        try
+        {
+            var dialog = new OnlineWindow(_online) { Owner = this };
+            if (dialog.ShowDialog() != true || _closing) return;
+            _online = dialog.Options;
+            RenderIdle();
+            Notify(!Ready ? "请重新加载本机模型，或启用千问实时识别。" :
+                _online.Speech != null ? "使用千问实时识别，音频会发送至云端。" :
+                _online.Automatic ? "语音在本机识别，草稿将自动发送至 " + _online.Polish!.Name + "。" :
+                _online.Polish != null ? "在「整理」中点击 " + _online.Polish.Name + " 可发送当前草稿。" :
+                "已恢复离线。", !Ready);
+        }
+        finally { _reviewing = false; }
+    }
+
     private void OpenOptions(object sender, RoutedEventArgs e) => ShowSettings(false);
     private void OpenWords(object sender, RoutedEventArgs e) => ShowSettings(true);
 
@@ -449,7 +479,7 @@ public partial class MainWindow : Window
         if (_session is not { } session) return;
         session.ShowOverlay = true;
         if (session.FinishTime.IsRunning) _overlay.ShowNotice("正在识别…", 0);
-        else _overlay.Begin();
+        else _overlay.Begin(session.OnlineLabel);
     }
 
     internal void Restore()
@@ -477,6 +507,7 @@ public partial class MainWindow : Window
     {
         if (_closing) return;
         _closing = true;
+        _online = new();
         _suggest.Stop();
         _ticker.Stop();
         _hotkeys?.Dispose();

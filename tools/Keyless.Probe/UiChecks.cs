@@ -125,6 +125,33 @@ internal static class UiChecks
         Capture(options, "preferences-changed");
         options.Close();
 
+        var online = new OnlineWindow(new OnlineOptions());
+        Offscreen(online);
+        online.Show();
+        Require(online.UseQwen.IsChecked != true && online.Provider.SelectedIndex == 0 &&
+            !online.TextOptions.IsVisible && !online.VoiceOptions.IsVisible, "Online mode should be opt-in");
+        Capture(online, "online-off", 1.5);
+        online.UseQwen.IsChecked = true;
+        online.Provider.SelectedIndex = (int)TextProvider.DeepSeek;
+        online.UpdateLayout();
+        Require(online.VoiceOptions.IsVisible && online.TextOptions.IsVisible &&
+            online.SendTerms.IsChecked != true && online.Automatic.IsChecked != true, "Missing online privacy controls");
+        Capture(online, "online-settings", 1.5);
+        online.TextKey.Password = "test-only";
+        online.Automatic.IsChecked = true;
+        online.Provider.SelectedIndex = (int)TextProvider.OpenAI;
+        Require(online.TextKey.Password.Length == 0 && online.Automatic.IsChecked != true,
+            "Changing the service carried over a key or auto-send permission");
+        online.Close();
+
+        var review = new ReviewWindow("明天见。", "明天见。", new OnlinePolish(TextProvider.DeepSeek, "test-only"),
+            WritingStyle.Natural);
+        Offscreen(review);
+        review.Show();
+        Require(review.Cloud.IsVisible && review.Draft.Text == "明天见。", "Missing manual action or changed draft");
+        Capture(review, "online-review", 1.5);
+        review.Close();
+
         var words = new SettingsWindow(defaults, true, _ => null);
         Offscreen(words);
         words.Show();

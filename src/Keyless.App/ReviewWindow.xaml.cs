@@ -8,11 +8,20 @@ public partial class ReviewWindow : Window
 {
     private readonly string _original;
     private Layout _layout;
+    private readonly OnlinePolish? _online;
+    private readonly WritingStyle _style;
     private CancellationTokenSource? _request;
 
-    internal ReviewWindow(string raw, string current)
+    internal ReviewWindow(string raw, string current, OnlinePolish? online, WritingStyle style)
     {
         InitializeComponent();
+        _online = online;
+        _style = style;
+        if (online != null)
+        {
+            Cloud.Content = "发送草稿至 " + online.Name;
+            Cloud.Visibility = Visibility.Visible;
+        }
         SourceText.Text = raw;
         _original = current;
         Correct(this, new RoutedEventArgs());
@@ -41,12 +50,14 @@ public partial class ReviewWindow : Window
         if (string.IsNullOrWhiteSpace(Draft.Text)) return;
         using var request = new CancellationTokenSource();
         _request = request;
-        ApplyDraft.IsEnabled = Ai.IsEnabled = false;
+        bool cloud = sender == Cloud && _online != null;
+        ApplyDraft.IsEnabled = Cloud.IsEnabled = Ai.IsEnabled = false;
         Draft.IsReadOnly = true;
-        Status.Text = "正在本机润色，关闭窗口可取消。";
+        Status.Text = cloud ? $"正在使用 {_online!.Name} 整理，关闭窗口可取消。" : "正在本机润色，关闭窗口可取消。";
         try
         {
-            var result = await Polish.GenerateAsync(Draft.Text, _layout, request.Token);
+            var result = cloud ? await _online!.GenerateAsync(Draft.Text, _layout, _style, request.Token) :
+                await Polish.GenerateAsync(Draft.Text, _layout, request.Token);
             if (request.IsCancellationRequested) return;
             if (!Polish.PreservesDetails(Draft.Text, result))
             {
@@ -59,13 +70,14 @@ public partial class ReviewWindow : Window
         catch (Exception)
         {
             if (!request.IsCancellationRequested)
-                Status.Text = "未获得完整结果，已保留草稿。请检查本机 llama-server（127.0.0.1:8080）。";
+                Status.Text = cloud ? "已保留草稿。请检查密钥、额度、网络或草稿长度（最多 8000 字）。" :
+                    "未获得完整结果，已保留草稿。请检查本机 llama-server（127.0.0.1:8080）。";
         }
         finally
         {
             _request = null;
             Draft.IsReadOnly = false;
-            ApplyDraft.IsEnabled = Ai.IsEnabled = true;
+            ApplyDraft.IsEnabled = Cloud.IsEnabled = Ai.IsEnabled = true;
         }
     }
 

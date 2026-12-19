@@ -24,6 +24,7 @@ public partial class MainWindow
         public bool Hold { get; } = hold;
         public int DisplayedSecond { get; set; }
         public string? Fault { get; set; }
+        public string OnlineLabel { get; set; } = "";
     }
 
     internal const string RecordingErrorNotice = "录音失败，点击查看原因";
@@ -38,7 +39,7 @@ public partial class MainWindow
             if (!_session.Hold) EndListening(false);
             return;
         }
-        if (_loading || _engine is null)
+        if (_loading || !Ready)
         {
             _overlay.ShowNotice(_loading ? "模型准备中，请稍后再试" : "请打开无键重新加载模型");
             return;
@@ -49,7 +50,7 @@ public partial class MainWindow
     private async void ListenClick(object sender, RoutedEventArgs e)
     {
         if (_session != null) EndListening(false);
-        else if (_engine is null) await LoadEngineAsync();
+        else if (!Ready) await LoadEngineAsync();
         else await BeginListeningAsync(false);
     }
 
@@ -57,10 +58,14 @@ public partial class MainWindow
 
     internal async Task BeginListeningAsync(bool shortcut)
     {
-        if (_closing || _session != null || _engine is null || _loading || _settings != null) return;
+        if (_closing || _session != null || !Ready || _loading || _reviewing || _settings != null) return;
         var window = shortcut ? InputTarget.GetForegroundWindow() : 0;
         var external = shortcut && !InputTarget.IsOwnWindow(window);
-        using var target = external && _prefs.InsertAtCursor ? InputTarget.Capture(window) : null;
+        var options = _online;
+        var online = options.Speech;
+        using var focus = external && (_prefs.InsertAtCursor || online != null || options.Automatic)
+            ? InputTarget.Capture(window) : null;
+        var target = _prefs.InsertAtCursor ? focus : null;
         var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
         var style = _prefs.StyleFor(scene);
         _source = null;
@@ -76,7 +81,9 @@ public partial class MainWindow
             session.Input.Start();
             session.Clock.Restart();
             RenderRecording();
-            if (external) _overlay.Begin();
+            bool auto = options.SendsDraft(style, _prefs.CleanSpeech);
+            session.OnlineLabel = online != null ? (auto ? "千问 · 在线整理" : "千问") : auto ? "在线整理" : "";
+            if (external) _overlay.Begin(session.OnlineLabel);
             _ticker.Start();
 
             var token = session.Cancel.Token;
@@ -89,11 +96,26 @@ public partial class MainWindow
                     Partial.Text = phrase.Length > 23 ? "…" + phrase[^23..] : phrase;
                 });
             }
-            // Native inference and speech detection run off both the UI and the capture callback.
-            var hotwords = engine.Enhanced ? SpeechVocabulary.Hotwords(_prefs, style) : "";
+            // Capture starts immediately. Verify the original control before any network request.
+            string? notice = null;
+            if ((online != null || auto) && focus != null && !await focus.CanStartOnlineAsync())
+            {
+                token.ThrowIfCancellationRequested();
+                if (engine == null)
+                {
+                    Feedback("未确认输入框，未发送音频。请在主窗口试说。", "未确认输入框，已取消", true);
+                    return;
+                }
+                online = null;
+                auto = false;
+                session.OnlineLabel = "本机";
+                if (session.ShowOverlay && !session.FinishTime.IsRunning) _overlay.Begin(session.OnlineLabel);
+                notice = "未确认输入框，本次只在本机处理。";
+            }
             bool punctuation = _prefs.CleanSpeech && style != WritingStyle.Verbatim;
-            var transcript = await Task.Run(() => engine.TranscribeDraftAsync(
-                session.Input.Read(token), hotwords, punctuation, Preview, token), token);
+            var (transcript, fallback) = await Task.Run(() => TranscribeAsync(
+                session.Input.Read(token), engine, online, _prefs, style, punctuation, Preview, token), token);
+            if (fallback) notice = "千问识别未完成，已改用本机识别。请检查网络和服务配置。";
             var raw = transcript.Raw;
             token.ThrowIfCancellationRequested();
             if (_closing) return;
@@ -104,13 +126,22 @@ public partial class MainWindow
             }
 
             var plan = DictationPlan.Create(_prefs, _writing, transcript.Punctuated, style, scene);
+            if (auto && options.Polish is { } polish)
+            {
+                var preview = await polish.PreviewAsync(plan, style, token);
+                token.ThrowIfCancellationRequested();
+                if (_closing) return;
+                plan = preview.Plan;
+                notice ??= preview.Notice;
+            }
             var delivery = target is null || plan.Review != ReviewReason.None ? DeliveryResult.Preview :
                 !DictationTiming.CanInsert(session.FinishTime.Elapsed) ? DeliveryResult.ManualOnly :
                 await target.TryInsertAsync(plan.Text, token, () => _hotkeys?.IsTriggerDown == true,
                     () => DictationTiming.CanInsert(session.FinishTime.Elapsed));
             token.ThrowIfCancellationRequested();
             if (_closing) return;
-            if (punctuation && engine.PunctuationUnavailable)
+            if (notice != null) Notify(notice, false);
+            else if (punctuation && (online == null || fallback) && engine?.PunctuationUnavailable == true)
                 Notify("标点模型未就绪，已保留听写。完整解压安装包后重启可恢复。", false);
             _scene = scene;
             _resultStyle = style;
@@ -133,7 +164,8 @@ public partial class MainWindow
             {
                 WritingStyle.Chat => "聊天 · ", WritingStyle.Natural => "自然 · ", _ => "原话 · "
             };
-            ResultNote.Text = $"{sceneLabel}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
+            var provider = online != null ? (fallback ? "本机回退 · " : "千问 · ") : "";
+            ResultNote.Text = $"{provider}{sceneLabel}{status}   ·   {session.Clock.Elapsed:mm\\:ss}   ·   {session.FinishTime.ElapsedMilliseconds} 毫秒";
             if (delivery is DeliveryResult.Inserted)
             {
                 if (session.ShowOverlay)
@@ -144,14 +176,22 @@ public partial class MainWindow
                 if (delivery == DeliveryResult.Preview)
                 {
                     if (target != null && plan.Review != ReviewReason.None)
-                        _overlay.ShowNotice(plan.Review == ReviewReason.Correction
-                            ? "改口未输入 · 点此核对" : "列表未输入 · 点此预览", 6000);
+                        _overlay.ShowNotice(plan.Review switch
+                        {
+                            ReviewReason.Online => "在线改写 · 点此核对",
+                            ReviewReason.Correction => "改口未输入 · 点此核对",
+                            _ => "列表未输入 · 点此预览"
+                        }, 6000);
                     else Restore();
                 }
                 else if (delivery == DeliveryResult.Incomplete)
                     _overlay.ShowNotice("可能缺字 · 先核对再补全", 5000);
                 else _overlay.OfferCopy(status);
             }
+        }
+        catch (OnlineSpeechException ex)
+        {
+            if (!_closing) Feedback(ex.Message, "在线识别失败，点击查看", true);
         }
         catch (OperationCanceledException)
         {
@@ -184,7 +224,7 @@ public partial class MainWindow
                 try { completed.Input.Dispose(); }
                 catch (Exception) { if (!_closing) Notify("麦克风未正常关闭，请重启无键。"); }
             }
-            if (_closing) engine.Dispose();
+            if (_closing) engine?.Dispose();
             else RenderIdle();
         }
     }
@@ -197,8 +237,8 @@ public partial class MainWindow
 
     private void RenderRecording()
     {
-        SetState("正在听", "Recording");
-        OptionsButton.IsEnabled = WordsButton.IsEnabled = false;
+        SetState(_online.Speech == null ? "正在听" : "千问听写", "Recording");
+        OnlineButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = false;
         Intro.Visibility = ResultPanel.Visibility = ModeGroup.Visibility = MicIcon.Visibility = Visibility.Collapsed;
         Listening.Visibility = CancelButton.Visibility = StopIcon.Visibility = Visibility.Visible;
         InputMeter.Reset();

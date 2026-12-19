@@ -108,7 +108,7 @@ public partial class MainWindow
 
     private void Review(object sender, RoutedEventArgs e)
     {
-        var dialog = new ReviewWindow(_transcript.Raw, Editor.Text) { Owner = this };
+        var dialog = new ReviewWindow(_transcript.Raw, Editor.Text, _online.Polish, _resultStyle) { Owner = this };
         _reviewing = true;
         try
         {

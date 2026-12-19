@@ -13,6 +13,9 @@
         <RowDefinition Height="3*"/><RowDefinition Height="Auto"/><RowDefinition Height="52"/>
       </Grid.RowDefinitions>
       <TextBlock Text="识别原话" FontWeight="SemiBold" FontSize="16"/>
+      <Button x:Name="Cloud" Visibility="Collapsed" HorizontalAlignment="Right" Click="Generate"
+              WindowChrome.IsHitTestVisibleInChrome="True" Background="{StaticResource Wash}"
+              ToolTip="仅将下方当前草稿发送至所选在线服务，结果不会自动应用"/>
       <TextBox Grid.Row="1" x:Name="SourceText" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                VerticalContentAlignment="Top" AutomationProperties.Name="识别原话"/>
       <StackPanel Grid.Row="2" Orientation="Horizontal">
