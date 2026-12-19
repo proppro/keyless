@@ -3,6 +3,11 @@ name: "无键"
 description: "Windows 中文听写工具的界面规范"
 colors:
   ink: "#111111"
+  title: "#232335"
+  accent: "#6748EA"
+  navigation: "#F8F8FC"
+  selection: "#EDE9FF"
+  divider: "#E6E6EF"
   muted: "#71717A"
   paper: "#FFFFFF"
   wash: "#F5F5F7"
@@ -19,15 +24,15 @@ colors:
 typography:
   title:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
-    fontSize: "16px"
+    fontSize: "24px"
     fontWeight: 600
   keycap:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
-    fontSize: "17px"
+    fontSize: "12px"
     fontWeight: 600
   transcript:
     fontFamily: "Segoe UI, Microsoft YaHei UI, Microsoft YaHei"
-    fontSize: "19px"
+    fontSize: "17px"
     fontWeight: 400
     lineHeight: 1.68
   body:
@@ -49,7 +54,7 @@ typography:
 rounded:
   field: "9px"
   button: "8px"
-  keycap: "9px"
+  keycap: "6px"
   primary: "20px"
   segment-track: "18px"
   segment: "15px"
@@ -98,7 +103,7 @@ components:
     textColor: "{colors.ink}"
     typography: "{typography.keycap}"
     rounded: "{rounded.keycap}"
-    padding: "6px 15px 7px"
+    padding: "2px 8px 3px"
   overlay:
     backgroundColor: "{colors.capsule}"
     textColor: "{colors.paper}"
@@ -108,25 +113,24 @@ components:
     padding: "0 14px"
 ---
 
-# 无键设计规范
+# 无键 0.3.0 Windows 设计规范
 
-## Overview
+## 主窗口
 
-**Creative North Star: "纯白极简 · 01 经典纯声浪胶囊"**
+使用 WPF 原生控件。默认尺寸 1000 × 756，最小 760 × 600，尺寸以 Windows 设备无关单位计算。左侧 182 宽的导航栏放置「语音听写」「历史记录」「个人词典」「写作风格」「个人记忆」。状态与偏好设置固定在底部。右上角的在线服务入口持续标明是否开启。
 
-无键采用接近 Typeless 的纯白单色极简视觉：主窗口、设置和个人词典均以纯净白纸面（`#FFFFFF`）承载，以深墨黑（`#111111`）作为主操作与正文色，用极浅中性灰细线（`#EFEFF2`）做克制分层。
+听写页的视觉中心为直径 78 的麦克风按钮。静止声波用蓝、紫、粉渐变绘制，不持续刷新。录音时按钮变为红色停止键，声波跟随麦克风电平变化，保留计时、取消入口和阶段性文本。尊重系统关闭动画的选择，在窗口不可见时跳过声波刷新。
 
-在其他窗口听写时，底栏居中浮现 **01 经典纯声浪胶囊**（`116 × 34` 墨黑全圆角药丸，左侧红点 + 11 根对称白色实时声浪，零文字干扰），保留原输入框焦点；进入识别时收束为三颗呼吸白点，输入完成后短暂显示绿色勾选并自动隐退。
+下半区随任务变化。首次进入可切换聊天、邮件与开发示例。听写完成后，上方是只读原话，下方是可编辑的结果。多行文本允许滚动。当前稿的复制、清空、整理和记忆按钮就近放置。切换模式不得覆盖已手改的内容，失败和取消保留上一条预览。
 
-**Key Characteristics:**
+## 外部输入
 
-- 墨黑圆角标志由三笔白色波形和一个白色墨点组成。
-- 白色极简键帽随快捷键设置变化，保留微厚底边触感。
-- 录音时，对称白色声浪随麦克风实时音量平滑起伏。
-- 点击胶囊可直接结束听写，右键或按 `Esc` 取消。
+全局听写沿用黑色悬浮胶囊，位于前台窗口所在屏幕的工作区底部，不抢输入焦点。用户可点击结束，右键或 Esc 取消。没有把握确认原控件、超时、需核对的改口、列表、记忆和在线改写均保留在预览中。程序不模拟回车或自动粘贴。
 
-## Layout
+## 个人数据
 
-- 主窗口默认 `540 × 356`，最小 `468 × 340`。顶栏高 `56`，底栏高 `74`，纯白底面配 `1px` 细线分隔。
-- 偏好设置和个人词典共用 `480 × 458` 纯白对话框。
-- 01 悬浮胶囊在前台窗口所在屏幕工作区底部居中，距底边 `22`，始终不抢原输入框焦点（`WS_EX_NOACTIVATE`）。
+整句记忆和历史页分别管理。整句确认框同时显示原话、修改稿和适用场景。历史默认关闭，关闭前提示将清除历史。删除与明文导出前确认，读写错误留在当前页。加密记录不可读时停止写入，提供查找文件和恢复账户的提示。个人词典和场景句号偏好保持独立。
+
+## 验收
+
+使用仓库中的 Windows WPF 界面检查保存正常尺寸、150% 渲染、紧凑窗口、缺少设备、长文本和记忆流程的画面。额外在真实系统上核对缩放、键盘焦点、快捷键冲突、不同语言输入法，以及麦克风插拔和多屏焦点切换。
