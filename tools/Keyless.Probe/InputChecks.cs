@@ -46,6 +46,8 @@ internal static class InputChecks
             }
             CheckFocus(recipient);
             using var destination = InputTarget.Capture();
+            UiChecks.Require(await destination.CanStartOnlineAsync() && await destination.StillEditableAsync(),
+                "Could not verify the test field for optional history");
             var strip = new OverlayWindow();
             try
             {
@@ -72,6 +74,7 @@ internal static class InputChecks
             other.Focus();
             CheckFocus(other);
             UiChecks.Require(await source.ReadSelectionAsync() is null, "Selection escaped original control");
+            UiChecks.Require(!await changed.StillEditableAsync(), "History followed a different input field");
             outcome = await changed.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.FocusChanged && other.Text.Length == 0,
                 "Control focus change was not respected.");
@@ -86,6 +89,8 @@ internal static class InputChecks
             password.Focus();
             CheckFocus(password);
             using var secret = InputTarget.Capture();
+            UiChecks.Require(!await secret.CanStartOnlineAsync() && !await secret.StillEditableAsync(),
+                "A password field permitted history or an online request");
             outcome = await secret.TryInsertAsync(sample, default);
             UiChecks.Require(outcome == DeliveryResult.CannotVerify && password.SecurePassword.Length == 0,
                 "Password exclusion failed.");

@@ -2,6 +2,12 @@ name: Capture Windows UI Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      check_input:
+        description: Check focus and delivery in an isolated Windows test textbox (requires interactive desktop)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -74,6 +80,14 @@ jobs:
               Write-Host "Saved trimmed voice-bar.png (${rw}x${rh})"
             } finally { $crop.Dispose() }
           } finally { $src.Dispose() }
+
+      - name: Test the caret, overlay and focus transitions in the probe window
+        if: inputs.check_input
+        shell: pwsh
+        run: |
+          $probe = '.\tools\Keyless.Probe\bin\Release\net10.0-windows\win-x64\Keyless.Probe.exe'
+          & $probe --input
+          if ($LASTEXITCODE -ne 0) { throw "InputChecks failed with exit code $LASTEXITCODE" }
 
       - name: Commit updated screenshots
         shell: pwsh
