@@ -53,6 +53,7 @@
           <TextBlock Text="Keyless" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="17" Foreground="#1A1B20" Margin="9,0,0,2"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button x:Name="PlanSetup" Content="ChatGPT" Click="OpenPlan" FontSize="12" ToolTip="授权 ChatGPT 订阅"/>
           <Button x:Name="Help" Click="HelpClick" FontSize="12" ToolTip="打开阿里云百炼官方文档">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="获取密钥"/>
@@ -65,12 +66,24 @@
             <Path Style="{StaticResource Line}" Data="M1,5 H4 M8,5 H17 M4,5 A2,2 0 1 1 8,5 A2,2 0 1 1 4,5 M1,13 H10 M14,13 H17 M10,13 A2,2 0 1 1 14,13 A2,2 0 1 1 10,13"/>
             <Button.ContextMenu>
               <ContextMenu>
-                <MenuItem Header="千问连接…" Click="Connect"/>
-                <MenuItem Header="教我…" Click="Teach"/>
-                <MenuItem Header="个人词典…" Click="Words"/>
-                <MenuItem Header="兼容粘贴" x:Name="PasteMode" Click="SwitchPaste"/>
-                <MenuItem Header="仅预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
-                <MenuItem Header="断开并删除密钥…" Click="Disconnect"/>
+                <MenuItem Header="ChatGPT…" Click="OpenPlan"/>
+                <MenuItem Header="个人记忆…" Click="OpenMemory"/>
+                <MenuItem Header="听写模式">
+                  <MenuItem Header="原文" x:Name="RawMode" Tag="Original" Click="SetMode"/>
+                  <MenuItem Header="智能纠错" x:Name="SmartMode" Tag="Smart" Click="SetMode"/>
+                  <MenuItem Header="深度排版 · 仅预览" x:Name="FormatMode" Tag="Structured" Click="SetMode"/>
+                </MenuItem>
+                <MenuItem Header="输入偏好">
+                  <MenuItem Header="个人词典…" Click="Words"/>
+                  <MenuItem Header="本地规则…" Click="Teach"/>
+                  <MenuItem Header="兼容粘贴" x:Name="PasteMode" Click="SwitchPaste"/>
+                  <MenuItem Header="仅预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
+                  <MenuItem Header="语音指令 · 右 Ctrl + 空格" x:Name="CommandMode" Click="ToggleCommand"/>
+                </MenuItem>
+                <MenuItem Header="千问">
+                  <MenuItem Header="连接设置…" Click="Connect"/>
+                  <MenuItem Header="断开并删除密钥…" Click="Disconnect"/>
+                </MenuItem>
                 <Separator/>
                 <MenuItem Header="退出 Keyless" Click="ExitApp"/>
               </ContextMenu>
@@ -183,7 +196,20 @@
               <TextBlock x:Name="CopyLabel" Text="复制" Margin="6,0,0,0"/>
             </StackPanel>
           </Button>
-          <Button x:Name="Coach" Content="教我" Click="Teach" DockPanel.Dock="Right" Foreground="{StaticResource DeepBlue}" ToolTip="改好文字后，教我记住这个改动"/>
+          <Button x:Name="ArrangeButton" Click="ArrangeClick" DockPanel.Dock="Right" Content="整理" ToolTip="使用 ChatGPT 订阅">
+            <Button.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="智能纠错" Tag="Correct" Click="EditClick"/>
+                <MenuItem Header="分段排版" Tag="Format" Click="EditClick"/>
+                <MenuItem Header="总结要点" Tag="Summary" Click="EditClick"/>
+                <MenuItem Header="翻译成英文" Tag="Translate" Click="EditClick"/>
+                <MenuItem Header="整理为 Codex 任务" Tag="Prompt" Click="EditClick"/>
+                <Separator/>
+                <MenuItem Header="还原原稿" Click="Revert"/>
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+          <Button x:Name="Coach" Content="教我" Click="LearnClick" DockPanel.Dock="Right" Foreground="{StaticResource DeepBlue}" ToolTip="改好文字后，教我记住这个改动"/>
           <Button x:Name="Clear" Content="清空" Click="ClearResult" DockPanel.Dock="Right" Margin="0,0,6,0"/>
         </DockPanel>
       </Grid>

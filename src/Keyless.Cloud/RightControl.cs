@@ -7,7 +7,8 @@ namespace Keyless.App;
 
 /// <summary>Use the last-input timestamp to reject chords without reading text input.
 /// No keyboard hook, key translation or idle polling while disconnected.</summary>
-internal sealed class RightControl(Action start, Action<bool> finish) : IDisposable
+internal sealed class RightControl(Action start, Action<bool> finish, Action? toggle = null,
+    Func<bool>? allowCommand = null, Action? command = null) : IDisposable
 {
     private readonly RightControlGesture _gesture = new();
     // Reuse the existing HWND. Avoid a managed dispatcher operation and timer allocation on every idle sample.
@@ -17,6 +18,8 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
     private bool _previous;
     private bool _active;
     private uint _firstInput;
+    private long _pressed, _released;
+    private bool _tap, _command;
     internal static bool Down => Hotkeys.IsDown(0xA3);
 
     public bool Enable(nint hwnd)
@@ -43,7 +46,8 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
 
     public void Reset()
     {
-        _active = false;
+        _active = _tap = _command = false;
+        _released = 0;
         _gesture.Reset();
     }
 
@@ -52,6 +56,8 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
         if (message != 0x0113 || (nuint)wParam != TimerId || _source == null) return 0;
         handled = true;
         var down = Down;
+        long now = Environment.TickCount64;
+        if (down && !_previous) { _pressed = now; _tap = true; }
         var chord = false;
         if (down && !_active)
         {
@@ -68,7 +74,34 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
         if (_active) chord |= Hotkeys.IsDown(0x1B);
         if (down != _previous)
             SetTimer(hwnd, TimerId, down ? HeldMs : IdleMs, 0);
+        if (down && !_active && !_command && Hotkeys.IsDown(0x20) && allowCommand?.Invoke() == true
+            && now - _pressed < RightControlGesture.HoldMilliseconds &&
+            !Hotkeys.IsDown(0xA2) && !Hotkeys.IsDown(0x10) && !Hotkeys.IsDown(0x12) &&
+            !Hotkeys.IsDown(0x5B) && !Hotkeys.IsDown(0x5C))
+        {
+            _command = true;
+            _tap = false;
+            _released = 0;
+            _gesture.Reset();
+            command?.Invoke();
+        }
+        if (chord || _active) { _tap = false; _released = 0; }
+        bool up = !down && _previous;
         _previous = down;
+        if (_command)
+        {
+            if (up) { _command = false; finish(Hotkeys.IsDown(0x1B)); }
+            return 0;
+        }
+        if (up && _tap && now - _pressed < RightControlGesture.HoldMilliseconds)
+        {
+            if (_released != 0 && now - _released <= 360)
+            {
+                _released = 0;
+                toggle?.Invoke();
+            }
+            else _released = now;
+        }
         switch (_gesture.Update(down, chord, true, Environment.TickCount64))
         {
             case HoldAction.Start: _active = true; start(); break;

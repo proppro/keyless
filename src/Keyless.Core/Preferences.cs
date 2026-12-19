@@ -7,6 +7,7 @@ public enum Shortcut { CtrlAltSpace, CtrlAltV, CtrlShiftSpace, F8, F9 }
 public enum ActivationMode { Toggle, Hold }
 public enum SpeechLanguage { Mandarin, Auto }
 
+public enum DictationMode { Smart, Original, Structured }
 public enum Scene { General, Chat, Document, Editor }
 public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
 
@@ -17,6 +18,8 @@ public sealed record Preferences
     public ActivationMode Trigger { get; init; } = ActivationMode.Toggle;
     public SpeechLanguage Language { get; init; } = SpeechLanguage.Mandarin;
     public bool InsertAtCursor { get; init; } = true;
+    public DictationMode Mode { get; init; }
+    public bool VoiceCommands { get; init; }
     public bool UsePaste { get; init; }
     public string[] SharedNames { get; init; } = [];
     public bool OmitDictationPeriod { get; init; }
@@ -38,7 +41,7 @@ public sealed record Preferences
     {
         "wechat" or "weixin" or "wecom" or "wxwork" or "qq" or "qqnt" or "telegram" or "slack" => Scene.Chat,
         "winword" or "wps" => Scene.Document,
-        "code" or "code - insiders" or "devenv" or "cursor" or "windsurf" => Scene.Editor,
+        "codex" or "antigravity" or "code" or "code - insiders" or "devenv" or "cursor" or "windsurf" => Scene.Editor,
         _ => Scene.General
     };
 
@@ -94,7 +97,7 @@ public sealed record Preferences
 
     public void Validate()
     {
-        if (!Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
+        if (!Enum.IsDefined(Mode) || !Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
             || !Enum.IsDefined(Language) || Device is null || Device.Length > 256 || Words is null)
             throw new ArgumentException("设置格式无效。");
         if (!Enum.IsDefined(GeneralEnd) || !Enum.IsDefined(ChatEnd) ||

@@ -105,6 +105,30 @@ internal sealed partial class InputTarget
             return !LeftWindow && _field.AllowsSpeech;
         }
 
+        // Explicit, opt-in command only. Never copy the selection through the clipboard.
+        internal async Task<string?> CommandSelectionAsync(CancellationToken token)
+        {
+            ObserveFocus();
+            if (Moved || _field is not { Kind: FieldKind.Editable, Id: not null }) return null;
+            try
+            {
+                string? selection = await Task.Run(() =>
+                {
+                    var element = AutomationElement.FocusedElement;
+                    if (element == null || element.Current.IsPassword || !element.Current.HasKeyboardFocus ||
+                        !_field.Id.SequenceEqual(element.GetRuntimeId()) ||
+                        !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+                    var ranges = ((TextPattern)pattern).GetSelection();
+                    if (ranges.Length != 1 || element.Current.IsPassword) return null;
+                    var text = ranges[0].GetText(12001);
+                    return text.Length <= 12000 ? text : null;
+                }, token).WaitAsync(TimeSpan.FromMilliseconds(900), token);
+                ObserveFocus();
+                return Moved ? null : selection;
+            }
+            catch (Exception) when (!token.IsCancellationRequested) { return null; }
+        }
+
         private async Task<DictationField> ReadAsync()
         {
             if (_window == 0 || _thread == 0 || _process == 0) return default;

@@ -34,21 +34,23 @@ public partial class CloudWindow : Window
     private Hotkeys? _hotkeys;
     private TrayIcon? _tray;
     private OverlayWindow? _overlay;
-    private bool Busy => _run != null || _modal || _checking != null || _exiting;
+    private bool Busy => _run != null || _modal || _checking != null || _editing != null || _exiting;
 
     internal CloudWindow(string root, bool shell, Func<IAudioInput>? input = null, ISpeechApi? speech = null,
         Func<QwenRealtime, CancellationToken, Task>? verify = null)
     {
         InitializeComponent();
         _shell = shell;
+        _space = new PersonalSpace(root);
+        LoadAI();
         _input = input ?? (() => new Microphone("", 250));
         _verify = verify ?? ((service, token) => service.VerifyAsync(token));
+        _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
+        _prefs = _preferences.Load(out _preferencesLocked);
         _control = new RightControl(() => _ = BeginAsync(true), cancel =>
         {
             if (_run?.Held == true) End(cancel);
-        });
-        _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
-        _prefs = _preferences.Load(out _preferencesLocked);
+        }, ToggleContinuous, () => _prefs.VoiceCommands && _ai != null, () => _ = BeginAsync(true, command: true));
         // A dedicated key file prevents treating a different provider's credential as a Qwen key.
         _connections = new ConnectionStore(Path.Combine(root, "qwen.dat"));
         _toastTimer.Tick += (_, _) => Notify("");
@@ -109,7 +111,7 @@ public partial class CloudWindow : Window
     {
         Settings.IsEnabled = true;
         Settings.Visibility = MicIcon.Visibility = HoldHint.Visibility = Visibility.Visible;
-        Setup.Visibility = Help.Visibility = Back.Visibility = Visibility.Collapsed;
+        Setup.Visibility = Help.Visibility = PlanSetup.Visibility = Back.Visibility = Visibility.Collapsed;
         Signal.Update(null);
         Mic.Background = (Brush)FindResource("ButtonFill");
         BusyIcon.Visibility = StopIcon.Visibility = Status.Visibility = Cancel.Visibility = Visibility.Collapsed;
@@ -135,6 +137,10 @@ public partial class CloudWindow : Window
     private void MenuClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
+        RawMode.IsChecked = _prefs.Mode == DictationMode.Original;
+        SmartMode.IsChecked = _prefs.Mode == DictationMode.Smart;
+        FormatMode.IsChecked = _prefs.Mode == DictationMode.Structured;
+        CommandMode.IsChecked = _prefs.VoiceCommands;
         PasteMode.IsChecked = _prefs.UsePaste;
         PreviewOnly.IsChecked = !_prefs.InsertAtCursor;
         Settings.ContextMenu.PlacementTarget = Settings;
@@ -154,7 +160,7 @@ public partial class CloudWindow : Window
         SpeechKey.Clear();
         Workspace.Text = _connection?.Workspace ?? "";
         Settings.Visibility = Home.Visibility = Result.Visibility = Visibility.Collapsed;
-        Setup.Visibility = Help.Visibility = Visibility.Visible;
+        Setup.Visibility = Help.Visibility = PlanSetup.Visibility = Visibility.Visible;
         Back.Visibility = StoredHint.Visibility = _connection == null ? Visibility.Collapsed : Visibility.Visible;
         CloseButton.ToolTip = _speech == null ? "退出" : "收至托盘";
         AutomationProperties.SetName(CloseButton, (string)CloseButton.ToolTip);
@@ -322,6 +328,7 @@ public partial class CloudWindow : Window
     {
         _hasResult = true;
         _original = text;
+        _revert = text;
         Editor.IsUndoEnabled = false;
         Editor.Text = text;
         Editor.IsUndoEnabled = true;
@@ -337,7 +344,7 @@ public partial class CloudWindow : Window
     private void ClearDraft()
     {
         _hasResult = false;
-        _original = "";
+        _original = _revert = "";
         Editor.IsUndoEnabled = false;
         Editor.Clear();
         Editor.IsUndoEnabled = true;
@@ -376,7 +383,8 @@ public partial class CloudWindow : Window
     {
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        if (_run != null) End(true);
+        if (_editing != null) _editing.Cancel();
+        else if (_run != null) End(true);
         else if (Setup.IsVisible && (_speech != null || _checking != null)) BackToDictation();
         else if (_shell) Close();
     }
@@ -393,6 +401,7 @@ public partial class CloudWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         _checking?.Cancel();
+        _editing?.Cancel();
         SpeechKey.Clear();
         if (_shell && !_exiting && _speech != null && _tray?.Available == true)
         {

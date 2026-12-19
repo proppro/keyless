@@ -27,11 +27,12 @@ try {
     foreach ($assembly in $assemblies) {
         $bytes = [IO.File]::ReadAllBytes("$app/bin/Release/net10.0-windows/win-x64/$assembly")
         $ascii = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
-        if ($ascii -match 'api\.openai\.com|api\.deepseek\.com|127\.0\.0\.1:8080|OpenAiSpeech|OnlinePolish|ReplayCapture|sherpa-onnx|onnxruntime') {
+        if ($ascii -match 'api\.deepseek\.com|127\.0\.0\.1:8080|OpenAiSpeech|OnlinePolish|ReplayCapture|sherpa-onnx|onnxruntime') {
             throw "Unexpected provider or inference code in $assembly"
         }
-        if ($assembly -eq 'Keyless.Core.dll' -and (!$ascii.Contains('qwen-audio-3.1-asr-flash-message') -or
-            !$ascii.Contains('.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference'))) { throw 'Missing Qwen ASR client.' }
+        if ($assembly -eq 'Keyless.Core.dll' -and (!$ascii.Contains('https://api.openai.com/v1') -or !$ascii.Contains('chatgpt.tokens.use.direct') -or
+            !$ascii.Contains('qwen-audio-3.1-asr-flash-message') -or
+            !$ascii.Contains('.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference'))) { throw 'Missing subscription or Qwen client.' }
     }
     $testExe = "$probe/bin/Release/net10.0-windows/win-x64/Keyless.CloudProbe.exe"
     & $testExe "$output/screens"

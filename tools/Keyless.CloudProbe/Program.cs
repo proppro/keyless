@@ -274,6 +274,41 @@ internal static class UiChecks
                 File.ReadAllText(prefs.LibraryPath) == "ignored-history-fixture",
                 "Failure changed draft or history");
             window.Close();
+            var account = new AccountWindow(new ChatPlan(new(), _ => { }));
+            Show(account);
+            Shot(account, output, "chatgpt");
+            account.Close();
+            var path = Path.Combine(root.FullName, "notes.dat");
+            var encrypted = new ProtectedStore<PersonalNote[]>(path);
+            var ai = new PersonalAI(new SamplePlan(), new MemoryBook([], encrypted.Save));
+            var chat = new MemoryWindow(ai);
+            Show(chat);
+            chat.Composer.Text = "我在做 Keyless，常用 Gemini 和 Antigravity，发微信时喜欢简短直接。";
+            await chat.SendAsync();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(!File.Exists(path), "Unconfirmed change persisted");
+            Shot(chat, output, "memory");
+            var panel = (StackPanel)((Border)chat.Messages.Children[^1]).Child;
+            var actions = (StackPanel)panel.Children[^1];
+            ((Button)actions.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(encrypted.Read() is { Length: 3 } &&
+                !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("Gemini"), "Memory protection failed");
+            chat.BookTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(chat, output, "notebook");
+            chat.Close();
+
+            var smart = new CloudWindow(root.FullName, false, () => new TestCapture(),
+                new SyntheticSpeech { Source = "稍后在检查一次。" }) { Assistant = ai };
+            Show(smart);
+            var correction = smart.BeginAsync(false);
+            smart.End(false);
+            await correction.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(smart.Editor.Text == "稍后再检查一次。", "Smart correction was not applied");
+            await smart.EditAsync(EditTask.Format);
+            Require(smart.Editor.Text.Contains("检查结果"), "Format preview did not update");
+            smart.Close();
+            Console.WriteLine("Subscription UI, chat, batch approval, protected memory and editing passed with synthetic responses.");
             Console.WriteLine("Qwen UI checks passed without a physical microphone or live API.");
         }
         finally { root.Delete(true); }
@@ -301,6 +336,22 @@ internal static class UiChecks
         using var file = File.Create(Path.Combine(path, name + ".png"));
         encoder.Save(file);
         Console.WriteLine("Captured " + name);
+    }
+
+    private sealed class SamplePlan : IPlanText
+    {
+        public Task<string> AskAsync(string instructions, string content, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (instructions.Contains("memories"))
+                return Task.FromResult("""
+                    {"reply":"聊到开发时，我会保留这些工具的英文写法。微信里，你更喜欢直接说重点。","memories":[
+                      {"kind":"专名","name":"Gemini","value":"Gemini","scope":"全部"},
+                      {"kind":"专名","name":"Antigravity","value":"Antigravity","scope":"全部"},
+                      {"kind":"风格","name":"微信","value":"简短直接","scope":"聊天"}]}
+                    """);
+            return Task.FromResult(instructions.Contains("合理分段") ? "稍后复核检查结果。" : "稍后再检查一次。");
+        }
     }
 
     private sealed class SyntheticSpeech : ISpeechApi
