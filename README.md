@@ -24,11 +24,15 @@
 
 [预览包与试用说明](docs/v0.3.0-preview.md) · [隐私与数据管理](docs/v0.3.0-preview.md#谁能看到数据) · [回到正式版代码](https://github.com/proppro/keyless/tree/v0.2.6)
 
+[个人记忆截图](docs/images/memory.png) · [命中后的原话对照](docs/images/recalled.png) · [写作风格](docs/images/writing.png) · [听写历史](docs/images/history.png)
+
 ## v0.2.6 · 可选在线听写
 
 Windows 主窗口新增「在线」入口。可以单独开启千问实时语音识别、DeepSeek 或 OpenAI 草稿整理，也可以继续全程离线。在线接口按服务商规则计费，配置仅在本次运行有效。请先看[试用步骤和数据去向](docs/online-pilot.md)。
 
 ## 正式版 v0.2.6 下载 · Windows x64
+
+在同一窗口中快速切换输入框又切回时，v0.2.6 有继续写入原输入框的风险。需要切换时请先按 Esc 取消，或将「听写结束后」设为「只在无键中预览」。预览版已补充[控件焦点检查](docs/v0.3.0-preview.md#输入焦点保护)。
 
 - **[增强版 ZIP · 938 MB](https://github.com/proppro/keyless/releases/download/v0.2.6/Keyless-Enhanced-v0.2.6-win-x64.zip)**　经常中英混说、口述代码或项目名，推荐选这个。
 - **[轻量版 ZIP · 291 MB](https://github.com/proppro/keyless/releases/download/v0.2.6/Keyless-v0.2.6-win-x64.zip)**　主要说中文，或希望响应更快、内存占用更低。
