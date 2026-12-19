@@ -78,6 +78,19 @@ public sealed record Preferences
 
     public WordRule[] Words { get; init; } = [];
 
+    public Preferences WithWords(WordRule[] words) => this with
+    {
+        Words = words,
+        SharedNames = SharedNames.Where(name => words.Any(w => w.Written == name)).ToArray()
+    };
+
+    public string FinalizeDictation(Writing writer, string raw, Scene scene)
+    {
+        string text = writer.ApplyDictionary(raw);
+        return (OmitDictationPeriod || OmitChatPeriod && scene == Scene.Chat) &&
+            text.Length > 1 && text.EndsWith('。') ? text[..^1] : text;
+    }
+
     public void Validate()
     {
         if (!Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)

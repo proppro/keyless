@@ -144,10 +144,8 @@ public partial class CloudWindow
             if (_exiting) return;
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
-            var text = (_writing ??= new Writing(_prefs.Words, technicalTerms: true)).ApplyDictionary(raw);
             var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
-            if ((_prefs.OmitDictationPeriod || _prefs.OmitChatPeriod && scene == Scene.Chat)
-                && text.Length > 1 && text.EndsWith('。')) text = text[..^1];
+            var text = _prefs.FinalizeDictation(_writing ??= new Writing(_prefs.Words, technicalTerms: true), raw, scene);
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
             var delivery = target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly

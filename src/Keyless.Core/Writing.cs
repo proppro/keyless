@@ -119,7 +119,7 @@ public sealed partial class Writing
 
     // A cloud transcript already includes punctuation and disfluency decisions.
     // Only apply the dictionary and English spacing, never interpret a spoken command.
-    public string ApplyDictionary(string transcript) => ReplaceWords(transcript.Trim(), spaceTerms: true);
+    public string ApplyDictionary(string transcript) => ReplaceWords(transcript.Trim(), spaceTerms: true, cloud: true);
 
     public string Format(string transcript, WritingStyle style, bool cleanSpeech = true, bool spaceTerms = false)
     {
@@ -145,7 +145,7 @@ public sealed partial class Writing
     private static partial Regex RepositoryPause();
 
     // Literal, left-to-right, longest match. A replacement is never interpreted as another rule.
-    private string ReplaceWords(string input, bool spaceTerms)
+    private string ReplaceWords(string input, bool spaceTerms, bool cloud = false)
     {
         if (_terms is null) return input;
         var lookup = _rules.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -165,7 +165,7 @@ public sealed partial class Writing
                 if (pos > 0 && InWord(rule.Heard[0]) && InWord(input[pos - 1])) continue;
                 if (end < input.Length && InWord(rule.Heard[^1]) && InWord(input[end])) continue;
                 // Do not change URLs, file names, addresses or qualified identifiers.
-                if (_generated.Contains(rule) && IsIdentifier(input, pos, end)) continue;
+                if ((cloud || _generated.Contains(rule)) && IsIdentifier(input, pos, end)) continue;
                 if (_contextual.Contains(rule) && !FitsContext(rule, input, pos, end)) continue;
                 match = rule;
                 break;
@@ -177,7 +177,7 @@ public sealed partial class Writing
                 continue;
             }
             int next = pos + match.Heard.Length;
-            bool spaced = spaceTerms && _generated.Contains(match) && char.IsAsciiLetter(match.Written[0]);
+            bool spaced = spaceTerms && (cloud || _generated.Contains(match)) && char.IsAsciiLetter(match.Written[0]);
             bool before = spaced && pos > 0 && IsHan(input[pos - 1]);
             bool after = spaced && next < input.Length && IsHan(input[next]);
             if (!before && !after && input.AsSpan(pos, match.Heard.Length).SequenceEqual(match.Written))

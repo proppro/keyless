@@ -25,7 +25,8 @@ public sealed class PreferencesTests : IDisposable
         var result = store.Load(out failed);
         Assert.False(failed);
         Assert.Equal(prefs.Words, result.Words);
-        Assert.Equal(prefs, result with { Words = prefs.Words });
+        Assert.Equal(prefs.SharedNames, result.SharedNames);
+        Assert.Equal(prefs, result with { Words = prefs.Words, SharedNames = prefs.SharedNames });
         Assert.Single(Directory.GetFiles(_folder));
         Assert.DoesNotContain("transcript", File.ReadAllText(FilePath), StringComparison.OrdinalIgnoreCase);
     }

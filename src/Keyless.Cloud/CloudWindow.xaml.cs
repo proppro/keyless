@@ -295,8 +295,7 @@ public partial class CloudWindow : Window
         _overlay?.Dismiss();
         try
         {
-            var dialog = new WordsWindow(_prefs.Words, words => SavePreferences(_prefs with { Words = words,
-                SharedNames = _prefs.SharedNames.Where(n => words.Any(w => w.Written == n)).ToArray() })) { Owner = this };
+            var dialog = new WordsWindow(_prefs.Words, words => SavePreferences(_prefs.WithWords(words))) { Owner = this };
             dialog.ShowDialog();
         }
         finally { _modal = false; Arm(); }
