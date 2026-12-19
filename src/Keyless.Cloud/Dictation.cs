@@ -12,11 +12,11 @@ namespace Keyless.App;
 
 public partial class CloudWindow
 {
-    private sealed class Session(IAudioInput input, bool held, InputTarget? target)
+    private sealed class Session(IAudioInput input, bool held, InputTarget.DictationTarget? target)
     {
         internal IAudioInput Input { get; } = input;
         internal bool Held { get; } = held;
-        internal InputTarget? Target { get; } = target;
+        internal InputTarget.DictationTarget? Target { get; } = target;
         internal CancellationTokenSource Cancel { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal Stopwatch Stopped { get; } = new();
@@ -73,8 +73,13 @@ public partial class CloudWindow
     {
         if (_run is not { } run || run.Cancel.IsCancellationRequested) return;
         run.Target?.ObserveFocus();
-        if (run.Target?.LostFocus == true) run.Fault = "输入位置已改变，已取消";
-        else if (run.Stopped.IsRunning)
+        if (run.Target?.LeftWindow == true && !run.Stopped.IsRunning)
+        {
+            // Stop capture on a real app switch. Finish already spoken audio for manual recovery.
+            End(false);
+            return;
+        }
+        if (run.Stopped.IsRunning)
         {
             if (run.Stopped.Elapsed.TotalSeconds > 12) run.Fault = "识别超时，请重试";
             else if (!run.Input.CaptureEnded && run.Stopped.Elapsed.TotalSeconds > 5) run.Fault = "麦克风未能正常结束";
@@ -88,19 +93,16 @@ public partial class CloudWindow
     }
 
     // Buffer only until the input control is verified and the Qwen session is ready.
-    // Recheck focus on every frame. Final insertion independently verifies the control again.
+    // Changes to the editor revoke delivery, never discard an in-flight transcript.
     private static async IAsyncEnumerable<float[]> Frames(Session run,
         [EnumeratorCancellation] CancellationToken token)
     {
         await foreach (var frame in run.Input.Read(token).WithCancellation(token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
-            if (run.Target?.LostFocus == true) throw new OnlineSpeechException("输入位置已改变，已取消");
             yield return frame;
         }
         token.ThrowIfCancellationRequested();
-        if (run.Target?.LostFocus == true)
-            throw new OnlineSpeechException("输入位置已改变，已取消");
     }
 
     internal async Task BeginAsync(bool held)
@@ -108,7 +110,7 @@ public partial class CloudWindow
         if (Busy || Setup.IsVisible || _speech is not { } api || Settings.ContextMenu.IsOpen) return;
         var window = held ? InputTarget.GetForegroundWindow() : 0;
         bool external = held && !InputTarget.IsOwnWindow(window);
-        using var target = external ? InputTarget.Capture(window) : null;
+        using var target = external ? new InputTarget.DictationTarget(window) : null;
         void Feedback(string message)
         {
             if (_exiting) return;
@@ -119,13 +121,13 @@ public partial class CloudWindow
         {
             var session = _run = new Session(_input(), held, target);
             var token = session.Cancel.Token;
-            // Start collecting immediately. Never open an ASR request for a password or unknown field.
+            // Buffer startup frames until the password check has completed.
             session.Input.Start();
             BeginDisplay(external);
             if (target != null && !await target.CanStartOnlineAsync())
             {
                 token.ThrowIfCancellationRequested();
-                Feedback("未确认输入框，未发送音频");
+                Feedback(target.Protected ? "密码框已保护，未发送音频" : "无法检查窗口，请在主界面试说");
                 return;
             }
             token.ThrowIfCancellationRequested();
@@ -134,22 +136,26 @@ public partial class CloudWindow
                 if (_run == session && !session.Stopped.IsRunning)
                     Status.Text = part.Length > 22 ? "…" + part[^22..] : part;
             });
-            // No personal data is sent as context, even when upgrading from an earlier client.
+            // No aliases, local dictionary or conversations are passed to the recognition service.
+            var speechOptions = new Preferences { SharedNames = _prefs.SharedNames };
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token),
-                new Preferences(), WritingStyle.Natural, Partial, token), token);
+                speechOptions, WritingStyle.Natural, Partial, token), token);
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
             var text = (_writing ??= new Writing(_prefs.Words, technicalTerms: true)).ApplyDictionary(raw);
+            var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
+            if ((_prefs.OmitDictationPeriod || _prefs.OmitChatPeriod && scene == Scene.Chat)
+                && text.Length > 1 && text.EndsWith('。')) text = text[..^1];
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
             var delivery = target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly
-                : await target.TryInsertAsync(text, token, () => RightControl.Down, CanInsert);
+                : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
             if (delivery == DeliveryResult.Inserted)
             {
-                // A successful external dictation leaves no copy in the app or clipboard.
+                // Never retry a successful keyboard batch or store an automatic history.
                 Overlay.Dismiss();
                 return;
             }
@@ -159,7 +165,12 @@ public partial class CloudWindow
             if (!external) return;
             if (delivery == DeliveryResult.Preview) Restore();
             else if (delivery == DeliveryResult.Incomplete) Overlay.ShowNotice("可能只输入了一部分，点击核对", 6500);
-            else Overlay.OfferCopy("未自动输入");
+            else Overlay.OfferCopy(delivery switch
+            {
+                DeliveryResult.FocusChanged => "焦点已切换",
+                DeliveryResult.CannotVerify when !_prefs.UsePaste => "可启用兼容粘贴",
+                _ => "未自动输入"
+            });
         }
         catch (OperationCanceledException) { Feedback(_run?.Fault ?? "已取消"); }
         catch (OnlineSpeechException ex) { Feedback(ex.Message); }

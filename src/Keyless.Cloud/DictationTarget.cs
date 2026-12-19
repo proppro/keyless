@@ -1,0 +1,200 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Automation;
+using Keyless.Core;
+
+namespace Keyless.App.Native;
+
+internal sealed partial class InputTarget
+{
+    // The legacy app also reads selected text. Its stricter checks remain separate.
+    // Cloud dictation needs only the window, keyboard target and non-content UIA metadata.
+    internal sealed class DictationTarget : IDisposable
+    {
+        private readonly nint _window, _focus, _foregroundHook, _focusHook;
+        private readonly uint _process, _thread;
+        private readonly WinEvent _observer;
+        private readonly FocusNotifications _notifications;
+        private readonly Task<DictationField> _initial;
+        private DictationField _field;
+        private volatile bool _armed, _moved;
+        private bool _attempted;
+        internal bool LeftWindow { get; private set; }
+        internal bool Moved => _moved || LeftWindow;
+        internal bool Protected => _field.Kind == FieldKind.Password;
+
+        public DictationTarget(nint window)
+        {
+            _window = window;
+            _thread = GetWindowThreadProcessId(window, out _process);
+            _focus = FocusOf(_thread);
+            _observer = (_, kind, hwnd, _, _, _, _) =>
+            {
+                if (kind == 3 && hwnd != _window) LeftWindow = true;
+                // EVENT_OBJECT_FOCUS includes notifications for the SAME editor, IME and child windows.
+                // Only a different actual keyboard target or a different cached field ID revokes input.
+                ObserveFocus();
+            };
+            _foregroundHook = SetWinEventHook(3, 3, 0, _observer, 0, 0, 0);
+            if (_process != 0) _focusHook = SetWinEventHook(0x8005, 0x8005, 0, _observer, _process, 0, 0);
+            if (_shared == null || _shared.Ready.IsCompletedSuccessfully && !_shared.Ready.Result)
+                _shared = new FocusNotifications();
+            _notifications = _shared;
+            _notifications.FieldChanged += OnFieldChanged;
+            _initial = ReadAsync();
+        }
+
+        public void Dispose()
+        {
+            _armed = false;
+            _notifications.FieldChanged -= OnFieldChanged;
+            if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
+            if (_focusHook != 0) UnhookWinEvent(_focusHook);
+            GC.KeepAlive(_observer);
+        }
+
+        private void OnFieldChanged(int[] id)
+        {
+            if (_armed && _field.DifferentId(id)) _moved = true;
+        }
+
+        internal void ObserveFocus()
+        {
+            if (_window == 0 || _window != GetForegroundWindow() || _thread == 0 ||
+                GetWindowThreadProcessId(_window, out uint pid) != _thread || _process != pid)
+                LeftWindow = true;
+            else if (_focus == 0 || FocusOf(_thread) != _focus) _moved = true;
+        }
+
+        internal async Task<bool> CanStartOnlineAsync()
+        {
+            _field = await _initial;
+            _armed = true;
+            ObserveFocus();
+            return !LeftWindow && _field.AllowsSpeech;
+        }
+
+        private async Task<DictationField> ReadAsync()
+        {
+            if (_window == 0 || _thread == 0 || _process == 0) return default;
+            try
+            {
+                // Bound unresponsive out-of-process providers. Allow one fresh read of a stale element.
+                return await Task.Run(() =>
+                {
+                    try { return Read(); }
+                    catch (ElementNotAvailableException) { return Read(); }
+                }).WaitAsync(TimeSpan.FromMilliseconds(1200));
+            }
+            catch (Exception) { return default; }
+        }
+
+        private DictationField Read()
+        {
+            var name = new StringBuilder(128);
+            GetClassName(_focus, name, name.Capacity);
+            string cls = name.ToString();
+            bool edit = cls.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
+                cls.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase);
+            long style = edit ? GetWindowLongPtr(_focus, -16).ToInt64() : 0;
+            if ((style & 0x20) != 0) return new(FieldKind.Password, null); // ES_PASSWORD
+            var field = AutomationElement.FocusedElement;
+            if (field?.Current.IsPassword == true) return new(FieldKind.Password, null);
+            int[]? id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null;
+            if ((style & 0x800) != 0 || field?.Current.IsEnabled == false) return new(FieldKind.ReadOnly, id);
+
+            // An edit hosted by a renderer need not have the top-level window's process ID.
+            // Use the focused HWND's process or a real HWND ancestor for cross-process providers.
+            if (field != null && !BelongsToWindow(field)) return new(FieldKind.Opaque, id);
+            if (edit) return new(FieldKind.Editable, id);
+            var gui = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
+            bool caret = GetGUIThreadInfo(_thread, ref gui) && gui.Focus == _focus &&
+                gui.Caret != 0 && (gui.Caret == _focus || IsChild(_focus, gui.Caret)) && gui.Bottom > gui.Top;
+            if (field == null) return new(caret ? FieldKind.Editable : FieldKind.Opaque, null);
+            var type = field.Current.ControlType;
+            if (type == ControlType.Button || type == ControlType.MenuItem || type == ControlType.CheckBox ||
+                type == ControlType.Hyperlink || type == ControlType.RadioButton || type == ControlType.Slider)
+                return new(FieldKind.ReadOnly, id);
+
+            bool text = type == ControlType.Edit || type == ControlType.ComboBox ||
+                type == ControlType.Document || type == ControlType.Custom ||
+                type == ControlType.Pane || type == ControlType.Group || type == ControlType.Text;
+            if (text && field.TryGetCurrentPattern(ValuePattern.Pattern, out var value))
+                return new(((ValuePattern)value).Current.IsReadOnly ? FieldKind.ReadOnly : FieldKind.Editable, id);
+            if (text && field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
+            {
+                // Only ask for read-only metadata, never read the text or user's selection.
+                var selection = ((TextPattern)pattern).GetSelection();
+                if (selection.Length == 1 && selection[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute) is bool locked)
+                    return new(locked ? FieldKind.ReadOnly : FieldKind.Editable, id);
+            }
+            // UIA_AriaRolePropertyId is not exported by every managed UIA version.
+            var role = AutomationProperty.LookupById(30101) is { } aria
+                ? field.GetCurrentPropertyValue(aria, true) as string : null;
+            bool editor = type == ControlType.Edit || role is "textbox" or "searchbox";
+            return new(caret || editor && field.Current.HasKeyboardFocus ? FieldKind.Editable : FieldKind.Opaque, id);
+        }
+
+        private bool BelongsToWindow(AutomationElement field)
+        {
+            GetWindowThreadProcessId(_focus, out uint focusProcess);
+            var process = field.Current.ProcessId;
+            if (process == _process || process == focusProcess) return true;
+            for (int i = 0; field != null && i < 12; i++, field = TreeWalker.RawViewWalker.GetParent(field))
+            {
+                nint handle = field.Current.NativeWindowHandle;
+                if (handle != 0) return handle == _window || IsChild(_window, handle);
+            }
+            return false;
+        }
+
+        internal async Task<DeliveryResult> TryInsertAsync(string text, bool paste, CancellationToken token,
+            Func<bool> canStillInsert)
+        {
+            if (_attempted || !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
+            _attempted = true;
+            if (_foregroundHook == 0 || _focusHook == 0) return DeliveryResult.CannotVerify;
+            ObserveFocus();
+            if (Moved) return DeliveryResult.FocusChanged;
+            for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            var current = await ReadAsync();
+            token.ThrowIfCancellationRequested();
+            ObserveFocus();
+            if (Moved || _field.DifferentId(current.Id)) return DeliveryResult.FocusChanged;
+            if (!_field.CanDeliver(current, paste)) return DeliveryResult.CannotVerify;
+            if (!canStillInsert()) return DeliveryResult.ManualOnly;
+            var events = paste ? PasteEvents() : UnicodeEvents(text);
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            uint sequence = paste ? PasteText.Put(text) : 0;
+            if (paste && sequence == 0) return DeliveryResult.ManualOnly;
+            token.ThrowIfCancellationRequested();
+            ObserveFocus();
+            if (Moved) return DeliveryResult.FocusChanged;
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            if (!canStillInsert() || paste && sequence != PasteText.GetClipboardSequenceNumber()) return DeliveryResult.ManualOnly;
+            uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
+            if (paste && sent is > 0 and < 4)
+            {
+                // Release only keys we pressed if the system accepted a partial shortcut. Never retry the text.
+                var up = events[Math.Max(2, (int)sent)..];
+                if (sent == 1) up = events[3..];
+                SendInput((uint)up.Length, up, Marshal.SizeOf<Input>());
+            }
+            return TextDelivery.Submission(sent, events.Length);
+        }
+
+        private static Input[] PasteEvents() =>
+        [
+            new() { Type = 1, Key = 0xA2 }, new() { Type = 1, Key = 0x56 },
+            new() { Type = 1, Key = 0x56, Flags = 2 }, new() { Type = 1, Key = 0xA2, Flags = 2 }
+        ];
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(nint hwnd, StringBuilder name, int maxLength);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern nint GetWindowLongPtr(nint hwnd, int index);
+        [DllImport("user32.dll")]
+        private static extern bool IsChild(nint parent, nint child);
+    }
+}

@@ -62,10 +62,20 @@ public sealed class QwenRealtime : ISpeechApi
         _connect = _ => Task.FromResult(transport);
     }
 
+    public static bool ValidName(string? name) =>
+        name is { Length: >= 2 and <= 24 } && name.Any(char.IsLetter) &&
+        name.All(c => char.IsAsciiLetterOrDigit(c) || c is >= '一' and <= '鿿' or '+' or '#');
+
     internal Dictionary<string, int> Hotwords(Preferences prefs, WritingStyle style)
     {
         if (style == WritingStyle.Verbatim || !prefs.TechnicalTerms) return [];
         var terms = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // Only names explicitly approved in the teaching dialogue, never a correction source.
+        foreach (var name in prefs.SharedNames.Reverse())
+        {
+            if (ValidName(name)) terms.TryAdd(name, 4);
+            if (terms.Count >= Writing.MaxRules) break;
+        }
         if (ShareWords)
         {
             foreach (var rule in prefs.Words.Reverse())
@@ -77,6 +87,8 @@ public sealed class QwenRealtime : ISpeechApi
                 if (terms.Count == 12) break;
             }
         }
+        terms.TryAdd("Antigravity", 3);
+        terms.TryAdd("Gemini", 3);
         foreach (var word in new[] { "Keyless", "Codex", "GitHub", "API", "Python" }) terms.TryAdd(word, 2);
         return terms;
     }

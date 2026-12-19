@@ -67,6 +67,7 @@
               <ContextMenu>
                 <MenuItem Header="千问连接…" Click="Connect"/>
                 <MenuItem Header="个人词典…" Click="Words"/>
+                <MenuItem Header="兼容粘贴" x:Name="PasteMode" Click="SwitchPaste"/>
                 <MenuItem Header="仅预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
                 <MenuItem Header="断开并删除密钥…" Click="Disconnect"/>
                 <Separator/>

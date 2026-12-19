@@ -17,6 +17,10 @@ public sealed record Preferences
     public ActivationMode Trigger { get; init; } = ActivationMode.Toggle;
     public SpeechLanguage Language { get; init; } = SpeechLanguage.Mandarin;
     public bool InsertAtCursor { get; init; } = true;
+    public bool UsePaste { get; init; }
+    public string[] SharedNames { get; init; } = [];
+    public bool OmitDictationPeriod { get; init; }
+    public bool OmitChatPeriod { get; init; }
     public string Device { get; init; } = "";
     public bool TechnicalTerms { get; init; } = true;
     public bool CleanSpeech { get; init; } = true;
@@ -83,6 +87,9 @@ public sealed record Preferences
             !Enum.IsDefined(DocumentEnd) || !Enum.IsDefined(EditorEnd))
             throw new ArgumentException("句号偏好无效。");
         _ = new Writing(Words);
+        if (SharedNames is null || SharedNames.Length > Writing.MaxRules ||
+            SharedNames.Any(name => !QwenRealtime.ValidName(name) || !Words.Any(rule => rule.Written == name)))
+            throw new ArgumentException("热词无效，请核对词典。");
     }
 }
 

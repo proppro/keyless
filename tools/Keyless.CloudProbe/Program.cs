@@ -32,6 +32,7 @@ internal static class UiChecks
                 {
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
+                    await AdaptiveChecks.Exercise();
                     await CheckPushToTalk();
                 }
                 else await CheckAsync(args[0]);

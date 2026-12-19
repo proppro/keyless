@@ -80,7 +80,7 @@ public sealed partial class Writing
 
     private static readonly string[] Names =
     [
-        "Keyless", "GitHub", "GitLab", "ChatGPT", "OpenAI", "Claude", "Gemini", "DeepSeek",
+        "Keyless", "GitHub", "GitLab", "ChatGPT", "OpenAI", "Claude", "Antigravity", "Gemini", "DeepSeek",
         "TypeScript", "JavaScript", "Python", "PyTorch", "Docker", "Kubernetes", "PostgreSQL",
         "MySQL", "SQLite", "Redis", "Linux", "Windows", "macOS", "Android", "iOS", "iPhone",
         "iPad", "MacBook", "AirPods", "Figma", "Notion", "Slack", "PowerPoint", "Excel",
@@ -90,6 +90,10 @@ public sealed partial class Writing
 
     private static readonly WordRule[] TechnicalTerms =
     [
+        new("anti gravity", "Antigravity"), new("anti-gravity", "Antigravity"),
+        new("anti grav ity", "Antigravity"), new("安提格拉维蒂", "Antigravity"),
+        new("杰米尼", "Gemini"), new("吉米尼", "Gemini"), new("杰米奈", "Gemini"),
+        new("gem ini", "Gemini"), new("gemi ni", "Gemini"),
         new("git。hub", "GitHub"), new("git，hub", "GitHub"), new("code。x", "Codex"),
         new("吉特哈布", "GitHub"), new("git hub", "GitHub"), new("github", "GitHub"),
         new("codex", "Codex"), new("code x", "Codex"), new("扣德克斯", "Codex"),

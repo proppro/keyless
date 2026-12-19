@@ -134,6 +134,7 @@ public partial class CloudWindow : Window
     private void MenuClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
+        PasteMode.IsChecked = _prefs.UsePaste;
         PreviewOnly.IsChecked = !_prefs.InsertAtCursor;
         Settings.ContextMenu.PlacementTarget = Settings;
         Settings.ContextMenu.Placement = PlacementMode.Bottom;
@@ -269,6 +270,23 @@ public partial class CloudWindow : Window
     private void SwitchDelivery(object sender, RoutedEventArgs e) =>
         Notify(SavePreferences(_prefs with { InsertAtCursor = !_prefs.InsertAtCursor }) ?? "");
 
+    private void SwitchPaste(object sender, RoutedEventArgs e)
+    {
+        if (Busy) return;
+        if (!_prefs.UsePaste)
+        {
+            _modal = true;
+            _control.Dispose();
+            try
+            {
+                if (MessageBox.Show(this, "启用后，所有应用的听写会覆盖剪贴板并按 Ctrl+V，可能进入剪贴板历史。即使应用没有报告标准输入框，也会尝试粘贴。仅在普通文本框中使用，避免在密码或终端窗口使用。", "启用兼容粘贴？",
+                    MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            }
+            finally { _modal = false; Arm(); }
+        }
+        Notify(SavePreferences(_prefs with { UsePaste = !_prefs.UsePaste }) ?? "");
+    }
+
     private void Words(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
@@ -277,7 +295,8 @@ public partial class CloudWindow : Window
         _overlay?.Dismiss();
         try
         {
-            var dialog = new WordsWindow(_prefs.Words, words => SavePreferences(_prefs with { Words = words })) { Owner = this };
+            var dialog = new WordsWindow(_prefs.Words, words => SavePreferences(_prefs with { Words = words,
+                SharedNames = _prefs.SharedNames.Where(n => words.Any(w => w.Written == n)).ToArray() })) { Owner = this };
             dialog.ShowDialog();
         }
         finally { _modal = false; Arm(); }

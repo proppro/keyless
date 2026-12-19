@@ -5,7 +5,7 @@ using Keyless.Core;
 namespace Keyless.App.Native;
 
 /// <summary>Delivery checks identity and editability only. Reading an explicit selection is a separate action.</summary>
-internal sealed class InputTarget : IDisposable
+internal sealed partial class InputTarget : IDisposable
 {
     private readonly nint _window;
     private readonly nint _focus;
@@ -160,12 +160,7 @@ internal sealed class InputTarget : IDisposable
         if (KeysHeld()) return DeliveryResult.ModifiersHeld;
         var now = await IdentifyAsync();
         if (now is null || !before.SequenceEqual(now)) return DeliveryResult.FocusChanged;
-        var events = new Input[text.Length * 2];
-        for (int i = 0; i < text.Length; ++i)
-        {
-            events[i * 2] = new Input { Type = 1, Scan = text[i], Flags = 4 };
-            events[i * 2 + 1] = new Input { Type = 1, Scan = text[i], Flags = 4 | 2 };
-        }
+        var events = UnicodeEvents(text);
         cancellation.ThrowIfCancellationRequested();
         ObserveFocus();
         if (_lost) return DeliveryResult.FocusChanged;
@@ -174,6 +169,17 @@ internal sealed class InputTarget : IDisposable
         uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
         if (sent == events.Length && text.Length <= 256) Source = new(_window, _focus, _process, now);
         return TextDelivery.Submission(sent, events.Length);
+    }
+
+    private static Input[] UnicodeEvents(string text)
+    {
+        var events = new Input[text.Length * 2];
+        for (int i = 0; i < text.Length; ++i)
+        {
+            events[i * 2] = new Input { Type = 1, Scan = text[i], Flags = 4 };
+            events[i * 2 + 1] = new Input { Type = 1, Scan = text[i], Flags = 4 | 2 };
+        }
+        return events;
     }
 
     private static bool IsEditable(AutomationElement element, uint process)
@@ -208,10 +214,11 @@ internal sealed class InputTarget : IDisposable
     // WPF controls may share an HWND. A rapid switch away and back must still revoke delivery.
     // UI Automation serializes subscription changes system-wide. Repeated registration/removal
     // can stall for seconds. Share one lazy, data-free signal until disconnect or shutdown.
-    // Only active InputTarget instances subscribe. Never access the event sender or its text.
+    // Only active targets subscribe. The only cached field we use is its runtime ID.
     private sealed class FocusNotifications
     {
         public event Action? Changed;
+        public event Action<int[]>? FieldChanged;
         private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<bool> Ready => _ready.Task;
@@ -221,10 +228,24 @@ internal sealed class InputTarget : IDisposable
 
         private void Run()
         {
-            AutomationFocusChangedEventHandler changed = (_, _) => Changed?.Invoke();
+            AutomationFocusChangedEventHandler changed = (sender, _) =>
+            {
+                Changed?.Invoke();
+                var observe = FieldChanged;
+                if (observe == null || sender is not AutomationElement field) return;
+                try
+                {
+                    // Read only the runtime ID cached by UIA, never the field's text.
+                    if (field.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty) is int[] { Length: > 0 } id)
+                        observe(id);
+                }
+                catch (Exception) { } // A disappearing provider cannot confirm a change.
+            };
             try
             {
-                Automation.AddAutomationFocusChangedEventHandler(changed);
+                var cache = new CacheRequest();
+                cache.Add(AutomationElement.RuntimeIdProperty);
+                using (cache.Activate()) Automation.AddAutomationFocusChangedEventHandler(changed);
                 try
                 {
                     _ready.TrySetResult(true);
@@ -287,6 +308,7 @@ internal sealed class InputTarget : IDisposable
     private struct Input
     {
         [FieldOffset(0)] public uint Type;
+        [FieldOffset(8)] public ushort Key;
         [FieldOffset(10)] public ushort Scan;
         [FieldOffset(12)] public uint Flags;
     }
