@@ -4,7 +4,7 @@
 
 **默认离线的 Windows 语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
 
-[v0.2.5 正式版](https://github.com/proppro/keyless/releases/tag/v0.2.5) ·
+[v0.2.6 正式版](https://github.com/proppro/keyless/releases/tag/v0.2.6) ·
 [全部发行版](https://github.com/proppro/keyless/releases) ·
 [性能实测](docs/performance.md) ·
 [设计规范](DESIGN.md) ·
@@ -18,23 +18,23 @@
 
 ---
 
-## 开发分支 · 可选在线听写
+## v0.2.6 · 可选在线听写
 
-Windows 源码新增「在线」入口。可以单独开启千问实时语音识别、DeepSeek 或 OpenAI 草稿整理，也可以继续全程离线。在线接口按服务商规则计费，配置仅在本次运行有效。请先看[试用步骤和数据去向](docs/online-pilot.md)。下方 v0.2.5 正式包仍为原版，未包含这些改动。
+Windows 主窗口新增「在线」入口。可以单独开启千问实时语音识别、DeepSeek 或 OpenAI 草稿整理，也可以继续全程离线。在线接口按服务商规则计费，配置仅在本次运行有效。请先看[试用步骤和数据去向](docs/online-pilot.md)。
 
 ## Windows x64 下载 · 任选一个
 
-- **[增强版 ZIP · 938 MB](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-Enhanced-v0.2.5-win-x64.zip)**　经常中英混说、口述代码或项目名，推荐选这个。
-- **[轻量版 ZIP · 291 MB](https://github.com/proppro/keyless/releases/download/v0.2.5/Keyless-v0.2.5-win-x64.zip)**　主要说中文，或希望响应更快、内存占用更低。
+- **[增强版 ZIP · 938 MB](https://github.com/proppro/keyless/releases/download/v0.2.6/Keyless-Enhanced-v0.2.6-win-x64.zip)**　经常中英混说、口述代码或项目名，推荐选这个。
+- **[轻量版 ZIP · 291 MB](https://github.com/proppro/keyless/releases/download/v0.2.6/Keyless-v0.2.6-win-x64.zip)**　主要说中文，或希望响应更快、内存占用更低。
 
 首次安装和升级都用同一个 ZIP。升级前请从托盘退出旧版，解压到新目录，双击 `Keyless.exe`。两版共用个人词典和偏好。
 
-## v0.2.5 听写改进
+## 保留的本机听写能力
 
 - 增强版在识别前加入内置技术热词和最近确认的个人写法。自然和聊天模式会结合上下文整理术语，遇到有歧义的写法可在预览里选择纠错。
 - 两版都能在本机恢复标点，减少短暂停顿造成的错误断句。停止听写后若等待达到 10 秒，结果留在预览里，避免输入到其他窗口。
 
-[发行说明](docs/releases/v0.2.5.md) · [识别对照](docs/recognition-v025.md) · [问题与解决清单](docs/quality-v025.md)
+[发行说明](docs/releases/v0.2.6.md) · [识别对照](docs/recognition-v025.md) · [问题与解决清单](docs/quality-v025.md)
 
 ## 日常听写
 
@@ -52,7 +52,7 @@ Silero VAD 找出有人声的片段，轻量版使用 SenseVoiceSmall，增强�
 
 「原话」保留识别输出。「自然」和「聊天」用本地规则处理重复、术语和标点。记住的词对和句号偏好保存在本机设置中，语音模型的权重保持不变。
 
-日常听写和基础整理无需另装语言模型。仅当点击「本地 AI 润色」时，草稿才会发给本机 `127.0.0.1:8080` 的服务。使用此项需自行启动可信的 llama-server 并加载模型。详见[功能说明与验证边界](docs/positioning.md)和[浏览器体验版说明](src/Keyless.Web/README.md)。
+默认离线时，日常听写和基础整理无需另装语言模型。仅当点击「本地 AI 润色」时，草稿才会发给本机 `127.0.0.1:8080` 的服务。使用此项需自行启动可信的 llama-server 并加载模型。详见[功能说明与验证边界](docs/positioning.md)和[浏览器体验版说明](src/Keyless.Web/README.md)。
 
 ## 离线模式的核心特性
 
@@ -86,7 +86,7 @@ Silero VAD 找出有人声的片段，轻量版使用 SenseVoiceSmall，增强�
 
 ## 快速开始
 
-1. 前往 [v0.2.5 发行页](https://github.com/proppro/keyless/releases/tag/v0.2.5) 下载增强版或轻量版完整包，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
+1. 前往 [v0.2.6 发行页](https://github.com/proppro/keyless/releases/tag/v0.2.6) 下载增强版或轻量版完整包，完整解压并保留同级 `models` 文件夹，双击运行 **Keyless.exe**。
 2. 等待顶部显示「离线就绪」或「增强版就绪」后，在微信、编辑器、浏览器等任意输入框内点击定位光标。
 3. 按 **Ctrl + Alt + 空格**，看到纯声浪悬浮胶囊后开始说话；再按一次（或点击胶囊）文字即落入光标处，按 **Esc** 或右键胶囊可取消。
 

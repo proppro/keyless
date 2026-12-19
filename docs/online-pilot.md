@@ -1,10 +1,10 @@
-# Windows 在线听写试用
+# Windows 在线听写
 
-基于 v0.2.5 的独立开发分支。现有快捷键、托盘、个人词典和本机模型保持可用。在线服务默认全部关闭，不需要注册 Keyless 账号。本次先验证实际口述中英文专名能否听准、用户要改多少字、松手后要等多久。
+从 v0.2.6 开始，现有快捷键、托盘、个人词典和本机模型保持可用。在线服务默认全部关闭，不需要注册 Keyless 账号。本次先验证实际口述中英文专名能否听准、用户要改多少字、松手后要等多久。
 
 ## 如何试用
 
-使用此分支生成的 Windows x64 包，解压到新目录，从托盘退出正在运行的旧版本，运行新的 Keyless.exe。主窗口右上角点「在线」。从源码构建可在 Windows 按 README 的 .NET 10 步骤操作，或运行仓库的 Verify Windows dictation 工作流。
+使用 v0.2.6 或更新版本的 Windows x64 包，解压到新目录，从托盘退出正在运行的旧版本，运行新的 Keyless.exe。主窗口右上角点「在线」。从源码构建可在 Windows 按 README 的 .NET 10 步骤操作，或运行仓库的 Verify Windows dictation 工作流。
 
 1. 先用本机识别，试说「请用 Codex 检查 GitHub 上的 API 文档」。观察原话和预览。
 2. 打开千问实时，填北京地域的百炼业务空间 ID 和该空间的 API 密钥，点击「应用到本次运行」。不填完整 URL。再次说同一句，比较识别原文和松手耗时。正常结束时只提交一次结果。勾选热词前请先检查词典里有没有不适合上传的姓名或项目名。
@@ -36,4 +36,4 @@
 
 先用已有的显式纠错与场景句号偏好，避免把所有手改都当作学习信号。后续在用户主动选择后再考虑本地保存脱敏的确认样例，分别评估术语识别和文字风格，不把纠错样本默认用于训练。
 
-本分支模拟协议、取消和错误路径。接口可用性、速度和实际准确率仍需使用目标账号、设备及经授权的录音实测。参见[已有问题报告](quality-v025.md)、[千问协议](https://help.aliyun.com/zh/model-studio/qwen-asr-message-websocket-api)、[DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)、[OpenAI 模型](https://developers.openai.com/api/docs/models/gpt-6-luna/)。
+自动化测试模拟协议、取消和错误路径。接口可用性、速度和实际准确率仍需使用目标账号、设备及经授权的录音实测。参见[已有问题报告](quality-v025.md)、[千问协议](https://help.aliyun.com/zh/model-studio/qwen-asr-message-websocket-api)、[DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)、[OpenAI 模型](https://developers.openai.com/api/docs/models/gpt-6-luna/)。

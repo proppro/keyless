@@ -174,7 +174,7 @@
       <Border Grid.Row="3" Background="{StaticResource Paper}" Padding="24,0" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0">
         <Grid>
           <StackPanel Orientation="Horizontal">
-          <TextBlock x:Name="Footnote" Text="无键   0.2.5" Foreground="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Footnote" Text="无键   0.2.6" Foreground="{StaticResource Muted}" FontSize="12.5" VerticalAlignment="Center"/>
           <StackPanel x:Name="Transfer" Orientation="Horizontal" Margin="8,0,0,0" Visibility="Collapsed">
             <Button Click="Import" Content="导入"/>
             <Button Click="Export" Content="导出"/>
