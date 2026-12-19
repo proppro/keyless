@@ -7,6 +7,12 @@ public static class DictationTiming
     public const int RecordingSeconds = 300;
     public const int CaptureFrames = (RecordingSeconds + 1) * 1000 / FrameMilliseconds;
 
+    // Short, fluent replies do not need an extra network round trip. Manual polish stays available.
+    public static bool ShouldPolish(string text) =>
+        text.Length > 12 || text.Contains("不对", StringComparison.Ordinal) ||
+        text.Contains("那个", StringComparison.Ordinal) || text.Contains("就是", StringComparison.Ordinal) ||
+        text.IndexOfAny(['嗯', '呃', '啊']) >= 0;
+
     public static bool CanInsert(TimeSpan sinceStop) => sinceStop < TimeSpan.FromSeconds(10);
 
     public static string? Timeout(bool captureEnded, TimeSpan sinceStop, TimeSpan sinceProgress)

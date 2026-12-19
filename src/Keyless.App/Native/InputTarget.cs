@@ -129,6 +129,16 @@ internal sealed class InputTarget : IDisposable
         return !_lost && identity != null;
     }
 
+    internal async Task<bool> StillEditableAsync()
+    {
+        var original = await _identity;
+        ObserveFocus();
+        if (_lost || original == null) return false;
+        var current = await IdentifyAsync();
+        ObserveFocus();
+        return !_lost && current != null && current.SequenceEqual(original);
+    }
+
     public async Task<DeliveryResult> TryInsertAsync(string text, CancellationToken cancellation, Func<bool>? triggerDown = null,
         Func<bool>? canStillInsert = null)
     {

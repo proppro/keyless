@@ -79,7 +79,18 @@ public static partial class Revision
         @")(?=[，,。！？!?]|$)")]
     private static partial Regex Correction();
 
-    public static string Correct(string text) => Correction().Replace(text, m =>
+    // Require a sentence boundary, an explicit retraction and a clock time on both sides.
+    // Do not reinterpret negations, quantities, decimals or a different second activity.
+    private const string Hour = @"(?:[01]?[0-9]|2[0-3]|二十[一二三]?|十[一二三四五六七八九]?|[一二三四五六七八九两零])点(?:半|(?:[0-5]?[0-9]|[一二三四五]?十[一二三四五六七八九]?|[一二三四五六七八九])分)?";
+
+    [GeneratedRegex(@"(?<lead>(?:^|[，,。！？!?] *)((?:我们|咱们|我)?(?:定在|改到|安排在)?)" + Day +
+        @"?(?:凌晨|早上|上午|中午|下午|晚上)?)" + Hour +
+        @" *[，,]? *(?:说错了|不对|呃不) *[，,]? *(?:是|改成|改到)?(?<time>" + Hour +
+        @")(?=(?:开会|见面|出发|提交|发布|交付|见)?(?:[，,。！？!?]|$))")]
+    private static partial Regex TimeCorrection();
+
+    public static string Correct(string text) => Correction().Replace(
+        TimeCorrection().Replace(text, "${lead}${time}"), m =>
     {
         string first = m.Groups[4].Value, last = m.Groups[6].Value;
         if (first.Length > 0 && last.Length > 0 && first != last) return m.Value;

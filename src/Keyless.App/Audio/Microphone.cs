@@ -54,11 +54,13 @@ internal sealed class Microphone : IAudioInput
 
     public Microphone(string device)
     {
-        var chosen = MicDevice.Available().Find(d => d.Id == device)
+        // WAVE_MAPPER already follows the system default. Enumerating all device names
+        // on every key press delays the first captured sample on some audio drivers.
+        int number = device.Length == 0 ? -1 : MicDevice.Available().Find(d => d.Id == device)?.Number
             ?? throw new MissingMicrophoneException();
         _input = new WaveIn
         {
-            DeviceNumber = chosen.Number,
+            DeviceNumber = number,
             WaveFormat = new WaveFormat(SpeechEngine.SampleRate, 16, 1),
             BufferMilliseconds = DictationTiming.FrameMilliseconds,
             NumberOfBuffers = 4

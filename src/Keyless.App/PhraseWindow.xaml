@@ -1,0 +1,30 @@
+<Window x:Class="Keyless.App.PhraseWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource Frame}" Title="记住这句" Width="492" Height="452" ResizeMode="NoResize"
+    ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="50" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Border BorderBrush="{StaticResource WindowEdge}" BorderThickness="1" Padding="24,15">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="38"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="54"/>
+      </Grid.RowDefinitions>
+      <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="18"/>
+      <TextBlock Grid.Row="1" x:Name="Explanation" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+      <TextBlock Grid.Row="2" Text="识别原文" Margin="0,4,0,6"/>
+      <TextBox Grid.Row="3" x:Name="Original" VerticalContentAlignment="Top" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="识别原文"/>
+      <StackPanel Grid.Row="4" x:Name="Correction">
+        <TextBlock Text="我的写法" Margin="0,14,0,6"/>
+        <TextBox x:Name="Preferred" VerticalContentAlignment="Top" Height="78" MaxLength="512" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="我的写法"/>
+      </StackPanel>
+      <TextBlock Grid.Row="5" x:Name="Warning" Foreground="{StaticResource Alert}" TextWrapping="Wrap" Margin="0,7,0,0"/>
+      <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="取消" IsCancel="True" Margin="0,0,13,0"/>
+        <Button x:Name="SaveButton" Style="{StaticResource Primary}" Content="确认记住" Click="Save"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

@@ -1,6 +1,6 @@
 namespace Keyless.Core;
 
-public enum ReviewReason { None, Correction, List, Online }
+public enum ReviewReason { None, Correction, List, Online, Memory }
 
 /// <summary>Only a single-line, non-sensitive draft is eligible for automatic submission.</summary>
 public sealed record DictationPlan(string Text, ReviewReason Review)

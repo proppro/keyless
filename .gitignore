@@ -23,6 +23,9 @@ TestResults/
 *.zip
 models/
 settings.json
+*.personal.dat
+*.personal.dat.*.tmp
+Keyless-examples*.jsonl
 .env*
 *.pfx
 *.snk

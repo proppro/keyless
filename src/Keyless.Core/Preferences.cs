@@ -86,9 +86,10 @@ public sealed record Preferences
     }
 }
 
-/// <summary>The only persistent application data. No transcript or recording fields.</summary>
+/// <summary>Preferences and vocabulary only. Personal samples use a separate protected store.</summary>
 public sealed class PreferencesStore(string path)
 {
+    public string LibraryPath => Path.ChangeExtension(path, ".personal.dat");
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,

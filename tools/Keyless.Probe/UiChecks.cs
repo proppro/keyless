@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -69,8 +70,8 @@ internal static class UiChecks
         window.Width = window.MinWidth;
         window.Height = window.MinHeight;
         Capture(window, "compact");
-        window.Width = 540;
-        window.Height = 356;
+        window.Width = 1000;
+        window.Height = 756;
         window.UpdateLayout();
         var session = window.BeginListeningAsync(false);
         Require(replay != null && window.Listening.IsVisible, "Recording UI did not appear");
@@ -114,6 +115,79 @@ internal static class UiChecks
         await window.BeginListeningAsync(false);
         Require(window.Message.Text.Contains("麦克风"), "Missing device error was not reported");
         Capture(window, "device-error");
+
+        window.Width = 1000;
+        window.Height = 756;
+        Require(!File.Exists(store.LibraryPath), "History was retained without opt-in");
+        window.ShowLocalDraft(window.DemoRaw.Text);
+        Require(window.Editor.Text == window.DemoResult.Text && window.Compare.IsVisible, "Incorrect time repair");
+        Capture(window, "correction", 1.5);
+
+        const string source = "我们等一下讨论这个项目。";
+        const string rewrite = "晚些时候聊项目。";
+        window.ShowLocalDraft(source);
+        window.Editor.Text = rewrite;
+        var save = window.Dispatcher.InvokeAsync(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<PhraseWindow>().Single();
+            try
+            {
+                Require(dialog.Original.Text == source && dialog.Preferred.Text == rewrite, "Wrong correction pair");
+                Capture(dialog, "remember-sentence");
+                Press(dialog.SaveButton);
+                Require(!dialog.IsVisible, "Memory confirmation failed");
+            }
+            finally { if (dialog.IsVisible) dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        Press(window.RememberButton);
+        await save;
+        var encrypted = new LibraryStore(store.LibraryPath,
+            bytes => ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser),
+            bytes => ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
+        Require(encrypted.Load().Phrases.Single().Preferred == rewrite, "Cannot read back confirmed memory");
+        window.ShowLocalDraft(source);
+        Require(window.Editor.Text == rewrite && window.OriginalText.Text == source && window.Compare.IsVisible,
+            "Missing recall or review");
+        Capture(window, "recalled", 1.5);
+        window.OriginalMode.IsChecked = true;
+        Require(window.Editor.Text == source && !window.RememberButton.IsEnabled, "Memory affected verbatim");
+        window.NaturalMode.IsChecked = true;
+        Press(window.MemoryButton);
+        Require(window.Records.Items.Count == 1 && window.LibraryPane.IsVisible, "Memory list empty");
+        Capture(window, "memory", 1.5);
+        Press(window.LibrarySwitch);
+        Require(encrypted.Load().Paused, "Pause setting was lost");
+        Press(window.HomeButton);
+        window.ShowLocalDraft(source);
+        Require(window.Editor.Text == source, "Paused memory affected draft");
+        Press(window.MemoryButton);
+        Press(window.LibrarySwitch);
+        Press(window.HistoryButton);
+        Require(window.Records.Items.Count == 0, "Test text was recorded");
+        Press(window.LibrarySwitch);
+        Require(encrypted.Load().KeepHistory, "History opt-in did not persist");
+        fail = false;
+        var recorded = window.BeginListeningAsync(false);
+        await replay!.Ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        window.EndListening(false);
+        await recorded.WaitAsync(TimeSpan.FromSeconds(10));
+        Require(encrypted.Load().History.Single().Text == window.Editor.Text, "History contains wrong draft");
+        Press(window.HistoryButton);
+        Require(window.Records.Items.Count == 1, "History list failed");
+        Capture(window, "history", 1.5);
+        Press(window.StylesButton);
+        Require(window.StylesPane.IsVisible && window.ChatPeriod.Items.Count == 3, "Missing writing settings");
+        window.SceneChat.IsChecked = true;
+        window.ChatPeriod.SelectedIndex = (int)SentenceEnd.OmitPeriod;
+        Press(window.SaveStyleButton);
+        var changed = store.Load(out _);
+        Require(changed.WeChatStyle && changed.ChatEnd == SentenceEnd.OmitPeriod, "Scene settings were lost");
+        Capture(window, "writing", 1.5);
+        Press(window.HomeButton);
+        var cancelled = window.BeginListeningAsync(false);
+        window.EndListening(true);
+        await cancelled.WaitAsync(TimeSpan.FromSeconds(4));
+        Require(encrypted.Load().History.Length == 1, "Cancelled speech was retained");
 
         var options = new SettingsWindow(defaults, false, _ => null);
         Offscreen(options);
@@ -193,6 +267,7 @@ internal static class UiChecks
         window.PrepareShutdown();
         window.Close();
         File.Delete(settingsPath);
+        File.Delete(store.LibraryPath);
         Console.WriteLine("UI checks passed. No microphone access.");
 
         void Capture(Window target, string name, double scale = 1)

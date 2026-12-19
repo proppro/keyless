@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Keyless</AssemblyName>
     <Product>无键</Product>
-    <Description>离线语音输入</Description>
+    <Description>默认离线的语音输入和个人记忆</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/Keyless.ico</ApplicationIcon>

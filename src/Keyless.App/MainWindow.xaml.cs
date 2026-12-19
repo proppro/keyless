@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -44,11 +45,27 @@ public partial class MainWindow : Window
     internal MainWindow(PreferencesStore store, Func<string, IAudioInput> createInput, bool useShell)
     {
         _store = store;
+        _libraryStore = new LibraryStore(store.LibraryPath,
+            bytes => ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser),
+            bytes => ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser));
         _newInput = createInput;
         _useShell = useShell;
         _prefs = _store.Load(out bool recovered);
         _writing = new Writing(_prefs.Words, _prefs.TechnicalTerms);
         InitializeComponent();
+        if (_useShell)
+        {
+            var area = SystemParameters.WorkArea;
+            Width = Math.Min(Width, area.Width);
+            Height = Math.Min(Height, area.Height);
+        }
+        DemoChat.IsChecked = true;
+        ShowPage(HomeButton);
+        LoadPersonalData();
+        Deactivated += (_, _) =>
+        {
+            if (_spaceHeld) { _spaceHeld = false; EndListening(true); }
+        };
         _overlay.Finish += () => EndListening(false);
         _overlay.Cancel += () => EndListening(true);
         _overlay.Open += OpenResult;
@@ -132,7 +149,7 @@ public partial class MainWindow : Window
         _loading = true;
         if (_loadFailed) Notify("");
         _loadFailed = false;
-        ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = false;
+        Navigation.IsEnabled = TryButton.IsEnabled = ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = false;
         ListenLabel.Text = "正在准备";
         SetState("准备模型", "Muted");
         _engine?.Dispose();
@@ -188,25 +205,25 @@ public partial class MainWindow : Window
             if (Keycaps.Children.Count != 0)
                 Keycaps.Children.Add(new TextBlock
                 {
-                    Text = "+", Foreground = (Brush)FindResource("Muted"), FontSize = 15,
-                    Margin = new Thickness(9, 0, 9, 2), VerticalAlignment = VerticalAlignment.Center
+                    Text = "+", Foreground = (Brush)FindResource("Muted"), FontSize = 12,
+                    Margin = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Center
                 });
             Keycaps.Children.Add(new Border
             {
                 Background = (Brush)FindResource("Paper"), BorderBrush = new SolidColorBrush(Color.FromRgb(220, 220, 226)),
-                BorderThickness = new Thickness(1, 1, 1, 2.5), CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(15, 6, 15, 7),
+                BorderThickness = new Thickness(1, 1, 1, 2.5), CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 2, 8, 3),
                 Child = new TextBlock
                 {
-                    Foreground = (Brush)FindResource("Ink"), FontSize = 17, FontWeight = FontWeights.SemiBold,
+                    Foreground = (Brush)FindResource("Quiet"), FontSize = 12, FontWeight = FontWeights.Medium,
                     Text = name, MinWidth = 24, TextAlignment = TextAlignment.Center
                 }
             });
         }
         var hold = _prefs.Trigger == ActivationMode.Hold;
-        Headline.Text = _bindFailed ? "这个快捷键已被占用" : hold ? "在输入框里按住快捷键" : "在输入框里按下快捷键";
-        Hint.Text = _bindFailed ? "可一键换用空闲快捷键，也可直接点下方按钮听写。"
-            : (hold ? "说完松开，" : "说完再按一次，") + (_prefs.InsertAtCursor ? "文字就会出现在光标处。" : "在无键里预览并复制文字。");
+        Headline.Text = _bindFailed ? "这个快捷键已被占用" : hold ? "全局按住说话" : "全局开始 / 结束";
+        Hint.Text = _bindFailed ? "可自动查找空闲快捷键。"
+            : "在此按住空格试说，松开预览。全局快捷键" + (_prefs.InsertAtCursor ? "输入到光标位置。" : "只在本机预览。");
         ListenButton.ToolTip = "在这里试说，结果留在无键中";
     }
 
@@ -214,14 +231,16 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         var ready = Ready;
-        OnlineButton.Content = _online.Speech != null || _online.Polish != null ? "在线 · 开" : "在线";
+        OnlineButton.Content = _online.Speech != null || _online.Polish != null ? "在线服务 · 已启用" : "在线服务";
         OnlineButton.Foreground = (Brush)FindResource(_online.Speech != null || _online.Polish != null ? "Ink" : "Muted");
         SetState(!ready ? "模型未就绪" : _bindFailed ? "快捷键冲突" :
                  _online.Speech != null ? "千问实时" : _online.Automatic ? "在线整理" :
                  _engine?.Enhanced == true ? "增强版就绪" : "离线就绪",
                  !ready || _bindFailed ? "Alert" : "Success");
-        ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = WordsButton.IsEnabled = true;
-        ListenButton.Background = (Brush)FindResource("Blue");
+        Navigation.IsEnabled = TryButton.IsEnabled = ListenButton.IsEnabled = OnlineButton.IsEnabled = OptionsButton.IsEnabled = true;
+        TryButton.Visibility = Visibility.Visible;
+        Ribbon.Reset();
+        ListenButton.Background = (Brush)FindResource("Violet");
         ListenLabel.Text = ready ? "开始听写" : "重新加载";
         AutomationProperties.SetName(ListenButton, ListenLabel.Text);
         ModeGroup.Visibility = MicIcon.Visibility = Visibility.Visible;
@@ -280,6 +299,11 @@ public partial class MainWindow : Window
         _source = null;
         _selected = null;
         _baseline = text;
+        OriginalText.Text = _transcript.Raw;
+        OriginalText.ScrollToHome();
+        StyleNote.Text = "整理结果  ·  " + PersonalLibrary.Scope(_scene, _resultStyle);
+        RememberButton.IsEnabled = _resultStyle != WritingStyle.Verbatim && !_libraryLocked;
+        RememberButton.ToolTip = _resultStyle == WritingStyle.Verbatim ? "原话模式不使用记忆" : "确认后保存本机整句记忆";
         _undoLearning = null;
         Learn.Visibility = Visibility.Collapsed;
         Editor.IsUndoEnabled = false;
@@ -292,6 +316,7 @@ public partial class MainWindow : Window
         {
             ReviewReason.Correction => "已整理改口 · 核对原话",
             ReviewReason.Online => "在线改写 · 核对原话",
+            ReviewReason.Memory => "个人记忆 · 核对原话",
             _ => "已分成列表 · 核对原话"
         };
         CopyLabel.Text = "复制";
@@ -365,13 +390,18 @@ public partial class MainWindow : Window
             return;
         }
         if (!_hasResult) return;
-        var plan = DictationPlan.Create(_prefs, _writing, DraftSource, _resultStyle, _scene);
+        var plan = ComposePreview(DraftSource, _transcript.Raw, _scene, _resultStyle);
         if (Editor.Text != plan.Text || plan.Review != _reviewReason)
         {
             SetEditor(plan.Text, plan.Review);
             ResultNote.Text = "仅更改当前预览";
         }
-        else RefreshSpellingHint();
+        else
+        {
+            StyleNote.Text = "整理结果  ·  " + PersonalLibrary.Scope(_scene, _resultStyle);
+            RememberButton.IsEnabled = _resultStyle != WritingStyle.Verbatim && !_libraryLocked;
+            RefreshSpellingHint();
+        }
     }
 
     private string? Apply(Preferences next, bool retryShortcut = false)
@@ -446,13 +476,35 @@ public partial class MainWindow : Window
                 OfferWord();
                 Reformat();
             }
+            if (_page == StylesButton) LoadStyles();
             if (original.Language != _prefs.Language) { await LoadEngineAsync(); return; }
         }
         RenderIdle();
     }
 
+    private bool _spaceHeld;
+
+    private void OnWindowKeyUp(object sender, KeyEventArgs e)
+    {
+        if (!_spaceHeld || e.Key != Key.Space) return;
+        e.Handled = true;
+        _spaceHeld = false;
+        EndListening(false);
+    }
+
     private void OnWindowKey(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Space && _page == HomeButton && Keyboard.Modifiers == ModifierKeys.None &&
+            Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or ComboBox) &&
+            (Keyboard.FocusedElement is not System.Windows.Controls.Primitives.ButtonBase || ListenButton.IsKeyboardFocused))
+        {
+            if (_spaceHeld || _session == null && Ready && !_loading && !_reviewing)
+            {
+                e.Handled = true;
+                if (!e.IsRepeat && !_spaceHeld) { _spaceHeld = true; _ = BeginListeningAsync(false); }
+            }
+            return;
+        }
         if (e.Key != Key.Escape) return;
         e.Handled = true;
         if (_session is not null) EndListening(true);
