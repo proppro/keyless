@@ -35,7 +35,9 @@ try {
         $portable = $kind -eq 'Portable'
         $flags = @('-p:DebugType=None', '-p:DebugSymbols=false', '-p:PublishSingleFile=true',
             "-p:NuGetLockFilePath=obj/$kind.publish.lock.json")
-        if ($portable) { $flags += @('-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true') }
+        # Let the ZIP handle compression. Keep assemblies file-backed for the runtime
+        # so that startup does not allocate private copies of the WPF framework.
+        if ($portable) { $flags += @('-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=false') }
         dotnet publish $app -r win-x64 --self-contained $portable.ToString().ToLowerInvariant() -c Release --nologo -o $stage @flags
         if ($LASTEXITCODE) { throw "Publish failed for $kind" }
         $exe = Join-Path $stage 'Keyless.exe'

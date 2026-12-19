@@ -27,7 +27,7 @@
       <Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,15,0,8"/>
     </Style>
   </Window.Resources>
-  <Border BorderBrush="{StaticResource WindowEdge}" BorderThickness="1">
+  <Border Background="{StaticResource Paper}" BorderBrush="{StaticResource WindowEdge}" BorderThickness="1">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="26,19,26,24">
         <DockPanel>
@@ -50,7 +50,33 @@
         <PasswordBox x:Name="SpeechKey" AutomationProperties.Name="语音 API 密钥"/>
         <TextBlock x:Name="Privacy" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,9,0,15" FontSize="12.5"/>
         <CheckBox x:Name="Persist" Content="用当前 Windows 账户加密记住密钥" VerticalContentAlignment="Center"/>
-        <Expander x:Name="More" Header="文字整理" Margin="0,19,0,0">
+        <Expander x:Name="More" Header="文字整理" Margin="0,15,0,0">
+          <Expander.Template>
+            <ControlTemplate TargetType="Expander">
+              <StackPanel>
+                <ToggleButton Content="{TemplateBinding Header}" Cursor="Hand" HorizontalAlignment="Left"
+                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                  <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                      <StackPanel Background="Transparent" Orientation="Horizontal" Height="29">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                        <Path x:Name="Arrow" Data="M1,1 L5,5 L9,1" Margin="9,2,0,0" VerticalAlignment="Center"
+                              Style="{StaticResource Glyph}" StrokeThickness="1.3"/>
+                      </StackPanel>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Data" Value="M1,5 L5,1 L9,5"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource DeepBlue}"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </ToggleButton.Template>
+                </ToggleButton>
+                <ContentPresenter x:Name="Details" Visibility="Collapsed"/>
+              </StackPanel>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Details" Property="Visibility" Value="Visible"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Expander.Template>
           <StackPanel Margin="0,8,0,0">
             <Border Background="#F2F2F6" Padding="3" CornerRadius="18">
               <UniformGrid Columns="3">
