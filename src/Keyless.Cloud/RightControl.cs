@@ -5,7 +5,7 @@ using Keyless.Core;
 
 namespace Keyless.App;
 
-/// <summary>Poll only the chosen modifier and use the last-input timestamp to reject chords.
+/// <summary>Use the last-input timestamp to reject chords without reading text input.
 /// No keyboard hook, key translation or idle polling while disconnected.</summary>
 internal sealed class RightControl(Action start, Action<bool> finish) : IDisposable
 {
@@ -50,6 +50,9 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
         if (down)
             chord |= Hotkeys.IsDown(0xA2) || Hotkeys.IsDown(0x10) || Hotkeys.IsDown(0x12)
                   || Hotkeys.IsDown(0x5B) || Hotkeys.IsDown(0x5C);
+        // RegisterHotKey(Escape) may not fire while Ctrl is held. Cover both
+        // the recording samples and the release edge before permitting upload.
+        if (_active) chord |= Hotkeys.IsDown(0x1B);
         if (down != _previous)
             _clock.Interval = TimeSpan.FromMilliseconds(down ? 14 : 28);
         _previous = down;

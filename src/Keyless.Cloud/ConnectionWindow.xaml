@@ -49,19 +49,19 @@
         <TextBlock x:Name="SpeechLabel" Text="API Key" Style="{StaticResource SmallLabel}"/>
         <PasswordBox x:Name="SpeechKey" AutomationProperties.Name="语音 API 密钥"/>
         <TextBlock x:Name="Privacy" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,9,0,15" FontSize="12.5"/>
-        <CheckBox x:Name="Persist" Content="用当前 Windows 账户加密记住密钥" VerticalContentAlignment="Center"/>
-        <Expander x:Name="More" Header="文字整理" Margin="0,15,0,0">
+        <CheckBox x:Name="Persist" Foreground="{StaticResource Ink}" Content="用 Windows 账户加密保存密钥" VerticalContentAlignment="Center"/>
+        <Expander x:Name="More" Header="文字整理" Margin="0,13,0,0">
           <Expander.Template>
             <ControlTemplate TargetType="Expander">
               <StackPanel>
-                <ToggleButton Content="{TemplateBinding Header}" Cursor="Hand" HorizontalAlignment="Left"
+                <ToggleButton x:Name="MoreToggle" Content="{TemplateBinding Header}" Foreground="{StaticResource Muted}" Cursor="Hand" HorizontalAlignment="Left"
                               IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                   <ToggleButton.Template>
                     <ControlTemplate TargetType="ToggleButton">
                       <StackPanel Background="Transparent" Orientation="Horizontal" Height="29">
                         <ContentPresenter VerticalAlignment="Center"/>
                         <Path x:Name="Arrow" Data="M1,1 L5,5 L9,1" Margin="9,2,0,0" VerticalAlignment="Center"
-                              Style="{StaticResource Glyph}" StrokeThickness="1.3"/>
+                              Style="{StaticResource Glyph}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3"/>
                       </StackPanel>
                       <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Data" Value="M1,5 L5,1 L9,5"/></Trigger>
@@ -90,7 +90,7 @@
               <PasswordBox x:Name="TextKey" AutomationProperties.Name="文字 API 密钥"/>
             </StackPanel>
             <StackPanel x:Name="TextOptions" Visibility="Collapsed">
-              <CheckBox x:Name="Automatic" Content="听写后自动发送草稿" Margin="0,14,0,0"/>
+              <CheckBox x:Name="Automatic" Foreground="{StaticResource Ink}" Content="听写后自动发送草稿" Margin="0,14,0,0"/>
               <TextBlock x:Name="TextHint" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,0" FontSize="12.5"/>
             </StackPanel>
           </StackPanel>

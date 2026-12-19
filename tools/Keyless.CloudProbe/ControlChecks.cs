@@ -39,7 +39,7 @@ internal static class ControlChecks
         finally { host.Close(); }
     }
 
-    private static async Task Hold(byte key, uint flags, int milliseconds)
+    internal static async Task Hold(byte key, uint flags, int milliseconds)
     {
         try
         {

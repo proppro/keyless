@@ -26,7 +26,12 @@ internal static class UiChecks
         {
             try
             {
-                if (args is ["--input"]) { await ControlChecks.RunAsync(); await InputChecks.Exercise(false); }
+                if (args is ["--input"])
+                {
+                    await ControlChecks.RunAsync();
+                    await InputChecks.Exercise(false);
+                    await CheckPushToTalk();
+                }
                 else await CheckAsync(args[0]);
                 status = 0;
             }
@@ -40,6 +45,29 @@ internal static class UiChecks
     public static void Require(bool value, string message)
     {
         if (!value) throw new InvalidOperationException(message);
+    }
+
+    private static async Task CheckPushToTalk()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var speech = new SyntheticSpeech { Source = "语音输入。" };
+            int captures = 0;
+            var shell = new CloudWindow(root.FullName, true, () => { captures++; return new TestCapture(); }, speech);
+            shell.Show();
+            shell.Activate();
+            await Task.Delay(250);
+            Require(shell.IsActive && shell.HoldHint.IsVisible && Keyless.App.Native.InputTarget.IsOwnWindow(),
+                "No simulated hold outside the test app");
+            await ControlChecks.Hold(0xA3, 1, 550);
+            for (int i = 0; i < 40 && !shell.Result.IsVisible; i++) await Task.Delay(50);
+            Require(captures == 1 && shell.Result.IsVisible && shell.Editor.Text == speech.Source,
+                "Right Ctrl did not deliver exactly one preview to the app");
+            Require(!root.EnumerateFiles().Any(), "Unexpected local recording, history or connection");
+            Console.WriteLine("Right Ctrl to app preview passed with synthetic audio and transcript.");
+        }
+        finally { root.Delete(true); }
     }
 
     private static async Task CheckAsync(string output)
@@ -61,10 +89,14 @@ internal static class UiChecks
             Show(first);
             Require(first.OpenAi.IsChecked == true && !first.WorkspaceRow.IsVisible && !first.More.IsExpanded &&
                 first.Persist.IsChecked != true, "Defaults not minimal");
+            var toggle = (System.Windows.Controls.Primitives.ToggleButton)first.More.Template.FindName("MoreToggle", first.More);
+            var chevron = (System.Windows.Shapes.Path)toggle.Template.FindName("Arrow", toggle);
+            Require(chevron.Stroke != null && chevron.IsVisible, "Text service disclosure is missing");
             Shot(first, output, "connection");
             first.SpeechKey.Password = "fake-key";
             first.Qwen.IsChecked = true;
-            first.More.IsExpanded = true;
+            toggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            Require(first.More.IsExpanded, "Text options cannot open");
             first.DeepSeek.IsChecked = true;
             first.UpdateLayout();
             Require(first.SpeechKey.Password.Length == 0 && first.WorkspaceRow.IsVisible && first.TextKeyRow.IsVisible, "Stale key");
