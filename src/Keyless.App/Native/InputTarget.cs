@@ -11,13 +11,13 @@ internal sealed class InputTarget : IDisposable
     private readonly nint _focus;
     private readonly uint _process;
     private readonly Task<int[]?> _identity;
-    private readonly TaskCompletionSource _stopWatching = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private FocusNotifications? _notifications;
     private volatile bool _lost;
     internal bool LostFocus => _lost;
     private bool _attempted;
     public CorrectionSource? Source { get; private set; }
 
-    // No live hook, COM reference or text is kept after delivery. The user must select
+    // No target hook, COM reference or text is kept after delivery. The user must select
     // the corrected sentence in the very same control and invoke the learning shortcut.
     internal sealed class CorrectionSource(nint window, nint focus, uint process, int[] identity)
     {
@@ -65,7 +65,7 @@ internal sealed class InputTarget : IDisposable
 
     public void Dispose()
     {
-        _stopWatching.TrySetResult();
+        if (_notifications != null) _notifications.Changed -= LoseFocus;
         if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
         if (_focusHook != 0) UnhookWinEvent(_focusHook);
         GC.KeepAlive(_observer);
@@ -205,51 +205,62 @@ internal sealed class InputTarget : IDisposable
         return element.GetRuntimeId() is { Length: > 0 } id ? id : null;
     }
 
-    // WPF controls can share an HWND and emit only UI Automation notifications. Even
-    // a switch away and back between two timer ticks must invalidate this session.
-    // Subscribe and unsubscribe on the same background MTA, never on the dispatcher.
-    internal static Action<string>? ProbeTiming { get; set; }
-    private async Task<int[]?> WatchFocusAsync()
+    // WPF controls may share an HWND. A rapid switch away and back must still revoke delivery.
+    // UI Automation serializes subscription changes system-wide. Repeated registration/removal
+    // can stall for seconds. Share one lazy, data-free signal until disconnect or shutdown.
+    // Only active InputTarget instances subscribe. Never access the event sender or its text.
+    private sealed class FocusNotifications
     {
-        if (_window == 0 || _focus == 0 || _process == 0) return null;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        void Mark(string stage) => ProbeTiming?.Invoke($"UIA {stage} after {clock.ElapsedMilliseconds} ms.");
-        var ready = new TaskCompletionSource<int[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = Task.Factory.StartNew(() =>
+        public event Action? Changed;
+        private readonly TaskCompletionSource<bool> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<bool> Ready => _ready.Task;
+
+        public FocusNotifications() =>
+            _ = Task.Factory.StartNew(Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        private void Run()
         {
-            AutomationFocusChangedEventHandler changed = (_, _) => _lost = true;
+            AutomationFocusChangedEventHandler changed = (_, _) => Changed?.Invoke();
             try
             {
-                if (_stopWatching.Task.IsCompleted) return;
-                Mark("subscribing");
                 Automation.AddAutomationFocusChangedEventHandler(changed);
                 try
                 {
-                    Mark("subscribed");
-                    var id = Identify();
-                    Mark(id == null ? "no editable target" : "verified");
-                    ready.TrySetResult(id);
-                    if (id != null) _stopWatching.Task.GetAwaiter().GetResult();
+                    _ready.TrySetResult(true);
+                    _stop.Task.GetAwaiter().GetResult();
                 }
-                finally
-                {
-                    Mark("removing");
-                    Automation.RemoveAutomationFocusChangedEventHandler(changed);
-                    Mark("removed");
-                }
+                finally { Automation.RemoveAutomationFocusChangedEventHandler(changed); }
             }
-            catch (Exception ex) { Mark(ex.GetType().Name); }
-            finally { ready.TrySetResult(null); }
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        // A cold out-of-process UI provider can take longer than a same-process control.
-        // Capture stays in memory until the subscription and positive identity check complete.
-        try { return await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(2500)); }
-        catch (TimeoutException)
-        {
-            Mark("timeout");
-            _stopWatching.TrySetResult();
-            return null;
+            catch (Exception) { _ready.TrySetResult(false); }
         }
+
+        public void Stop() => _stop.TrySetResult();
+    }
+
+    // Creation, target teardown and disconnect are serialized by the UI dispatcher.
+    private static FocusNotifications? _shared;
+    public static void StopFocusNotifications()
+    {
+        _shared?.Stop();
+        _shared = null;
+    }
+
+    private void LoseFocus() => _lost = true;
+
+    private async Task<int[]?> WatchFocusAsync()
+    {
+        if (_window == 0 || _focus == 0 || _process == 0) return null;
+        if (_shared == null || _shared.Ready.IsCompletedSuccessfully && !_shared.Ready.Result)
+            _shared = new FocusNotifications();
+        _notifications = _shared;
+        _notifications.Changed += LoseFocus;
+        try
+        {
+            if (!await _notifications.Ready.WaitAsync(TimeSpan.FromMilliseconds(750)) || _lost) return null;
+            return await IdentifyAsync();
+        }
+        catch (TimeoutException) { return null; }
     }
 
     private async Task<int[]?> IdentifyAsync()

@@ -30,7 +30,6 @@ internal static class UiChecks
                 else if (args is ["--idle"]) await MeasureIdle();
                 else if (args is ["--input"])
                 {
-                    Keyless.App.Native.InputTarget.ProbeTiming = Console.WriteLine;
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
                     await CheckPushToTalk();
@@ -39,7 +38,7 @@ internal static class UiChecks
                 status = 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); }
-            finally { app.Shutdown(); }
+            finally { Keyless.App.Native.InputTarget.StopFocusNotifications(); app.Shutdown(); }
         };
         app.Run();
         return status;
@@ -125,24 +124,7 @@ internal static class UiChecks
                 Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
                     "No simulated hold outside the dedicated recipient");
                 await ControlChecks.Hold(0xA3, 1, 850);
-                await Task.Delay(2200);
-                Console.WriteLine($"External check: captures={captures}, ASR starts={speech.Calls}, status={shell.Notice.Text}, preview changed={shell.Editor.Text != "语音输入。"}, input active={shell.StopIcon.IsVisible}.");
-                if (child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow() && !child.HasExited)
-                {
-                    using var target = Keyless.App.Native.InputTarget.Capture();
-                    var eligible = await target.CanStartOnlineAsync();
-                    var current = await target.StillEditableAsync();
-                    Console.WriteLine($"Second focus check on test recipient: eligible={eligible} current={current} lost={target.LostFocus}");
-                    await Task.Run(() =>
-                    {
-                        var element = System.Windows.Automation.AutomationElement.FocusedElement;
-                        if (element?.Current.ProcessId == child.Id)
-                        {
-                            var password = element.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsPasswordProperty, true);
-                            Console.WriteLine($"Test recipient type {element.Current.ControlType.ProgrammaticName}, password flag {password}, keyboard focus {element.Current.HasKeyboardFocus}");
-                        }
-                    });
-                }
+                Console.WriteLine($"External check: captures={captures}, ASR starts={speech.Calls}, status={shell.Notice.Text}.");
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
                     $"Unexpected external delivery or retention. Captures {captures}. {shell.Notice.Text}");

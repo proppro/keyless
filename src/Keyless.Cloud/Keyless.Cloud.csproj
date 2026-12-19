@@ -3,7 +3,6 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Keyless</AssemblyName>
     <PackageId>Keyless.Cloud</PackageId>
     <RootNamespace>Keyless.App</RootNamespace>
@@ -16,8 +15,6 @@
     <Desktop>../Keyless.App</Desktop>
   </PropertyGroup>
   <ItemGroup>
-    <Using Remove="System.Drawing" />
-    <Using Remove="System.Windows.Forms" />
     <Using Include="System.IO" />
     <InternalsVisibleTo Include="Keyless.CloudProbe" />
     <ProjectReference Include="../Keyless.Core/Keyless.Core.csproj" />

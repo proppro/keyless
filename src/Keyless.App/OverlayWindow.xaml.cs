@@ -5,7 +5,6 @@ using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Keyless.App.Native;
-using Screen = System.Windows.Forms.Screen;
 
 namespace Keyless.App;
 
@@ -133,7 +132,15 @@ public partial class OverlayWindow : Window
 
     private void Present()
     {
-        var area = Screen.FromHandle(InputTarget.GetForegroundWindow()).WorkingArea;
+        var monitor = MonitorFromWindow(InputTarget.GetForegroundWindow(), 2); // nearest display
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info))
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Show();
+            return;
+        }
+        var area = info.Work;
         var window = new WindowInteropHelper(this).EnsureHandle();
         // Monitor work areas are physical pixels. Position twice to account for per-monitor DPI changes.
         Position();
@@ -143,7 +150,7 @@ public partial class OverlayWindow : Window
         void Position()
         {
             var scale = Math.Max(1, GetDpiForWindow(window) / 96d);
-            var x = area.Left + (area.Width - Width * scale) / 2;
+            var x = area.Left + (area.Right - area.Left - Width * scale) / 2;
             var y = area.Bottom - (Height + 22) * scale;
             SetWindowPos(window, -1, (int)x, (int)y, 0, 0, 0x0001 | 0x0010);
         }
@@ -156,6 +163,16 @@ public partial class OverlayWindow : Window
         Cancel?.Invoke();
     }
     private void OpenClick(object sender, RoutedEventArgs e) => Open?.Invoke();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ScreenRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo { public uint Size; public ScreenRect Monitor, Work; public uint Flags; }
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint window, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtr(nint window, int index);

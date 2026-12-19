@@ -241,6 +241,7 @@ public partial class CloudWindow : Window
             if (MessageBox.Show(this, "从这台电脑删除本版保存的千问密钥？", "Keyless",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             _connections.Write(null);
+            InputTarget.StopFocusNotifications();
             _connection = null;
             _speech = null;
             _tray?.Dispose();
@@ -371,6 +372,7 @@ public partial class CloudWindow : Window
             End(true);
             _control.Dispose();
             _hotkeys?.Dispose();
+            if (_shell) InputTarget.StopFocusNotifications();
             _overlay?.Close();
             _tray?.Dispose();
         }
