@@ -206,8 +206,71 @@ public class OnlineTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(2)));
     }
 
+    [Fact]
+    public async Task ConnectionChecksTheModelWithoutSendingAudio()
+    {
+        var socket = new ScriptedSocket();
+        await new QwenRealtime(socket, false, cleanSpeech: true).VerifyAsync(default);
+        Assert.Empty(socket.Audio);
+        Assert.Equal(new[] { "run-task", "finish-task" }, socket.Commands);
+        Assert.Equal("qwen-audio-3.1-asr-flash-message", socket.Start.GetProperty("payload").GetProperty("model").GetString());
+        Assert.True(socket.Start.GetProperty("payload").GetProperty("parameters").GetProperty("disfluency_removal_enabled").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("AccessDenied", "权限")]
+    [InlineData("QuotaExceeded", "额度")]
+    [InlineData("ModelNotFound", "3.1")]
+    [InlineData("new-error", "未完成")]
+    public async Task ARejectedStartDoesNotSendAudioOrEchoServerDetails(string code, string hint)
+    {
+        var socket = new ScriptedSocket("reject", code);
+        var service = new QwenRealtime(socket, false, cleanSpeech: true);
+        var ex = await Assert.ThrowsAsync<OnlineSpeechException>(() =>
+            service.TranscribeAsync(Input().Read(), new(), WritingStyle.Natural, _ => Assert.Fail(), default));
+        Assert.DoesNotContain("sensitive", ex.Message);
+        Assert.Contains(hint, ex.Message);
+        Assert.Empty(socket.Audio);
+        Assert.Equal("run-task", Assert.Single(socket.Commands));
+    }
+
+    [Fact]
+    public async Task MessageCleanupIsNativeToOneAsrCallAndDoesNotSendDictionary()
+    {
+        var socket = new ScriptedSocket("heartbeat");
+        var service = new QwenRealtime(socket, shareWords: false, cleanSpeech: true);
+        var transcript = await service.TranscribeAsync(Input().Read(),
+            new Preferences { Words = [new("secret", "PrivateName")] }, WritingStyle.Natural, _ => { }, default);
+        Assert.Equal("欢迎使用 Keyless。", transcript);
+        Assert.Equal(new[] { "run-task", "finish-task" }, socket.Commands);
+        Assert.DoesNotContain("PrivateName", socket.Start.ToString());
+        var payload = socket.Start.GetProperty("payload");
+        Assert.Equal("asr", payload.GetProperty("task").GetString());
+        Assert.Equal("pcm", payload.GetProperty("parameters").GetProperty("format").GetString());
+        Assert.True(payload.GetProperty("parameters").GetProperty("disfluency_removal_enabled").GetBoolean());
+        Assert.Empty(payload.GetProperty("input").EnumerateObject());
+    }
+
+    [Fact]
+    public async Task ProbeRequiresAnAcknowledgementForItsOwnSession()
+    {
+        var socket = new ScriptedSocket("bad-ack");
+        await Assert.ThrowsAsync<OnlineSpeechException>(() => new QwenRealtime(socket, false).VerifyAsync(default));
+        Assert.Empty(socket.Audio);
+        Assert.Equal("run-task", Assert.Single(socket.Commands));
+    }
+
+    [Fact]
+    public async Task CancelBeforeConnectSendsNoCommands()
+    {
+        var socket = new ScriptedSocket();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new QwenRealtime(socket, false).VerifyAsync(new CancellationToken(true)));
+        Assert.Empty(socket.Commands);
+    }
+
     // Emulate a duplex server, including fragmented JSON and acknowledgements.
-    private sealed class ScriptedSocket(string problem = "") : WebSocket
+    private sealed class ScriptedSocket(string problem = "", string code = "") : WebSocket
     {
         private readonly Channel<(byte[] Data, bool End)> _events = Channel.CreateUnbounded<(byte[], bool)>();
         public TaskCompletionSource Commit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -247,8 +310,8 @@ public class OnlineTests
             {
                 var blob = JsonSerializer.SerializeToUtf8Bytes(new
                 {
-                    header = new { task_id = id, @event = name },
-                    payload = new { output = new { sentence = new { sentence_id = n, text, sentence_end = final } } }
+                    header = new { task_id = id, @event = name, error_code = code, error_message = "sensitive" },
+                    payload = new { output = new { sentence = new { sentence_id = n, text, sentence_end = final, heartbeat = n == 0 } } }
                 });
                 _events.Writer.TryWrite((blob[..12], false));
                 _events.Writer.TryWrite((blob[12..], true));
@@ -257,7 +320,10 @@ public class OnlineTests
             if (action == "run-task")
             {
                 Start = json;
+                if (problem == "reject") { Emit("task-failed"); return Task.CompletedTask; }
+                if (problem == "bad-ack") id = "unrelated";
                 Emit("task-started");
+                if (problem == "heartbeat") Emit("result-generated");
                 Emit("result-generated", 1, "欢迎试");
             }
             else

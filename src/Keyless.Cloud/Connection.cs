@@ -6,23 +6,13 @@ namespace Keyless.App;
 
 internal sealed class Connection
 {
-    public bool Qwen { get; init; }
-    public string Workspace { get; init; } = "";
-    public string SpeechKey { get; init; } = "";
-    public TextProvider Text { get; init; }
-    public string TextKey { get; init; } = "";
-    public bool Automatic { get; init; }
+    public required string Workspace { get; init; }
+    public required string SpeechKey { get; init; }
 
-    public ISpeechApi CreateSpeech() => Qwen ? new QwenRealtime(Workspace, SpeechKey, false) : new OpenAiSpeech(SpeechKey);
-    public OnlinePolish? CreatePolish() => Text == TextProvider.None ? null :
-        new OnlinePolish(Text, !Qwen && Text == TextProvider.OpenAI ? SpeechKey : TextKey);
-
-    public void Validate()
+    public QwenRealtime CreateSpeech()
     {
-        if (Workspace == null || SpeechKey == null || TextKey == null || !Enum.IsDefined(Text) ||
-            Text == TextProvider.None && Automatic) throw new InvalidDataException();
-        _ = CreateSpeech();
-        _ = CreatePolish();
+        if (Workspace == null || SpeechKey == null) throw new InvalidDataException();
+        return new QwenRealtime(Workspace, SpeechKey, shareWords: false, cleanSpeech: true);
     }
 }
 
@@ -30,9 +20,9 @@ internal sealed class ConnectionStore(string path)
 {
     public static bool StorageError(Exception e) => e is IOException or UnauthorizedAccessException or
         CryptographicException or InvalidDataException or ArgumentException or JsonException;
-    internal static byte[] Protect(byte[] bytes) =>
+    private static byte[] Protect(byte[] bytes) =>
         ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
-    internal static byte[] Unprotect(byte[] bytes) =>
+    private static byte[] Unprotect(byte[] bytes) =>
         ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser);
 
     public Connection? Read()
@@ -43,7 +33,7 @@ internal sealed class ConnectionStore(string path)
         try
         {
             var value = JsonSerializer.Deserialize<Connection>(bytes) ?? throw new InvalidDataException();
-            value.Validate();
+            _ = value.CreateSpeech();
             return value;
         }
         finally { Array.Clear(bytes); }
@@ -56,7 +46,7 @@ internal sealed class ConnectionStore(string path)
             if (File.Exists(path)) File.Delete(path);
             return;
         }
-        value.Validate();
+        _ = value.CreateSpeech();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value);

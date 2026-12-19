@@ -26,7 +26,9 @@ internal static class UiChecks
         {
             try
             {
-                if (args is ["--input"])
+                if (args is ["--recipient"]) await Recipient();
+                else if (args is ["--idle"]) await MeasureIdle();
+                else if (args is ["--input"])
                 {
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
@@ -45,6 +47,47 @@ internal static class UiChecks
     public static void Require(bool value, string message)
     {
         if (!value) throw new InvalidOperationException(message);
+    }
+
+    private static async Task MeasureIdle()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            new ConnectionStore(Path.Combine(root.FullName, "qwen.dat"))
+                .Write(new Connection { Workspace = "test", SpeechKey = "synthetic-key" });
+            var window = new CloudWindow(root.FullName, true, () => new TestCapture(), new SyntheticSpeech());
+            window.Show();
+            await Task.Delay(3000);
+            using var process = Process.GetCurrentProcess();
+            var before = process.TotalProcessorTime;
+            var watch = Stopwatch.StartNew();
+            await Task.Delay(6000);
+            process.Refresh();
+            double cpu = 100 * (process.TotalProcessorTime - before) / watch.Elapsed / Environment.ProcessorCount;
+            Console.WriteLine($"Configured probe (synthetic service): working set {process.WorkingSet64} private {process.PrivateMemorySize64} bytes, CPU {cpu:F3}% across {Environment.ProcessorCount} processors");
+        }
+        finally { root.Delete(true); }
+    }
+
+    // Dedicated child window for an actual external caret. Never interact with an existing application.
+    private const string Phrase = "明天检查 GitHub。";
+    private static async Task Recipient()
+    {
+        var box = new TextBox { Text = "前后" };
+        var host = new Window { Title = "Keyless test recipient", Content = box, Width = 330, Height = 120 };
+        host.Show();
+        host.Activate();
+        box.Focus();
+        box.CaretIndex = 1;
+        await Task.Delay(250);
+        Require(host.IsActive && box.IsKeyboardFocused, "Test recipient could not acquire focus");
+        Console.WriteLine("READY");
+        for (int i = 0; i < 160 && box.Text != "前" + Phrase + "后"; i++) await Task.Delay(50);
+        Require(box.Text == "前" + Phrase + "后", "External text did not arrive at the original caret");
+        await Task.Delay(200);
+        Require(box.Text == "前" + Phrase + "后", "Duplicate delivery");
+        host.Close();
     }
 
     private static async Task CheckPushToTalk()
@@ -66,6 +109,26 @@ internal static class UiChecks
                 "Right Ctrl did not deliver exactly one preview to the app");
             Require(!root.EnumerateFiles().Any(), "Unexpected local recording, history or connection");
             Console.WriteLine("Right Ctrl to app preview passed with synthetic audio and transcript.");
+            speech.Source = "明天检查github。";
+            using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recipient")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+            })!;
+            try
+            {
+                Require(await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)) == "READY",
+                    "No target ready");
+                child.Refresh();
+                Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
+                    "No simulated hold outside the dedicated recipient");
+                await ControlChecks.Hold(0xA3, 1, 850);
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+                Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
+                    $"Unexpected external delivery or retention. Captures {captures}. {shell.Notice.Text}");
+                Require(!root.EnumerateFiles().Any(), "External dictation wrote a file");
+                Console.WriteLine("Right Ctrl to external caret passed with fake audio and service, no history.");
+            }
+            finally { if (!child.HasExited) child.Kill(); }
         }
         finally { root.Delete(true); }
     }
@@ -76,78 +139,92 @@ internal static class UiChecks
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var start = new CloudWindow(root.FullName, false);
+            var store = new ConnectionStore(Path.Combine(root.FullName, "qwen.dat"));
+            var legacy = Path.Combine(root.FullName, "api.dat");
+            File.WriteAllText(legacy, "ignored-legacy-fixture");
+            int checks = 0;
+            bool reject = true;
+            var start = new CloudWindow(root.FullName, false,
+                input: () => throw new InvalidOperationException("Microphone opened in setup"),
+                verify: (api, _) =>
+                {
+                    checks++;
+                    Require(api.Workspace == "ws-test" && !api.ShareWords, "Unexpected workspace or dictionary upload");
+                    return reject ? Task.FromException(new OnlineSpeechException("模拟验证失败")) : Task.CompletedTask;
+                });
             Show(start);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(start.Setup.IsVisible && !start.HoldHint.IsVisible && !start.Result.IsVisible, "Missing onboarding");
-            var process = Process.GetCurrentProcess();
-            process.Refresh();
-            Console.WriteLine($"Test process after first layout: working set {process.WorkingSet64} private {process.PrivateMemorySize64} bytes");
-            Shot(start, output, "welcome");
-            var config = new ConnectionStore(Path.Combine(root.FullName, "api.dat"));
-            var first = new ConnectionWindow(config, null, false);
-            Show(first);
-            Require(first.OpenAi.IsChecked == true && !first.WorkspaceRow.IsVisible && !first.More.IsExpanded &&
-                first.Persist.IsChecked != true, "Defaults not minimal");
-            var toggle = (System.Windows.Controls.Primitives.ToggleButton)first.More.Template.FindName("MoreToggle", first.More);
-            var chevron = (System.Windows.Shapes.Path)toggle.Template.FindName("Arrow", toggle);
-            Require(chevron.Stroke != null && chevron.IsVisible, "Text service disclosure is missing");
-            Shot(first, output, "connection");
-            first.SpeechKey.Password = "fake-key";
-            first.Qwen.IsChecked = true;
-            toggle.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
-            Require(first.More.IsExpanded, "Text options cannot open");
-            first.DeepSeek.IsChecked = true;
-            first.UpdateLayout();
-            Require(first.SpeechKey.Password.Length == 0 && first.WorkspaceRow.IsVisible && first.TextKeyRow.IsVisible, "Stale key");
-            first.TextKey.Password = "fake-key";
-            first.Automatic.IsChecked = true;
-            first.Gpt.IsChecked = true;
-            Require(first.TextKey.Password.Length == 0 && first.Automatic.IsChecked == false, "Stale text key or permission");
-            Shot(first, output, "advanced");
-            first.Close();
+            Require(start.Setup.IsVisible && !start.HoldHint.IsVisible && !start.Result.IsVisible &&
+                !start.Settings.IsVisible && !start.Back.IsVisible, "Setup is not minimal");
+            Shot(start, output, "connection");
+            await start.VerifyAndSaveAsync();
+            start.SpeechKey.Password = "synthetic-key";
+            start.Workspace.Text = "invalid.example";
+            await start.VerifyAndSaveAsync();
+            Require(checks == 0 && start.Warning.IsVisible && store.Read() == null, "Invalid configuration submitted");
+            start.Workspace.Text = "ws-test";
+            await start.VerifyAndSaveAsync();
+            Require(checks == 1 && start.Setup.IsVisible && start.Warning.Text.Contains("失败") &&
+                store.Read() == null, "Failed verification persisted credentials");
+            reject = false;
+            await start.VerifyAndSaveAsync();
+            Require(checks == 2 && start.HoldHint.IsVisible && start.SpeechKey.Password.Length == 0,
+                "Successful verification did not arm the app");
+            Require(store.Read()?.SpeechKey == "synthetic-key", "DPAPI did not round trip");
+            Require(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root.FullName, "qwen.dat"))).Contains("synthetic-key"), "Unprotected key");
+            Require(File.ReadAllText(legacy) == "ignored-legacy-fixture", "Legacy credentials changed");
+            start.ShowSetup();
+            start.Workspace.Text = "other";
+            await start.VerifyAndSaveAsync();
+            Require(checks == 2 && store.Read()?.Workspace == "ws-test" && start.Warning.IsVisible, "Reused key across workspaces");
             start.Close();
-            Require(!root.EnumerateFiles().Any(), "Disconnected app wrote preferences");
-            config.Write(new Connection { SpeechKey = "synthetic-key" });
-            Require(config.Read()?.SpeechKey == "synthetic-key", "DPAPI did not round trip");
-            Require(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root.FullName, "api.dat"))).Contains("synthetic-key"), "Unprotected key");
             var connected = new CloudWindow(root.FullName, false);
             Show(connected);
             Require(connected.HoldHint.IsVisible && !connected.Setup.IsVisible, "Saved credentials not loaded");
             Shot(connected, output, "ready");
             connected.Close();
-            config.Write(null);
-            Require(config.Read() == null, "Disconnect did not clear credentials");
+            store.Write(null);
+            Require(store.Read() == null, "Disconnect did not clear credentials");
 
-            var library = new LibraryStore(new PreferencesStore(Path.Combine(root.FullName, "settings.json")).LibraryPath,
-                ConnectionStore.Protect, ConnectionStore.Unprotect);
-            library.Save(new PersonalLibrary().Remember("这个稍后讨论。", "晚些时候再聊。", Scene.General, WritingStyle.Natural));
-            var speech = new SyntheticSpeech();
+            var blocked = new CloudWindow(root.FullName, false, verify: (_, ct) => Task.Delay(Timeout.Infinite, ct));
+            Show(blocked);
+            blocked.Workspace.Text = "ws-test";
+            blocked.SpeechKey.Password = "synthetic-key";
+            var verification = blocked.VerifyAndSaveAsync();
+            Require(!blocked.Submit.IsEnabled, "Duplicate verification allowed");
+            blocked.Close();
+            await verification.WaitAsync(TimeSpan.FromSeconds(2));
+            Require(store.Read() == null, "Closed dialog wrote credentials");
+
+            var prefs = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
+            var words = new WordRule[] { new("无建", "无键"), new("百练", "百炼") };
+            prefs.Save(new Preferences { Words = words, Style = WritingStyle.Verbatim });
+            File.WriteAllText(prefs.LibraryPath, "ignored-history-fixture");
+            var dictionary = new WordsWindow(words, _ => null);
+            Show(dictionary);
+            Require(dictionary.WordList.Items.Count == 2, "Existing dictionary was not shown");
+            Shot(dictionary, output, "dictionary");
+            dictionary.Close();
+
+            var speech = new SyntheticSpeech { Source = "无建支持中英文输入。" };
             TestCapture? microphone = null;
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
             Show(window);
             var recording = window.BeginAsync(false);
             await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Require(window.StopIcon.IsVisible && !window.Settings.IsEnabled, "Recording UI not visible");
-            await Task.Delay(200);
+            await Task.Delay(240);
             Shot(window, output, "listening");
             window.End(false);
             await recording.WaitAsync(TimeSpan.FromSeconds(5));
-            Require(window.Result.IsVisible && window.Editor.Text == "明天下午四点开会。" && window.Raw.IsVisible, "Correction lost");
+            Require(window.Result.IsVisible && window.Editor.Text == "无键支持中英文输入。", "User dictionary lost");
             Require(microphone?.Disposed == true, "Capture leaked");
-            Shot(window, output, "correction");
 
-            speech.Source = "这个稍后讨论。";
-            var saved = window.BeginAsync(false);
-            window.End(false);
-            await saved.WaitAsync(TimeSpan.FromSeconds(5));
-            Require(window.Editor.Text == "晚些时候再聊。" && window.Raw.Text == speech.Source && window.Reason.IsVisible, "Memory was not scoped");
-            Shot(window, output, "memory");
             speech.Source = "用 codex 看一下 github 上的 api 文档。";
             var example = window.BeginAsync(false);
             window.End(false);
             await example.WaitAsync(TimeSpan.FromSeconds(5));
-            Require(window.Editor.Text.Contains("GitHub") && !window.Raw.IsVisible, "Missing technical terms");
+            Require(window.Editor.Text.Contains("GitHub") && window.Editor.Text.Contains("Codex"), "Missing technical terms");
             Shot(window, output, "result");
             window.Editor.Text = "保留手改";
             var cancelled = window.BeginAsync(false);
@@ -159,15 +236,11 @@ internal static class UiChecks
             var error = window.BeginAsync(false);
             window.End(false);
             await error.WaitAsync(TimeSpan.FromSeconds(5));
-            Require(window.Editor.Text == "保留手改" && window.Notice.Text.Contains("失败") && library.Load().History.Length == 0,
-                "Failure triggered a fallback, changed draft or retained history");
+            Require(window.Editor.Text == "保留手改" && window.Notice.Text.Contains("失败") &&
+                File.ReadAllText(prefs.LibraryPath) == "ignored-history-fixture",
+                "Failure changed draft or history");
             window.Close();
-            var management = new LibraryWindow(library.Load(), false, _ => true, WritingStyle.Natural);
-            Show(management);
-            Require(management.Records.Items.Count == 1, "Missing saved memory");
-            Shot(management, output, "library");
-            management.Close();
-            Console.WriteLine("Cloud UI checks passed. No physical microphone, external requests or private examples used.");
+            Console.WriteLine("Qwen UI checks passed without a physical microphone or live API.");
         }
         finally { root.Delete(true); }
     }
@@ -199,17 +272,18 @@ internal static class UiChecks
     private sealed class SyntheticSpeech : ISpeechApi
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal string Source = "明天下午三点，不对，四点开会。";
+        internal string Source = "";
         internal bool Fail;
         public async Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences preferences,
             WritingStyle style, Action<string> preview, CancellationToken token)
         {
+            Require(preferences.Words.Length == 0 && style == WritingStyle.Natural, "Legacy style or vocabulary sent");
             await foreach (var frame in frames.WithCancellation(token))
             {
                 Started.TrySetResult();
                 preview("明天下午");
             }
-            if (Fail) throw new SpeechApiException("识别失败");
+            if (Fail) throw new OnlineSpeechException("识别失败");
             return Source;
         }
     }

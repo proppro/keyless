@@ -2,14 +2,27 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:Keyless.App"
-    Title="Keyless" Style="{StaticResource Frame}" Width="476" Height="316" ResizeMode="CanMinimize"
+    Title="Keyless" Style="{StaticResource Frame}" Width="420" Height="314" ResizeMode="CanMinimize"
     WindowStartupLocation="CenterScreen" PreviewKeyDown="KeyPressed">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="56" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    <WindowChrome CaptionHeight="52" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <SolidColorBrush x:Key="Graphite" Color="#191A20"/>
-    <SolidColorBrush x:Key="Quiet" Color="#767782"/>
+    <SolidColorBrush x:Key="Quiet" Color="#676877"/>
+    <Style x:Key="Field" TargetType="Border">
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#FAFAFC"/>
+      <Setter Property="BorderBrush" Value="#E7E7ED"/>
+      <Style.Triggers>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+          <Setter Property="BorderBrush" Value="#8973DF"/>
+          <Setter Property="Background" Value="White"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Width" Value="32"/><Setter Property="Padding" Value="0"/>
       <Setter Property="Foreground" Value="#72737E"/>
@@ -32,7 +45,7 @@
   </Window.Resources>
   <Border Background="#FEFEFF" BorderBrush="#E7E7EC" BorderThickness="1">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid Margin="21,0,12,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Path Stroke="#25252F" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.7" VerticalAlignment="Center"
@@ -40,23 +53,22 @@
           <TextBlock Text="Keyless" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="17" Foreground="#1A1B20" Margin="9,0,0,2"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
-          <Button x:Name="Settings" Style="{StaticResource IconButton}" Click="MenuClick" AutomationProperties.Name="设置" ToolTip="设置">
+          <Button x:Name="Help" Click="HelpClick" FontSize="12" ToolTip="打开阿里云百炼官方文档">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="获取密钥"/>
+              <Path Margin="6,1,0,0" Style="{StaticResource Line}" Data="M1,8 L8,1 M2,1 H8 V7"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="Back" Visibility="Collapsed" Click="BackClick" Content="返回"/>
+
+          <Button x:Name="Settings" Visibility="Collapsed" Style="{StaticResource IconButton}" Click="MenuClick" AutomationProperties.Name="设置" ToolTip="设置">
             <Path Style="{StaticResource Line}" Data="M1,5 H4 M8,5 H17 M4,5 A2,2 0 1 1 8,5 A2,2 0 1 1 4,5 M1,13 H10 M14,13 H17 M10,13 A2,2 0 1 1 14,13 A2,2 0 1 1 10,13"/>
             <Button.ContextMenu>
               <ContextMenu>
-                <MenuItem Header="语音服务…" Click="Connect"/>
-                <MenuItem Header="写作风格">
-                  <MenuItem Header="自然" x:Name="Natural" Click="ChangeStyle"/>
-                  <MenuItem Header="原话" x:Name="Original" Click="ChangeStyle"/>
-                  <MenuItem Header="聊天" x:Name="Chat" Click="ChangeStyle"/>
-                  <Separator/>
-                  <MenuItem Header="按应用调整" x:Name="ByApp" Click="ToggleScene"/>
-                </MenuItem>
-                <MenuItem Header="只在这里预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
-                <Separator/>
+                <MenuItem Header="千问连接…" Click="Connect"/>
                 <MenuItem Header="个人词典…" Click="Words"/>
-                <MenuItem Header="个人记忆…" Click="Memory"/>
-                <MenuItem Header="听写历史…" Click="History"/>
+                <MenuItem Header="仅预览" x:Name="PreviewOnly" Click="SwitchDelivery"/>
+                <MenuItem Header="断开并删除密钥…" Click="Disconnect"/>
                 <Separator/>
                 <MenuItem Header="退出 Keyless" Click="ExitApp"/>
               </ContextMenu>
@@ -67,10 +79,52 @@
           </Button>
         </StackPanel>
       </Grid>
-      <Grid Grid.Row="1" x:Name="Home">
-        <Grid.RowDefinitions><RowDefinition Height="161"/><RowDefinition Height="47"/><RowDefinition/></Grid.RowDefinitions>
-        <local:Signal x:Name="Signal" IsHitTestVisible="False" Margin="15,10,15,0"/>
-        <Button x:Name="Mic" Width="82" Height="82" Margin="0,10,0,0" Click="Listen"
+      <Grid Grid.Row="1" x:Name="Setup" Margin="25,9,25,22">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="27"/><RowDefinition Height="40"/><RowDefinition Height="16"/>
+          <RowDefinition Height="27"/><RowDefinition Height="40"/><RowDefinition/><RowDefinition Height="46"/>
+        </Grid.RowDefinitions>
+        <DockPanel>
+          <TextBlock x:Name="StoredHint" Foreground="{StaticResource Muted}" FontSize="12" DockPanel.Dock="Right"
+                     Text="留空沿用" Visibility="Collapsed"/>
+          <TextBlock Text="千问 API Key" Foreground="{StaticResource Graphite}" FontWeight="Medium"/>
+        </DockPanel>
+        <Border Style="{StaticResource Field}" Grid.Row="1">
+          <PasswordBox x:Name="SpeechKey" MaxLength="2048" BorderThickness="0" Background="Transparent" Padding="11,0"
+                       VerticalContentAlignment="Center" AutomationProperties.Name="千问 API Key">
+            <PasswordBox.Template>
+              <ControlTemplate TargetType="PasswordBox">
+                <Border Background="{TemplateBinding Background}">
+                  <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                </Border>
+              </ControlTemplate>
+            </PasswordBox.Template>
+          </PasswordBox>
+        </Border>
+        <StackPanel Grid.Row="3" Orientation="Horizontal">
+          <TextBlock Text="业务空间 ID" Foreground="{StaticResource Graphite}" FontWeight="Medium"/>
+          <TextBlock Text="北京地域" Margin="9,1,0,0" Foreground="{StaticResource Muted}" FontSize="12"/>
+        </StackPanel>
+        <Border Style="{StaticResource Field}" Grid.Row="4">
+          <TextBox x:Name="Workspace" BorderThickness="0" Background="Transparent" Padding="11,0" MaxLength="63"
+                   VerticalContentAlignment="Center" AutomationProperties.Name="北京地域业务空间 ID"/>
+        </Border>
+        <DockPanel Grid.Row="6">
+          <Button DockPanel.Dock="Right" x:Name="Submit" Content="连接" MinWidth="94" Click="SubmitClick"
+                  Style="{StaticResource Primary}" Background="{StaticResource Graphite}" IsDefault="True"/>
+          <Grid Margin="0,0,10,0" VerticalAlignment="Center">
+            <TextBlock x:Name="Privacy" FontSize="12" LineHeight="19" Foreground="{StaticResource Quiet}">
+              <Run Text="语音实时发送至千问，按量计费"/><LineBreak/><Run Text="密钥由 Windows 在本机加密保存"/>
+            </TextBlock>
+            <TextBlock x:Name="Warning" Foreground="{StaticResource Alert}" FontSize="12.5" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed"/>
+          </Grid>
+        </DockPanel>
+      </Grid>
+      <Grid Grid.Row="1" x:Name="Home" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="163"/><RowDefinition Height="47"/><RowDefinition/></Grid.RowDefinitions>
+        <local:Signal x:Name="Signal" IsHitTestVisible="False" Margin="12,10,12,0"/>
+        <Button x:Name="Mic" Width="76" Height="76" Margin="0,10,0,0" Click="Listen"
                 Background="{StaticResource ButtonFill}" AutomationProperties.Name="开始听写" ToolTip="点击开始或结束听写">
           <Button.Template>
             <ControlTemplate TargetType="Button">
@@ -100,12 +154,6 @@
           </Grid>
         </Button>
         <Grid Grid.Row="1">
-          <Button x:Name="Setup" Click="Connect" HorizontalAlignment="Center" Foreground="#363743" AutomationProperties.Name="连接语音服务">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="连接语音服务" FontSize="14"/>
-              <Path Style="{StaticResource Line}" Margin="10,1,0,0" Data="M0,5 H12 M7,0 L12,5 L7,10"/>
-            </StackPanel>
-          </Button>
           <StackPanel x:Name="HoldHint" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
             <TextBlock Foreground="{StaticResource Quiet}" Text="按住" VerticalAlignment="Center"/>
             <Border Background="#F5F5F8" BorderBrush="#E5E5EB" BorderThickness="1,1,1,2" CornerRadius="6" Padding="9,3" Margin="8,0">
@@ -118,15 +166,12 @@
         </Grid>
         <Button Grid.Row="2" x:Name="Cancel" Visibility="Collapsed" Content="取消   Esc" Click="CancelClick" HorizontalAlignment="Center" FontSize="12"/>
       </Grid>
-      <Grid x:Name="Result" Visibility="Collapsed" Grid.Row="1" Margin="22,4,22,20">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="48"/></Grid.RowDefinitions>
-        <TextBlock x:Name="Reason" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed" FontSize="12.5" Foreground="#6454C8"/>
-        <TextBox Grid.Row="1" x:Name="Editor" TextChanged="Edited" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                 Foreground="{StaticResource Graphite}" FontSize="19" TextBlock.LineHeight="31" Padding="0,4" VerticalContentAlignment="Top"
+      <Grid x:Name="Result" Visibility="Collapsed" Grid.Row="1" Margin="22,8,22,20">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="50"/></Grid.RowDefinitions>
+        <TextBox x:Name="Editor" TextChanged="Edited" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+                 Foreground="{StaticResource Graphite}" FontSize="18" TextBlock.LineHeight="29" Padding="0,3" VerticalContentAlignment="Top"
                  AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="听写结果"/>
-        <TextBox x:Name="Raw" IsReadOnly="True" Visibility="Collapsed" Grid.Row="2" MaxHeight="75" TextWrapping="Wrap" Padding="0,5"
-                 BorderThickness="0" FontSize="13" Foreground="{StaticResource Quiet}" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="识别原话"/>
-        <DockPanel Grid.Row="3" LastChildFill="False" Margin="0,7,0,0">
+        <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,7,0,0">
           <Button x:Name="Again" Click="Listen" Width="40" Height="40" Padding="0" Background="{StaticResource Graphite}" Style="{StaticResource Primary}" ToolTip="再次听写" AutomationProperties.Name="再次听写">
             <Path Data="{StaticResource MicShape}" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
           </Button>
@@ -136,21 +181,10 @@
               <TextBlock x:Name="CopyLabel" Text="复制" Margin="6,0,0,0"/>
             </StackPanel>
           </Button>
-          <Button x:Name="Actions" Click="MenuClick" Style="{StaticResource IconButton}" DockPanel.Dock="Right" Margin="0,0,8,0" ToolTip="更多" AutomationProperties.Name="更多">
-            <Path Stroke="#545460" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,1 h.1 M7,1 h.1 M13,1 h.1"/>
-            <Button.ContextMenu>
-              <ContextMenu>
-                <MenuItem Header="显示原话" x:Name="ShowRaw" Click="ToggleRaw"/>
-                <MenuItem Header="记住这句…" x:Name="RememberItem" Click="Remember"/>
-                <MenuItem Header="整理" x:Name="PolishItem" Click="PolishManually"/>
-                <Separator/>
-                <MenuItem Header="清空" Click="ClearResult"/>
-              </ContextMenu>
-            </Button.ContextMenu>
-          </Button>
+          <Button x:Name="Clear" Content="清空" Click="ClearResult" DockPanel.Dock="Right" Margin="0,0,6,0"/>
         </DockPanel>
       </Grid>
-      <Border x:Name="Toast" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,7"
+      <Border x:Name="Toast" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12,0,12,70"
               Padding="11,6" Background="#F7F6FD" Visibility="Collapsed" CornerRadius="8" MouseLeftButtonDown="DismissToast">
         <TextBlock x:Name="Notice" FontSize="12" Foreground="#564997" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
       </Border>

@@ -5,7 +5,7 @@ public enum HoldAction { None, Start, Finish, Cancel }
 /// <summary>One edge per hold. Ordinary Ctrl shortcuts must not open the microphone.</summary>
 public sealed class RightControlGesture
 {
-    public const int HoldMilliseconds = 160;
+    public const int HoldMilliseconds = 120;
     private enum Phase { Ready, Pending, Recording, Blocked }
     private Phase _phase = Phase.Blocked;
     private long _pressed;

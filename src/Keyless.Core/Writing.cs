@@ -113,6 +113,10 @@ public sealed partial class Writing
         return false;
     }
 
+    // A cloud transcript already includes punctuation and disfluency decisions.
+    // Only apply the dictionary and English spacing, never interpret a spoken command.
+    public string ApplyDictionary(string transcript) => ReplaceWords(transcript.Trim(), spaceTerms: true);
+
     public string Format(string transcript, WritingStyle style, bool cleanSpeech = true, bool spaceTerms = false)
     {
         var text = transcript.Trim();

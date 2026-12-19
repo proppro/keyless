@@ -25,6 +25,8 @@ models/
 settings.json
 api.dat
 api.dat.*.tmp
+qwen.dat
+qwen.dat.*.tmp
 *.personal.dat
 *.personal.dat.*.tmp
 Keyless-examples*.jsonl

@@ -25,6 +25,7 @@ public partial class App : Application
         var window = new CloudWindow(Path.Combine(Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData), "Keyless"), true);
         MainWindow = window;
+        window.Closed += (_, _) => Shutdown();
         _listener = ThreadPool.RegisterWaitForSingleObject(_single, (_, _) =>
             Dispatcher.InvokeAsync(window.Restore), null, Timeout.Infinite, false);
         window.Show();

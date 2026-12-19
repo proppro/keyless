@@ -29,7 +29,7 @@ public partial class CloudWindow
     private void Listen(object sender, RoutedEventArgs e)
     {
         if (_run != null) End(_run.Stopped.IsRunning);
-        else if (_speech == null) ShowConnection();
+        else if (_speech == null) ShowSetup();
         else _ = BeginAsync(false);
     }
 
@@ -38,7 +38,7 @@ public partial class CloudWindow
     private void BeginDisplay(bool external)
     {
         Notify("");
-        _overlay.Dismiss();
+        _overlay?.Dismiss();
         Result.Visibility = MicIcon.Visibility = HoldHint.Visibility = Setup.Visibility = Visibility.Collapsed;
         Home.Visibility = StopIcon.Visibility = Status.Visibility = Cancel.Visibility = Visibility.Visible;
         Status.Text = "正在听…";
@@ -48,7 +48,7 @@ public partial class CloudWindow
         Settings.IsEnabled = false;
         _hotkeys?.SetCancel(true);
         Cancel.Content = _hotkeys?.CanCancel == true ? "取消   Esc" : "取消";
-        if (external) _overlay.Begin();
+        if (external) Overlay.Begin();
         _timer.Start();
     }
 
@@ -66,7 +66,7 @@ public partial class CloudWindow
         AutomationProperties.SetName(Mic, "取消");
         StopIcon.Visibility = Visibility.Collapsed;
         BusyIcon.Visibility = Visibility.Visible;
-        if (run.Target != null) _overlay.ShowProcessing();
+        if (run.Target != null) Overlay.ShowProcessing();
     }
 
     private void Tick(object? sender, EventArgs e)
@@ -76,51 +76,50 @@ public partial class CloudWindow
         if (run.Target?.LostFocus == true) run.Fault = "输入位置已改变，已取消";
         else if (run.Stopped.IsRunning)
         {
-            if (run.Stopped.Elapsed.TotalSeconds > 40) run.Fault = "识别超时，请重试";
+            if (run.Stopped.Elapsed.TotalSeconds > 12) run.Fault = "识别超时，请重试";
             else if (!run.Input.CaptureEnded && run.Stopped.Elapsed.TotalSeconds > 5) run.Fault = "麦克风未能正常结束";
         }
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
-        if (run.Target != null) _overlay.UpdateLevel(run.Input.Level, run.Clock.Elapsed.ToString(@"mm\:ss"));
+        if (run.Target != null) Overlay.UpdateLevel(run.Input.Level, run.Clock.Elapsed.ToString(@"mm\:ss"));
         if (IsVisible && WindowState != WindowState.Minimized) Signal.Update(run.Input.Level);
     }
 
-    // For buffered transcription, verify permission again before returning the final frame
-    // sequence to the HTTP uploader. Streaming sends only under an active session.
+    // Buffer only until the input control is verified and the Qwen session is ready.
+    // Recheck focus on every frame. Final insertion independently verifies the control again.
     private static async IAsyncEnumerable<float[]> Frames(Session run,
         [EnumeratorCancellation] CancellationToken token)
     {
         await foreach (var frame in run.Input.Read(token).WithCancellation(token).ConfigureAwait(false))
         {
             token.ThrowIfCancellationRequested();
-            if (run.Target?.LostFocus == true) throw new SpeechApiException("输入位置已改变，已取消");
+            if (run.Target?.LostFocus == true) throw new OnlineSpeechException("输入位置已改变，已取消");
             yield return frame;
         }
         token.ThrowIfCancellationRequested();
-        if (run.Target != null && !await run.Target.StillEditableAsync().ConfigureAwait(false))
-            throw new SpeechApiException("输入位置已改变，已取消");
+        if (run.Target?.LostFocus == true)
+            throw new OnlineSpeechException("输入位置已改变，已取消");
     }
 
     internal async Task BeginAsync(bool held)
     {
-        if (Busy || _speech is not { } api || Settings.ContextMenu.IsOpen || Actions.ContextMenu.IsOpen) return;
+        if (Busy || Setup.IsVisible || _speech is not { } api || Settings.ContextMenu.IsOpen) return;
         var window = held ? InputTarget.GetForegroundWindow() : 0;
         bool external = held && !InputTarget.IsOwnWindow(window);
         using var target = external ? InputTarget.Capture(window) : null;
-        var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
-        var style = _prefs.StyleFor(scene);
         void Feedback(string message)
         {
             if (_exiting) return;
             Notify(message);
-            if (external) _overlay.ShowNotice(message, 3500);
+            if (external) Overlay.ShowNotice(message, 3500);
         }
         try
         {
             var session = _run = new Session(_input(), held, target);
             var token = session.Cancel.Token;
+            // Start collecting immediately. Never open an ASR request for a password or unknown field.
             session.Input.Start();
             BeginDisplay(external);
             if (target != null && !await target.CanStartOnlineAsync())
@@ -135,47 +134,35 @@ public partial class CloudWindow
                 if (_run == session && !session.Stopped.IsRunning)
                     Status.Text = part.Length > 22 ? "…" + part[^22..] : part;
             });
-            var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token), _prefs, style, Partial, token), token);
+            // No personal data is sent as context, even when upgrading from an earlier client.
+            var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token),
+                new Preferences(), WritingStyle.Natural, Partial, token), token);
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
-            var plan = _book.Recall(DictationPlan.Create(_prefs, _writing, raw, style, scene), raw, scene, style);
-            string? notice = null;
-            if (_connection?.Automatic == true && _polish != null && style != WritingStyle.Verbatim &&
-                _prefs.CleanSpeech && plan.Review == ReviewReason.None && DictationTiming.ShouldPolish(plan.Text))
-            {
-                if (target != null && !await target.StillEditableAsync())
-                    throw new SpeechApiException("输入位置已改变，已取消");
-                token.ThrowIfCancellationRequested();
-                Status.Text = "正在整理…";
-                (plan, notice) = await _polish.PreviewAsync(plan, style, token);
-            }
-            token.ThrowIfCancellationRequested();
-            if (_exiting) return;
+            var text = (_writing ??= new Writing(_prefs.Words, technicalTerms: true)).ApplyDictionary(raw);
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
-            var delivery = target == null || !_prefs.InsertAtCursor || plan.Review != ReviewReason.None
-                ? DeliveryResult.Preview : !CanInsert() ? DeliveryResult.ManualOnly
-                : await target.TryInsertAsync(plan.Text, token, () => RightControl.Down, CanInsert);
-            if (delivery != DeliveryResult.Inserted) token.ThrowIfCancellationRequested();
+            var delivery = target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
+                : !CanInsert() ? DeliveryResult.ManualOnly
+                : await target.TryInsertAsync(text, token, () => RightControl.Down, CanInsert);
             if (_exiting) return;
-            bool keep = _book.KeepHistory && (target == null || delivery == DeliveryResult.Inserted ||
-                delivery == DeliveryResult.Preview && await target.StillEditableAsync());
-            if (_exiting) return;
-            Display(raw, plan.Text, scene, style, plan.Review);
-            if (keep && !session.Cancel.IsCancellationRequested && !SaveBook(_book.Record(raw, plan.Text, scene, style)))
-                notice = "未能保存本次历史记录。";
-            if (notice != null) Notify(notice);
+            if (delivery == DeliveryResult.Inserted)
+            {
+                // A successful external dictation leaves no copy in the app or clipboard.
+                Overlay.Dismiss();
+                return;
+            }
+
+            token.ThrowIfCancellationRequested();
+            Display(text);
             if (!external) return;
-            if (delivery == DeliveryResult.Inserted) _overlay.ShowDone();
-            else if (delivery == DeliveryResult.Preview && !_prefs.InsertAtCursor) Restore();
-            else if (plan.Review != ReviewReason.None || delivery == DeliveryResult.Incomplete)
-                _overlay.ShowNotice("请先核对 · 点击查看", 6500);
-            else _overlay.OfferCopy("未自动输入");
+            if (delivery == DeliveryResult.Preview) Restore();
+            else if (delivery == DeliveryResult.Incomplete) Overlay.ShowNotice("可能只输入了一部分，点击核对", 6500);
+            else Overlay.OfferCopy("未自动输入");
         }
         catch (OperationCanceledException) { Feedback(_run?.Fault ?? "已取消"); }
-        catch (OnlineSpeechException) { Feedback("千问识别失败，请检查网络或密钥"); }
-        catch (SpeechApiException ex) { Feedback(ex.Message); }
+        catch (OnlineSpeechException ex) { Feedback(ex.Message); }
         catch (Exception) { Feedback("听写中断，请检查麦克风和网络"); }
         finally
         {

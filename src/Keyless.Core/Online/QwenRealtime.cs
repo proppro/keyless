@@ -1,41 +1,63 @@
 using System.Buffers.Binary;
+using System.Net;
 using System.Net.WebSockets;
 using System.Text.Json;
 
 namespace Keyless.Core;
 
+public interface ISpeechApi
+{
+    Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs, WritingStyle style,
+        Action<string> preview, CancellationToken token);
+}
+
 /// <summary>One duplex task per dictation. No disk staging and no cross-provider retry.</summary>
 public sealed class QwenRealtime : ISpeechApi
 {
+    public const string Model = "qwen-audio-3.1-asr-flash-message";
+    private readonly bool _cleanSpeech;
     private readonly Func<CancellationToken, Task<WebSocket>> _connect;
     public string Workspace { get; }
     public bool ShareWords { get; }
 
-    public QwenRealtime(string workspace, string apiKey, bool shareWords)
+    public QwenRealtime(string workspace, string apiKey, bool shareWords, bool cleanSpeech = false)
     {
         Workspace = workspace.Trim();
         if (Workspace.Length is 0 or > 63 || Workspace[0] == '-' || Workspace[^1] == '-' ||
             Workspace.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
             throw new ArgumentException("请填写北京地域的业务空间 ID，不要粘贴网址。");
         ShareWords = shareWords;
-        var key = OnlinePolish.CheckKey(apiKey);
+        _cleanSpeech = cleanSpeech;
+        var key = apiKey.Trim();
+        if (key.Length is 0 or > 2048 || key.Any(c => c is < '!' or > '~'))
+            throw new ArgumentException("请输入有效的千问 API Key。");
         var endpoint = new Uri($"wss://{Workspace}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference");
         _connect = async token =>
         {
             var ws = new ClientWebSocket();
             try
             {
+                ws.Options.CollectHttpResponseDetails = true;
                 ws.Options.SetRequestHeader("Authorization", "Bearer " + key);
                 await ws.ConnectAsync(endpoint, token).ConfigureAwait(false);
                 return ws;
+            }
+            catch (WebSocketException) when (ws.HttpStatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                or HttpStatusCode.TooManyRequests)
+            {
+                var status = ws.HttpStatusCode;
+                ws.Dispose();
+                throw new OnlineSpeechException(status == HttpStatusCode.TooManyRequests
+                    ? "请求受限，请检查百炼额度或稍后再试。" : "请检查 API Key 和北京地域的业务空间权限。");
             }
             catch { ws.Dispose(); throw; }
         };
     }
 
-    internal QwenRealtime(WebSocket transport, bool shareWords)
+    internal QwenRealtime(WebSocket transport, bool shareWords, bool cleanSpeech = false)
     {
         Workspace = "test";
+        _cleanSpeech = cleanSpeech;
         ShareWords = shareWords;
         _connect = _ => Task.FromResult(transport);
     }
@@ -59,9 +81,19 @@ public sealed class QwenRealtime : ISpeechApi
         return terms;
     }
 
-    public async Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs,
+    // Validate the same ASR task as a real dictation without opening an audio device.
+    // A successful upgrade alone does not prove the account has permission to use the model.
+    public Task VerifyAsync(CancellationToken token) =>
+        RunAsync(null, new Preferences(), WritingStyle.Natural, _ => { }, token);
+
+    public Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs,
+        WritingStyle style, Action<string> preview, CancellationToken token) =>
+        RunAsync(frames, prefs, style, preview, token);
+
+    private async Task<string> RunAsync(IAsyncEnumerable<float[]>? frames, Preferences prefs,
         WritingStyle style, Action<string> preview, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
         session.CancelAfter(TimeSpan.FromSeconds(6));
         try
@@ -71,8 +103,7 @@ public sealed class QwenRealtime : ISpeechApi
             var parameters = new Dictionary<string, object>
             {
                 ["format"] = "pcm", ["sample_rate"] = 16000, ["intermediate_result_enabled"] = true,
-                // The unmodified transcript must be available for review.
-                ["disfluency_removal_enabled"] = false
+                ["disfluency_removal_enabled"] = _cleanSpeech && style != WritingStyle.Verbatim
             };
             if (prefs.Language == SpeechLanguage.Mandarin) parameters["language_hints"] = new[] { "zh", "en" };
             var words = Hotwords(prefs, style);
@@ -80,12 +111,21 @@ public sealed class QwenRealtime : ISpeechApi
             await SendAsync(socket, id, "run-task", new
             {
                 task_group = "audio", task = "asr", function = "recognition", input = new { },
-                model = "qwen-audio-3.1-asr-flash-message", parameters
+                model = Model, parameters
             }, session.Token).ConfigureAwait(false);
 
             var buffer = new byte[64 * 1024];
             using (var started = await ReadAsync(socket, buffer, session.Token).ConfigureAwait(false))
                 if (Event(started, id) != "task-started") throw new InvalidDataException();
+            if (frames == null)
+            {
+                // End the empty probe. Some servers report "no speech" after finish-task.
+                // Only task-started proves access, never count an empty probe as a transcription.
+                await SendAsync(socket, id, "finish-task", new { input = new { } }, session.Token).ConfigureAwait(false);
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", session.Token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return "";
+            }
             session.CancelAfter(Timeout.InfiniteTimeSpan);
             bool finishing = false;
             var results = ReceiveAsync(socket, buffer, id, preview, () => Volatile.Read(ref finishing), session.Token);
@@ -94,6 +134,7 @@ public sealed class QwenRealtime : ISpeechApi
                 var pcm = new byte[2048];
                 await foreach (var frame in frames.WithCancellation(session.Token).ConfigureAwait(false))
                 {
+                    session.Token.ThrowIfCancellationRequested();
                     if (results.IsCompleted) { await results.ConfigureAwait(false); throw new InvalidDataException(); }
                     if (frame.Length == 0) continue;
                     if (pcm.Length < frame.Length * 2) pcm = new byte[frame.Length * 2];
@@ -118,11 +159,18 @@ public sealed class QwenRealtime : ISpeechApi
                     await ((Task)results).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
+        catch (OnlineSpeechException)
+        {
+            token.ThrowIfCancellationRequested();
+            throw;
+        }
         catch (Exception ex) when (ex is WebSocketException or HttpRequestException or InvalidDataException
             or JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
         {
             token.ThrowIfCancellationRequested();
-            throw new OnlineSpeechException();
+            throw ex is OperationCanceledException
+                ? new OnlineSpeechException("千问响应超时，请稍后重试。")
+                : new OnlineSpeechException();
         }
     }
 
@@ -149,13 +197,29 @@ public sealed class QwenRealtime : ISpeechApi
     {
         var header = message.RootElement.GetProperty("header");
         if (header.GetProperty("task_id").GetString() != id) throw new InvalidDataException();
-        return header.GetProperty("event").GetString();
+        var kind = header.GetProperty("event").GetString();
+        if (kind == "task-failed")
+        {
+            // Never expose raw server responses (which may quote user input or a key).
+            var code = header.TryGetProperty("error_code", out var value) ? value.GetString() : null;
+            throw new OnlineSpeechException(code switch
+            {
+                "InvalidApiKey" or "AccessDenied" or "Forbidden" or "Unauthorized" or "Model.AccessDenied"
+                    => "请检查千问密钥和模型权限。",
+                "Throttling" or "QuotaExceeded" or "Arrearage" or "FreeTierOnly"
+                    => "请求受限，请检查百炼额度或稍后再试。",
+                "InvalidParameter" or "ModelNotFound" => "请确认北京地域已开通千问 3.1 语音转写。",
+                _ => "千问未完成转写，请检查模型权限和额度。"
+            });
+        }
+        return kind;
     }
 
     private static async Task<string> ReceiveAsync(WebSocket socket, byte[] buffer, string id,
         Action<string> preview, Func<bool> finishing, CancellationToken token)
     {
         var sentences = new SortedDictionary<int, (string Text, bool Final)>();
+        int length = 0;
         while (true)
         {
             using var message = await ReadAsync(socket, buffer, token).ConfigureAwait(false);
@@ -168,6 +232,9 @@ public sealed class QwenRealtime : ISpeechApi
                         throw new InvalidDataException();
                     var text = sentence.GetProperty("text").GetString() ?? "";
                     if (sentences.TryGetValue(n, out var previous) && previous.Final) continue;
+                    length += text.Length - (previous.Text?.Length ?? 0);
+                    if (length > 32000 || text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
+                        throw new InvalidDataException();
                     sentences[n] = (text, sentence.GetProperty("sentence_end").GetBoolean());
                     if (text.Length > 0) preview(text);
                     break;
@@ -182,4 +249,5 @@ public sealed class QwenRealtime : ISpeechApi
     }
 }
 
-public sealed class OnlineSpeechException() : InvalidOperationException("千问识别未完成，请检查网络、北京地域的业务空间和 API 密钥。");
+public sealed class OnlineSpeechException(string message = "无法连接千问，请检查网络和北京地域业务空间 ID。")
+    : InvalidOperationException(message);
