@@ -57,7 +57,7 @@ public partial class ReviewWindow : Window
         try
         {
             var result = cloud ? await _online!.GenerateAsync(Draft.Text, _layout, _style, request.Token) :
-                await Polish.GenerateAsync(Draft.Text, _layout, request.Token);
+                await LocalPolish.GenerateAsync(Draft.Text, _layout, request.Token);
             if (request.IsCancellationRequested) return;
             if (!Polish.PreservesDetails(Draft.Text, result))
             {

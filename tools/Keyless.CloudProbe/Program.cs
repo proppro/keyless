@@ -26,7 +26,7 @@ internal static class UiChecks
         {
             try
             {
-                if (args is ["--input"]) await InputChecks.Exercise(false);
+                if (args is ["--input"]) { await ControlChecks.RunAsync(); await InputChecks.Exercise(false); }
                 else await CheckAsync(args[0]);
                 status = 0;
             }
