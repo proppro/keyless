@@ -1,5 +1,40 @@
 <div align="center">
 
+# Keyless · 纯 API 版
+
+**按住右 Ctrl 说话，松开输入。**
+
+<img src="docs/images/api-ready.png" width="476" alt="Keyless 准备听写，按住右 Ctrl 说话">
+
+[Windows x64 预览构建](https://github.com/proppro/keyless/actions/workflows/verify-windows.yml?query=branch%3Acodex%2Fv0.3.0-api-only) · [使用说明与隐私](docs/api-only.md) · [离线版](https://github.com/proppro/keyless/tree/codex/v0.3.0-personal-dictation)
+
+</div>
+
+## 试用 v0.3.0
+
+1. 在上方预览构建中打开最近一次成功的运行，在 Artifacts 选一个包。已安装 **.NET 10 桌面运行时 x64** 选 **Mini**，想直接解压运行选 **Portable**。两者都不附带、不下载本地模型。
+2. 从托盘退出旧版。解压下载文件及其中的应用 ZIP，在新文件夹中运行 `Keyless.exe`。点「连接语音服务」，选择 OpenAI 或千问实时，填写自己的 API 凭据。
+3. 在输入框中按住 **右 Ctrl**，浮条出现后开始说话。松开结束。录音时右键浮条可取消，识别时可按 **Esc** 取消。点主窗口的麦克风可以只在窗口内试说。
+
+语音会发给所选服务商，可能产生费用。文字整理默认关闭，可展开选择 DeepSeek 或 GPT。词典与个人记忆保留在本机。修改听写结果后点「… → 记住这句」，下次命中时先核对。
+
+## 只构建 API 版
+
+在 Windows x64 上安装 .NET 10 SDK 和 PowerShell 7，运行以下脚本。也可在本分支的 **Verify Windows dictation** 工作流中选中 `cloud_only`，在 Windows 上构建并验证。
+
+```powershell
+./scripts/Publish-Cloud.ps1
+```
+
+客户端位于 [src/Keyless.Cloud](src/Keyless.Cloud)，预览包和截图输出到 `artifacts/cloud`。构建过程无需下载模型。更多细节见[构建与检查](docs/api-only.md#构建与检查)。
+
+---
+
+<details>
+<summary>其他版本 · 本地模型版 v0.3.0 与 v0.2.6 的说明和构建方法</summary>
+
+<div align="center">
+
 # 无键 · Keyless
 
 **默认离线的 Windows 语音输入工具。保留你的表达习惯，光标在哪，字就落在哪。**
@@ -145,3 +180,5 @@ dotnet test tests/Keyless.Tests -c Release
 - `src/Keyless.Speech`：基于 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html)、[SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall)、[Fun-ASR-Nano](https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512) 与 [Silero VAD](https://github.com/snakers4/silero-vad) 的本地语音引擎
 - `src/Keyless.Core`：成稿风格整理、个人词典替换与配置持久化
 - `tests/Keyless.Tests` & `tools/Keyless.Probe`：单元测试、延迟/准确率评测与 WPF 界面自检
+
+</details>

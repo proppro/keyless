@@ -23,6 +23,8 @@ TestResults/
 *.zip
 models/
 settings.json
+api.dat
+api.dat.*.tmp
 *.personal.dat
 *.personal.dat.*.tmp
 Keyless-examples*.jsonl
