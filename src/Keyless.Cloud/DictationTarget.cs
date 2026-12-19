@@ -23,7 +23,9 @@ internal sealed partial class InputTarget
         private bool _attempted;
         internal bool LeftWindow { get; private set; }
         internal bool Moved => _moved || LeftWindow;
-        internal bool Protected => _field.Kind == FieldKind.Password;
+        private volatile bool _password;
+        internal bool Protected => _password || _field.Kind == FieldKind.Password;
+        internal bool Opaque => _field.Kind == FieldKind.Opaque;
 
         public DictationTarget(nint window)
         {
@@ -69,7 +71,8 @@ internal sealed partial class InputTarget
             try
             {
                 var next = await ReadAsync().ConfigureAwait(false);
-                if (_armed && (_field.DifferentId(next.Id) || next.Kind == FieldKind.Password))
+                if (next.Kind == FieldKind.Password) _password = true;
+                if (_armed && (_field.DifferentId(next.Id) || _password))
                 {
                     Movement = "editor";
                     _moved = true;
@@ -147,6 +150,17 @@ internal sealed partial class InputTarget
             bool text = type == ControlType.Edit || type == ControlType.ComboBox ||
                 type == ControlType.Document || type == ControlType.Custom ||
                 type == ControlType.Pane || type == ControlType.Group || type == ControlType.Text;
+            try { return Classify(field, type, id, text, caret); }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or COMException or ArgumentException)
+            {
+                // Custom controls can advertise patterns that throw on use. Do not discard
+                // the whole recording after checking password metadata successfully.
+                return new(FieldKind.Opaque, id);
+            }
+        }
+
+        private static DictationField Classify(AutomationElement field, ControlType type, int[]? id, bool text, bool caret)
+        {
             if (text && field.TryGetCurrentPattern(ValuePattern.Pattern, out var value))
                 return new(((ValuePattern)value).Current.IsReadOnly ? FieldKind.ReadOnly : FieldKind.Editable, id);
             if (text && field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern))
@@ -176,6 +190,18 @@ internal sealed partial class InputTarget
             return false;
         }
 
+        // Called only from the visible, non-activating "copy and paste" button.
+        // The recording guard has been disposed. Reacquire and compare the original target.
+        internal async Task<DeliveryResult> PasteOnRequestAsync(string text, Func<bool> valid)
+        {
+            if (!Opaque || Moved || !valid() || _window != GetForegroundWindow()) return DeliveryResult.FocusChanged;
+            using var now = new DictationTarget(_window);
+            if (now._process != _process || now._thread != _thread || now._focus != _focus ||
+                !await now.CanStartOnlineAsync() || !_field.CanDeliver(now._field, true))
+                return DeliveryResult.FocusChanged;
+            return await now.TryInsertAsync(text, true, default, valid);
+        }
+
         internal async Task<DeliveryResult> TryInsertAsync(string text, bool paste, CancellationToken token,
             Func<bool> canStillInsert)
         {
@@ -199,12 +225,20 @@ internal sealed partial class InputTarget
             var events = paste ? PasteEvents() : UnicodeEvents(text);
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             uint sequence = paste ? PasteText.Put(text) : 0;
-            if (paste && sequence == 0) return DeliveryResult.ManualOnly;
+            if (paste && sequence == 0)
+            {
+                Movement = "clipboard busy";
+                return DeliveryResult.ManualOnly;
+            }
             token.ThrowIfCancellationRequested();
             ObserveFocus();
             if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
-            if (!canStillInsert() || paste && sequence != PasteText.GetClipboardSequenceNumber()) return DeliveryResult.ManualOnly;
+            if (!canStillInsert() || paste && sequence != PasteText.GetClipboardSequenceNumber())
+            {
+                Movement = "deadline or clipboard changed";
+                return DeliveryResult.ManualOnly;
+            }
             uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
             if (paste && sent is > 0 and < 4)
             {

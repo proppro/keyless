@@ -5,8 +5,8 @@ using System.Windows.Interop;
 
 namespace Keyless.App.Native;
 
-// Only called after explicit consent to overwrite the clipboard. Hold the clipboard lock
-// until we have the sequence number of our own write. Never read the previous contents.
+// Only called after explicit consent to overwrite the clipboard. Check ownership and the
+// sequence number after Windows finishes synthesizing formats. Never read the old clipboard.
 internal static class PasteText
 {
     internal static uint Put(string text)
@@ -28,9 +28,12 @@ internal static class PasteText
             {
                 if (!EmptyClipboard() || SetClipboardData(13, memory) == 0) return 0; // CF_UNICODETEXT
                 memory = 0; // Windows owns it now.
-                return GetClipboardSequenceNumber();
             }
             finally { CloseClipboard(); }
+            // CloseClipboard can advance the sequence as Windows adds CF_TEXT/CF_LOCALE.
+            // A concurrent copy replaces the owner. Do not issue Ctrl+V in that case.
+            uint sequence = GetClipboardSequenceNumber();
+            return GetClipboardOwner() == handle ? sequence : 0;
         }
         finally { if (memory != 0) GlobalFree(memory); }
     }
@@ -40,6 +43,7 @@ internal static class PasteText
     [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(nint memory);
     [DllImport("kernel32.dll")] private static extern nint GlobalFree(nint memory);
     [DllImport("user32.dll")] private static extern bool OpenClipboard(nint owner);
+    [DllImport("user32.dll")] private static extern nint GetClipboardOwner();
     [DllImport("user32.dll")] private static extern bool EmptyClipboard();
     [DllImport("user32.dll")] private static extern nint SetClipboardData(uint format, nint memory);
     [DllImport("user32.dll")] private static extern bool CloseClipboard();

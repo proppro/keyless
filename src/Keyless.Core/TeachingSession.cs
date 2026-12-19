@@ -18,7 +18,8 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
     public string TeachEdit(string before, string after)
     {
         if (before.Length == 0 || after == before) return Intro;
-        if (Revision.Suggest(before, after) is { } pair)
+        if ((Revision.Suggest(before, after) ??
+            Revision.Suggest(before.Replace(" ", ""), after.Replace(" ", ""))) is { } pair)
             return ProposeWords([pair]);
         return "这次改动有好几种解释。请告诉我具体的词，比如「把吉米妮写成 Gemini」。";
     }
@@ -26,10 +27,16 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
     public string Say(string message)
     {
         string text = message.Trim().TrimEnd('。', '！', '？', '?', '!');
-        if (text.Length is 0 or > 256 || text.Any(char.IsControl)) return "一次教我一件事，最多 256 个字。";
+        if (text.Length is 0 or > 256 || text.Any(char.IsControl))
+        {
+            _proposal = null;
+            return "一次教我一件事，最多 256 个字。";
+        }
         if (text is "取消" or "算了" or "不要" or "不对" or "不用了") return Cancel();
         if (text is "确认" or "好" or "好的" or "记住" or "对" or "保存" or "是的") return Confirm(false);
         if (text is "撤销" or "撤回" or "撤销上次") return Undo();
+        // A new instruction retires the previous proposal. Never confirm a stale change.
+        _proposal = null;
         if (text is "查看" or "记忆" or "你记住了什么" or "你记得什么" or "我的习惯" or "查看记忆")
             return Describe();
         if (text is "帮助" or "你好" or "怎么用") return Intro;
@@ -49,6 +56,14 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
             var next = current.WithWords(current.Words.Except(removed).ToArray());
             return Propose(new($"删除与「{word}」有关的 {removed.Length} 个个人词条？", next, []));
         }
+        if (text.Contains("空格") && ContainsAny(text, "英文", "英语", "中文", "中英", "单词", "混排"))
+        {
+            bool compact = ContainsAny(text, "不加", "不要", "别加", "不需要", "不用", "不留", "去掉", "去除", "省略");
+            if (!compact && !ContainsAny(text, "留", "加", "恢复", "默认", "保留"))
+                return "请告诉我「中英文之间不要空格」或「恢复默认中英文空格」。";
+            return Propose(new(compact ? "中英文相邻时去掉空格，保留英文单词之间的空格。" :
+                "恢复中英文混排的默认空格。", current with { CompactMixedText = compact }, []));
+        }
         if (text.Contains("句号"))
         {
             bool omit = ContainsAny(text, "不要", "不加", "别加", "不带", "不需要", "不想", "不用", "省略", "去掉", "去除", "取消");
@@ -62,6 +77,9 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
                 (omit ? "省略句末的中文句号。问号、感叹号保持原样。" : "保留千问返回的标点。"), next, []));
         }
 
+        var alternative = Prefer().Match(text);
+        if (alternative.Success)
+            return ProposeWords([new(Strip(alternative.Groups[2].Value), Strip(alternative.Groups[1].Value))]);
         var pair = Mapping().Match(text);
         if (pair.Success)
         {
@@ -102,7 +120,8 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
     {
         var recent = current.Words.Reverse().Take(8).Select(w => w.Heard == w.Written ? w.Written : $"{w.Heard} → {w.Written}");
         string punctuation = current.OmitDictationPeriod ? "省略句号" : current.OmitChatPeriod ? "聊天时省略句号" : "保留原标点";
-        return $"个人词典共 {Count} 条，{punctuation}。" +
+        string spacing = current.CompactMixedText ? "中英文间不留空格" : "默认间距";
+        return $"个人词典共 {Count} 条，{punctuation}，{spacing}。" +
             (Count == 0 ? "" : "\n" + string.Join("、", recent)) +
             (current.SharedNames.Length == 0 ? "\n没有共享个人热词。" : $"\n千问热词：{string.Join("、", current.SharedNames)}。输入「停止共享」可关闭。");
     }
@@ -181,8 +200,11 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
         && s.All(c => char.IsLetterOrDigit(c) || c is '+' or '#' or ' ' or '.' or '-' or '_') &&
         !s.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) && !s.Contains("..");
 
-    [GeneratedRegex(@"^(?:请)?(?:以后|每次)?(?:请)?(?:当我说|我说|把|将|听成了?|识别成了?)?\s*(.+?)(?:的时候|时)?[，, ]*(?:都|就|请|帮我|统一)?(?:写成|改成|换成|改为|替换为|替换成|应该是|指的是|就是|→|=>|->|=)\s*(.+)$", RegexOptions.NonBacktracking)]
+    [GeneratedRegex(@"^(?:请)?(?:以后|每次)?(?:请)?(?:当我说|我说|把|将|听成了?|识别成了?)?\s*(.+?)(?:的时候|时)?[，, ]*(?:都|就|请|帮我|统一|要)*(?:写成|改成|换成|改为|替换为|替换成|应该是|指的是|就是|→|=>|->|=)\s*(.+)$", RegexOptions.NonBacktracking)]
     private static partial Regex Mapping();
+
+    [GeneratedRegex(@"^(?:我)?(?:喜欢|习惯|更喜欢|偏好)?用(.+?)(?:代替|替代)(.+)$")]
+    private static partial Regex Prefer();
 
     [GeneratedRegex(@"^(?:也听成了?|也可能听成|还有|也被识别成)(.+)$")]
     private static partial Regex FollowUp();

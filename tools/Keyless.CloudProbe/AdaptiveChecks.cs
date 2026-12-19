@@ -97,7 +97,7 @@ internal static class AdaptiveChecks
                 Require(await target.CanStartOnlineAsync(), "Opaque target lost speech");
                 var outcome = await target.TryInsertAsync("Gemini", true, default, () => host.IsActive);
                 await Task.Delay(250);
-                Require(outcome == DeliveryResult.Inserted && opaque.Text == "前Gemini后", $"Opaque paste failed: {outcome}, length={opaque.Text.Length}");
+                Require(outcome == DeliveryResult.Inserted && opaque.Text == "前Gemini后", $"Opaque paste failed: {outcome}, length={opaque.Text.Length}, reason={target.Movement}");
                 Require(await target.TryInsertAsync("重复", true, default, () => host.IsActive) == DeliveryResult.ManualOnly,
                     "Pasted twice");
             }

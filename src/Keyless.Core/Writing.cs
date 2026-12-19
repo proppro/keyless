@@ -119,7 +119,16 @@ public sealed partial class Writing
 
     // A cloud transcript already includes punctuation and disfluency decisions.
     // Only apply the dictionary and English spacing, never interpret a spoken command.
-    public string ApplyDictionary(string transcript) => ReplaceWords(transcript.Trim(), spaceTerms: true, cloud: true);
+    public string ApplyDictionary(string transcript, bool compact = false)
+    {
+        string text = ReplaceWords(transcript.Trim(), spaceTerms: !compact, cloud: true);
+        return compact ? MixedSpace().Replace(text, "") : text;
+    }
+
+    // Only collapse horizontal spaces between Han characters and Latin letters.
+    // Preserve English phrase spacing, decimal numbers, indentation and punctuation.
+    [GeneratedRegex(@"(?<=[一-鿿]) +(?=[A-Za-z])|(?<=[A-Za-z]) +(?=[一-鿿])")]
+    private static partial Regex MixedSpace();
 
     public string Format(string transcript, WritingStyle style, bool cleanSpeech = true, bool spaceTerms = false)
     {

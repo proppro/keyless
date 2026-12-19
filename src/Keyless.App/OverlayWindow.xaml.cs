@@ -17,6 +17,7 @@ public partial class OverlayWindow : Window
     public event Action? Cancel;
     public event Action? Open;
     public event Action? Copy;
+    private Func<Task>? _paste;
 
     public OverlayWindow()
     {
@@ -36,6 +37,7 @@ public partial class OverlayWindow : Window
     {
         OnlineLabel.Text = label;
         OnlineLabel.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
@@ -58,6 +60,7 @@ public partial class OverlayWindow : Window
 
     public void ShowProcessing()
     {
+        _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         FinishButton.Visibility = Visibility.Collapsed;
@@ -70,6 +73,7 @@ public partial class OverlayWindow : Window
 
     public void ShowDone(string label = "已输入", int milliseconds = 900)
     {
+        _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
@@ -96,6 +100,7 @@ public partial class OverlayWindow : Window
             ShowDone(message, milliseconds);
             return;
         }
+        _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
@@ -110,18 +115,28 @@ public partial class OverlayWindow : Window
         _hide.Start();
     }
 
-    public void OfferCopy(string reason)
+    public void OfferCopy(string reason, Func<Task>? paste = null)
     {
-        ShowNotice(reason, 5200);
+        ShowNotice(reason, paste == null ? 6200 : 10000);
         Notice.Visibility = Visibility.Collapsed;
-        CopyReason.Text = reason + " · 查看";
+        CopyReason.Text = paste == null ? reason + " · 查看" : "查看";
+        _paste = paste;
+        PasteButton.Visibility = paste == null ? Visibility.Collapsed : Visibility.Visible;
         CopyStrip.Visibility = Visibility.Visible;
+    }
+
+    private async void PasteClick(object sender, RoutedEventArgs e)
+    {
+        var paste = _paste;
+        Dismiss();
+        if (paste != null) await paste();
     }
 
     private void CopyClick(object sender, RoutedEventArgs e) => Copy?.Invoke();
 
     public void Dismiss()
     {
+        _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();

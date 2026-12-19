@@ -73,6 +73,12 @@ public partial class CloudWindow
     {
         if (_run is not { } run || run.Cancel.IsCancellationRequested) return;
         run.Target?.ObserveFocus();
+        if (run.Target?.Protected == true)
+        {
+            run.Fault = "密码框已保护，已停止听写";
+            End(true);
+            return;
+        }
         if (run.Target?.LeftWindow == true && !run.Stopped.IsRunning)
         {
             // Stop capture on a real app switch. Finish already spoken audio for manual recovery.
@@ -103,6 +109,21 @@ public partial class CloudWindow
             yield return frame;
         }
         token.ThrowIfCancellationRequested();
+    }
+
+    private async Task PasteOnceAsync(InputTarget.DictationTarget original, string text)
+    {
+        if (Busy || !_hasResult || text != Editor.Text) return;
+        _modal = true;
+        long start = Environment.TickCount64;
+        try
+        {
+            var result = await original.PasteOnRequestAsync(text, () =>
+                !_exiting && _hasResult && Editor.Text == text && Environment.TickCount64 - start < 3000);
+            if (!_exiting && result != DeliveryResult.Inserted) Overlay.OfferCopy("请手动输入");
+        }
+        catch (Exception) { if (!_exiting) Overlay.OfferCopy("请手动输入"); }
+        finally { _modal = false; }
     }
 
     internal async Task BeginAsync(bool held)
@@ -163,10 +184,12 @@ public partial class CloudWindow
             if (!external) return;
             if (delivery == DeliveryResult.Preview) Restore();
             else if (delivery == DeliveryResult.Incomplete) Overlay.ShowNotice("可能只输入了一部分，点击核对", 6500);
+            else if (delivery == DeliveryResult.CannotVerify && !_prefs.UsePaste && target?.Opaque == true)
+                Overlay.OfferCopy("自定义输入框", () => PasteOnceAsync(target, text));
             else Overlay.OfferCopy(delivery switch
             {
                 DeliveryResult.FocusChanged => "焦点已切换",
-                DeliveryResult.CannotVerify when !_prefs.UsePaste => "可启用兼容粘贴",
+                DeliveryResult.CannotVerify => "已保留文字",
                 _ => "未自动输入"
             });
         }

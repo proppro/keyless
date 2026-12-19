@@ -66,6 +66,9 @@
         </StackPanel>
 
         <StackPanel x:Name="CopyStrip" Visibility="Collapsed" Orientation="Horizontal" Margin="8,0">
+          <Button x:Name="PasteButton" Focusable="False" Visibility="Collapsed" Click="PasteClick"
+                  Content="复制并粘贴" ToolTip="把本次文字写入剪贴板，向原输入框按一次 Ctrl+V"
+                  Foreground="#D6CBFF" Padding="7,0" FontSize="12.5" FontWeight="SemiBold"/>
           <Button Focusable="False" Foreground="White" Click="OpenClick" Padding="7,0" FontSize="12.5"
                   ToolTip="查看本次听写">
             <TextBlock x:Name="CopyReason"/>

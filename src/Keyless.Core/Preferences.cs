@@ -21,6 +21,7 @@ public sealed record Preferences
     public string[] SharedNames { get; init; } = [];
     public bool OmitDictationPeriod { get; init; }
     public bool OmitChatPeriod { get; init; }
+    public bool CompactMixedText { get; init; }
     public string Device { get; init; } = "";
     public bool TechnicalTerms { get; init; } = true;
     public bool CleanSpeech { get; init; } = true;
@@ -86,7 +87,7 @@ public sealed record Preferences
 
     public string FinalizeDictation(Writing writer, string raw, Scene scene)
     {
-        string text = writer.ApplyDictionary(raw);
+        string text = writer.ApplyDictionary(raw, CompactMixedText);
         return (OmitDictationPeriod || OmitChatPeriod && scene == Scene.Chat) &&
             text.Length > 1 && text.EndsWith('。') ? text[..^1] : text;
     }
