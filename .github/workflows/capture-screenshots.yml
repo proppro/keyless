@@ -41,6 +41,11 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $shots 'dictionary.png') -Destination 'docs/images/dictionary.png' -Force
           Copy-Item -LiteralPath (Join-Path $shots 'preferences.png') -Destination 'docs/images/preferences.png' -Force
 
+          # The probe uses a temporary settings file and synthetic personal examples.
+          foreach ($page in @('memory', 'history', 'writing', 'recalled')) {
+            Copy-Item -LiteralPath (Join-Path $shots "$page.png") -Destination "docs/images/$page.png" -Force
+          }
+
           # Auto-crop transparent margins around the 01 floating capsule while preserving its soft drop shadow
           Add-Type -AssemblyName System.Drawing
           $srcPath = (Resolve-Path (Join-Path $shots 'strip.png')).Path
@@ -76,6 +81,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/images/main.png docs/images/voice-bar.png docs/images/dictionary.png docs/images/preferences.png
+          git add docs/images/memory.png docs/images/history.png docs/images/writing.png docs/images/recalled.png
           git diff --cached --quiet
           if ($LASTEXITCODE -ne 0) {
             git commit -m "Update Windows WPF UI screenshots [skip ci]"
