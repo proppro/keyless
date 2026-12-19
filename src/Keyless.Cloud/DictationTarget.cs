@@ -18,6 +18,8 @@ internal sealed partial class InputTarget
         private readonly Task<DictationField> _initial;
         private DictationField _field;
         private volatile bool _armed, _moved;
+        private int _checking;
+        internal string Movement { get; private set; } = "";
         private bool _attempted;
         internal bool LeftWindow { get; private set; }
         internal bool Moved => _moved || LeftWindow;
@@ -32,30 +34,48 @@ internal sealed partial class InputTarget
             {
                 if (kind == 3 && hwnd != _window) LeftWindow = true;
                 // EVENT_OBJECT_FOCUS includes notifications for the SAME editor, IME and child windows.
-                // Only a different actual keyboard target or a different cached field ID revokes input.
+                // Check the real foreground target instead of trusting notification sender IDs.
                 ObserveFocus();
+                if (kind == 0x8005) OnFieldChanged();
             };
             _foregroundHook = SetWinEventHook(3, 3, 0, _observer, 0, 0, 0);
             if (_process != 0) _focusHook = SetWinEventHook(0x8005, 0x8005, 0, _observer, _process, 0, 0);
             if (_shared == null || _shared.Ready.IsCompletedSuccessfully && !_shared.Ready.Result)
                 _shared = new FocusNotifications();
             _notifications = _shared;
-            _notifications.FieldChanged += OnFieldChanged;
+            _notifications.Changed += OnFieldChanged;
             _initial = ReadAsync();
         }
 
         public void Dispose()
         {
             _armed = false;
-            _notifications.FieldChanged -= OnFieldChanged;
+            _notifications.Changed -= OnFieldChanged;
             if (_foregroundHook != 0) UnhookWinEvent(_foregroundHook);
             if (_focusHook != 0) UnhookWinEvent(_focusHook);
             GC.KeepAlive(_observer);
         }
 
-        private void OnFieldChanged(int[] id)
+        // Focus notifications can refer to a container or a newly created accessibility
+        // proxy for the same control. Only compare two independently queried *focused* fields.
+        private void OnFieldChanged()
         {
-            if (_armed && _field.DifferentId(id)) _moved = true;
+            if (!_armed || _moved || Interlocked.Exchange(ref _checking, 1) != 0) return;
+            _ = CheckEditorAsync();
+        }
+
+        private async Task CheckEditorAsync()
+        {
+            try
+            {
+                var next = await ReadAsync().ConfigureAwait(false);
+                if (_armed && (_field.DifferentId(next.Id) || next.Kind == FieldKind.Password))
+                {
+                    Movement = "editor";
+                    _moved = true;
+                }
+            }
+            finally { Volatile.Write(ref _checking, 0); }
         }
 
         internal void ObserveFocus()
@@ -63,7 +83,15 @@ internal sealed partial class InputTarget
             if (_window == 0 || _window != GetForegroundWindow() || _thread == 0 ||
                 GetWindowThreadProcessId(_window, out uint pid) != _thread || _process != pid)
                 LeftWindow = true;
-            else if (_focus == 0 || FocusOf(_thread) != _focus) _moved = true;
+            else
+            {
+                var focused = FocusOf(_thread);
+                if (_focus == 0 || focused != 0 && focused != _focus)
+                {
+                    Movement = "HWND";
+                    _moved = true;
+                }
+            }
         }
 
         internal async Task<bool> CanStartOnlineAsync()
@@ -155,13 +183,17 @@ internal sealed partial class InputTarget
             _attempted = true;
             if (_foregroundHook == 0 || _focusHook == 0) return DeliveryResult.CannotVerify;
             ObserveFocus();
-            if (Moved) return DeliveryResult.FocusChanged;
+            if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             var current = await ReadAsync();
             token.ThrowIfCancellationRequested();
             ObserveFocus();
-            if (Moved || _field.DifferentId(current.Id)) return DeliveryResult.FocusChanged;
+            if (Moved || _field.DifferentId(current.Id))
+            {
+                if (!Moved) Movement = "final editor";
+                return DeliveryResult.FocusChanged;
+            }
             if (!_field.CanDeliver(current, paste)) return DeliveryResult.CannotVerify;
             if (!canStillInsert()) return DeliveryResult.ManualOnly;
             var events = paste ? PasteEvents() : UnicodeEvents(text);
@@ -170,7 +202,7 @@ internal sealed partial class InputTarget
             if (paste && sequence == 0) return DeliveryResult.ManualOnly;
             token.ThrowIfCancellationRequested();
             ObserveFocus();
-            if (Moved) return DeliveryResult.FocusChanged;
+            if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             if (!canStillInsert() || paste && sequence != PasteText.GetClipboardSequenceNumber()) return DeliveryResult.ManualOnly;
             uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());

@@ -133,6 +133,15 @@ internal static class UiChecks
                 Console.WriteLine("Right Ctrl to external caret passed with fake audio and service, no history.");
             }
             finally { if (!child.HasExited) child.Kill(); }
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            {
+                Application.Current.MainWindow = shell;
+                shell.Activate();
+                speech.Source = "让吉米尼检查anti gravity。";
+                await ChromiumCheck.Run(root.FullName, () =>
+                    $"Starts={speech.Calls}, draft={shell.Editor.Text.Length}, notice={shell.Notice.Text}");
+                Require(speech.Calls == 3, "Browser dictation started more than once");
+            }
         }
         finally { root.Delete(true); }
     }

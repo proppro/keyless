@@ -58,7 +58,7 @@ internal static class AdaptiveChecks
                 await Task.Delay(180);
                 var outcome = await destination.TryInsertAsync("保留", false, default, () => host.IsActive);
                 await Task.Delay(130);
-                Require(outcome == DeliveryResult.Inserted && editor.Text == "保留", $"Duplicate focus revoked input: {outcome}");
+                Require(outcome == DeliveryResult.Inserted && editor.Text == "保留", $"Duplicate focus revoked input: {outcome}, window={destination.LeftWindow}, moved={destination.Moved}, cause={destination.Movement}");
             }
             using (var changed = new InputTarget.DictationTarget(hwnd))
             {

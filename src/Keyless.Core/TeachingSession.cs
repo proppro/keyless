@@ -13,7 +13,7 @@ public sealed partial class TeachingSession(Preferences current, Func<Preference
     public IReadOnlyList<string> OptionalNames => _proposal?.Names ?? [];
     public int Count => current.Words.Length;
 
-    public const string Intro = "你可以告诉我常用的名字，也可以纠正我的写法。\n比如「我常用 Antigravity 和 Gemini」或「微信里不要加句号」。";
+    public const string Intro = "我可以学你的常用词和标点习惯。\n试试「我常用 Antigravity 和 Gemini」。";
 
     public string TeachEdit(string before, string after)
     {
