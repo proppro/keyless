@@ -67,6 +67,12 @@ internal static class UiChecks
         Require(window.StateText.Text == "离线就绪", "Local model did not load: " + window.Message.Text);
         Capture(window, "desktop");
         Capture(window, "desktop-150", 1.5);
+        window.DemoCode.IsChecked = true;
+        Require(window.DemoResult.Text.Contains("GitHub"), "Technical preview failed");
+        window.OriginalMode.IsChecked = true;
+        Require(window.DemoRaw.Text == window.DemoResult.Text, "Demo ignored mode change");
+        window.DemoChat.IsChecked = true;
+        window.NaturalMode.IsChecked = true;
         window.Width = window.MinWidth;
         window.Height = window.MinHeight;
         Capture(window, "compact");
@@ -154,6 +160,27 @@ internal static class UiChecks
         window.NaturalMode.IsChecked = true;
         Press(window.MemoryButton);
         Require(window.Records.Items.Count == 1 && window.LibraryPane.IsVisible, "Memory list empty");
+        var add = window.Dispatcher.InvokeAsync(() =>
+        {
+            var dialog = Application.Current.Windows.OfType<PhraseWindow>().Single();
+            try
+            {
+                dialog.Original.Text = source;
+                dialog.Preferred.Text = "不能默默覆盖原来的写法。";
+                Press(dialog.SaveButton);
+                Require(dialog.IsVisible && dialog.Warning.Text.Length > 0, "New phrase silently replaced an existing one");
+                dialog.ScenePicker.SelectedIndex = (int)Scene.Chat;
+                dialog.StylePicker.SelectedIndex = 1;
+                dialog.Preferred.Text = "一会儿聊项目";
+                Press(dialog.SaveButton);
+                Require(!dialog.IsVisible, "Cannot create a phrase with another scope");
+            }
+            finally { if (dialog.IsVisible) dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        Press(window.AddPhrase);
+        await add;
+        Require(window.Records.Items.Count == 2 && encrypted.Load().Phrases[0] is
+            { Scene: Scene.Chat, Style: WritingStyle.Chat, Preferred: "一会儿聊项目" }, "Incorrect phrase scope");
         Capture(window, "memory", 1.5);
         Press(window.LibrarySwitch);
         Require(encrypted.Load().Paused, "Pause setting was lost");

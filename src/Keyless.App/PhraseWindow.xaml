@@ -14,7 +14,25 @@
       </Grid.RowDefinitions>
       <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="18"/>
       <TextBlock Grid.Row="1" x:Name="Explanation" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
-      <TextBlock Grid.Row="2" Text="识别原文" Margin="0,4,0,6"/>
+      <StackPanel Grid.Row="2">
+        <Grid x:Name="ScopePicker" Visibility="Collapsed" Margin="0,3,0,12">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="应用场景" Margin="0,0,0,6"/>
+            <ComboBox x:Name="ScenePicker" SelectedIndex="0" AutomationProperties.Name="应用场景" Padding="9,6">
+              <ComboBoxItem Content="普通听写"/><ComboBoxItem Content="聊天软件"/>
+              <ComboBoxItem Content="文档"/><ComboBoxItem Content="编辑器"/>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="写作模式" Margin="0,0,0,6"/>
+            <ComboBox x:Name="StylePicker" SelectedIndex="0" AutomationProperties.Name="写作模式" Padding="9,6">
+              <ComboBoxItem Content="自然"/><ComboBoxItem Content="聊天"/>
+            </ComboBox>
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="OriginalHeading" Text="识别原文" Margin="0,4,0,6"/>
+      </StackPanel>
       <TextBox Grid.Row="3" x:Name="Original" VerticalContentAlignment="Top" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="识别原文"/>
       <StackPanel Grid.Row="4" x:Name="Correction">
         <TextBlock Text="我的写法" Margin="0,14,0,6"/>

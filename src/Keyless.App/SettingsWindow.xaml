@@ -118,7 +118,7 @@
         <CheckBox Grid.Row="8" Grid.Column="1" x:Name="LearnOutside" Content="按 Ctrl + Alt + K 读取选中的修订句" VerticalAlignment="Center"
                   ToolTip="听写后两分钟内，在原输入框中选中修改后的整句，按组合键。点击确认后才保存词对或句号偏好。"/>
         <TextBlock Grid.Row="9" Grid.ColumnSpan="2" Foreground="{StaticResource Muted}" FontSize="12.5"
-                   VerticalAlignment="Center" Text="原话模式保留识别结果。记住的写法和句号偏好可在个人词典管理。"/>
+                   VerticalAlignment="Center" Text="原话模式保留识别结果。句号偏好可在「写作风格」管理。"/>
       </Grid>
       <Grid x:Name="DictionaryPanel" Grid.Row="1" Margin="24,0,24,0" Visibility="Collapsed">
         <Grid.RowDefinitions>

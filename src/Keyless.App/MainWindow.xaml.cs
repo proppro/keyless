@@ -56,6 +56,13 @@ public partial class MainWindow : Window
         if (_useShell)
         {
             var area = SystemParameters.WorkArea;
+            var scale = Math.Min(area.Width / MinWidth, area.Height / MinHeight);
+            if (scale is > 0 and < 1)
+            {
+                MinWidth *= scale;
+                MinHeight *= scale;
+                ((FrameworkElement)Content).LayoutTransform = new ScaleTransform(scale, scale);
+            }
             Width = Math.Min(Width, area.Width);
             Height = Math.Min(Height, area.Height);
         }
@@ -378,6 +385,7 @@ public partial class MainWindow : Window
             Notify(error);
             return;
         }
+        RefreshDemo();
         if (!_edited) _resultStyle = style;
         Reformat();
     }
@@ -480,6 +488,13 @@ public partial class MainWindow : Window
             if (original.Language != _prefs.Language) { await LoadEngineAsync(); return; }
         }
         RenderIdle();
+    }
+
+    // A click on a non-interactive area restores press-to-talk after editing.
+    // Text boxes and buttons handle their own mouse events and keep normal keyboard input.
+    private void FocusDesk(object sender, MouseButtonEventArgs e)
+    {
+        if (_session == null && Ready) ListenButton.Focus();
     }
 
     private bool _spaceHeld;

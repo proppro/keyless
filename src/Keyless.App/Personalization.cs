@@ -58,19 +58,18 @@ public partial class MainWindow
         RenderIdle();
     }
 
-    private static readonly (string Source, string Result)[] Demos =
-    [
-        ("嗯，明天下午三点，不对，四点开会，大家提前看一下新设计。", "明天下午四点开会，大家提前看一下新设计。"),
-        ("王老师您好，嗯，想确认您周五是否方便线上沟通。", "王老师您好，想确认您周五是否方便线上沟通。"),
-        ("请用 codex 检查 github 上的 api 文档。", "请用 Codex 检查 GitHub 上的 API 文档。")
-    ];
-
+    // Only use built-in terms on the home page. Never expose a personal word or phrase in a demo.
     private void DemoChanged(object sender, RoutedEventArgs e)
     {
-        var (source, result) = Demos[sender == DemoWork ? 1 : sender == DemoCode ? 2 : 0];
-        DemoRaw.Text = source;
-        DemoResult.Text = result;
+        DemoRaw.Text = sender == DemoWork ? "王老师您好，嗯，想确认您周五是否方便线上沟通。"
+            : sender == DemoCode ? "请用 codex 检查 github 上的 api 文档。"
+            : "嗯，明天下午三点，不对，四点开会，大家提前看一下新设计。";
+        RefreshDemo();
     }
+
+    private static readonly Writing ExampleWriter = new([], true);
+    private void RefreshDemo() =>
+        DemoResult.Text = DictationPlan.Create(new Preferences(), ExampleWriter, DemoRaw.Text, _prefs.Style, Scene.General).Text;
 
     private void TryText(object sender, RoutedEventArgs e)
     {
@@ -121,6 +120,22 @@ public partial class MainWindow
             SetEditor(dialog.Preferred.Text.Trim(), ReviewReason.Memory);
             ResultNote.Text = "已记住 · 仅修改预览";
             Notify(_book.Paused ? "写法已保存，记忆当前暂停。" : "已保存到个人记忆。相同场景、模式和原话下会显示建议。", false);
+        }
+        finally { _reviewing = false; }
+    }
+
+    private void ManagePhrase(object sender, RoutedEventArgs e)
+    {
+        if (_reviewing || _session != null || _libraryLocked || _page != MemoryButton) return;
+        _reviewing = true;
+        try
+        {
+            var dialog = ((Button)sender).DataContext is LibraryRow { Phrase: { } p }
+                ? new PhraseWindow(_book, p.Scene, p.Style, p.Source, p.Preferred)
+                : new PhraseWindow(_book, _prefs.Style);
+            dialog.Owner = this;
+            if (dialog.ShowDialog() != true || _closing || dialog.Updated == null) return;
+            ChangeBook(dialog.Updated);
         }
         finally { _reviewing = false; }
     }
@@ -188,17 +203,17 @@ public partial class MainWindow
                 h.Scene, h.Style, null, h)).ToArray();
         Records.ItemsSource = rows;
         LibraryHint.Text = _libraryLocked ? "文件无法解密或已损坏，暂不写入。请用创建记录的 Windows 账户打开，或备份后移走 settings.personal.dat。" :
-            memory ? "只记住你确认过的整句。场景、写作模式和原话都相同时，优先显示你的写法，供你核对。整句记忆不参与自动在线整理。" :
+            memory ? "只记住你确认过的整句。原话、场景和模式都相同时会提示核对，改口和列表优先。整句记忆不参与自动在线整理。" :
             "默认不记录。开启后最多保留最近 50 条听写原文与成稿，单栏限 8000 字。只在本机用 Windows 账户加密，不保存音频。";
         RecordCount.Text = memory ? $"整句记忆  ·  {rows.Length} / {PersonalLibrary.PhraseLimit}" : $"听写记录  ·  {rows.Length}";
         LibrarySwitch.Content = memory ? _book.Paused ? "恢复记忆" : "暂停记忆" :
             _book.KeepHistory ? "关闭历史" : "开启历史";
-        LibrarySwitch.IsEnabled = !_libraryLocked;
+        LibrarySwitch.IsEnabled = AddPhrase.IsEnabled = !_libraryLocked;
         ClearRecords.IsEnabled = ExportButton.IsEnabled = rows.Length > 0;
-        ExportButton.Visibility = memory ? Visibility.Visible : Visibility.Collapsed;
+        AddPhrase.Visibility = ExportButton.Visibility = memory ? Visibility.Visible : Visibility.Collapsed;
         NoRecords.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = memory ? "还没有记住的写法" : _book.KeepHistory ? "还没有历史记录" : "历史记录已关闭";
-        EmptyHint.Text = memory ? "修改听写结果后，点「记住这句」确认保存。" :
+        EmptyHint.Text = memory ? "点「新增记忆」预设常用句，或修改听写结果后点「记住这句」。" :
             _book.KeepHistory ? "下次成功听写后会在这里显示。" : "开启后只保存之后的听写，关闭时清空历史。";
     }
 

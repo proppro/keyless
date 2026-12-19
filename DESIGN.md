@@ -2,13 +2,13 @@
 name: "无键"
 description: "Windows 中文听写工具的界面规范"
 colors:
-  ink: "#111111"
+  ink: "#232335"
   title: "#232335"
   accent: "#6748EA"
   navigation: "#F8F8FC"
   selection: "#EDE9FF"
   divider: "#E6E6EF"
-  muted: "#71717A"
+  muted: "#666B81"
   paper: "#FFFFFF"
   wash: "#F5F5F7"
   stroke: "#EFEFF2"
@@ -67,7 +67,7 @@ spacing:
   dialog: "24px"
 components:
   button-primary:
-    backgroundColor: "{colors.ink}"
+    backgroundColor: "{colors.accent}"
     textColor: "{colors.paper}"
     typography: "{typography.action}"
     rounded: "{rounded.primary}"
