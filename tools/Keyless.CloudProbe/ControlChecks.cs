@@ -20,7 +20,7 @@ internal static class ControlChecks
         using var trigger = new RightControl(() => starts++, cancelled => { if (cancelled) cancels++; else finishes++; });
         try
         {
-            trigger.Enable();
+            UiChecks.Require(trigger.Enable(hwnd), "Could not start the right Ctrl timer");
             await Task.Delay(200);
             void CheckTarget() => UiChecks.Require(InputTarget.GetForegroundWindow() == hwnd && InputTarget.IsOwnWindow(),
                 "No input attempted outside the probe window");

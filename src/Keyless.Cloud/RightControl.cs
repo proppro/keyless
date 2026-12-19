@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Windows.Threading;
+using System.Windows.Interop;
 using Keyless.App.Native;
 using Keyless.Core;
 
@@ -10,23 +10,34 @@ namespace Keyless.App;
 internal sealed class RightControl(Action start, Action<bool> finish) : IDisposable
 {
     private readonly RightControlGesture _gesture = new();
-    private readonly DispatcherTimer _clock = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(28) };
+    // Reuse the existing HWND. Avoid a managed dispatcher operation and timer allocation on every idle sample.
+    private const nuint TimerId = 0x4B31;
+    private const uint IdleMs = 36, HeldMs = 14;
+    private HwndSource? _source;
     private bool _previous;
     private bool _active;
     private uint _firstInput;
     internal static bool Down => Hotkeys.IsDown(0xA3);
 
-    public void Enable()
+    public bool Enable(nint hwnd)
     {
-        if (_clock.IsEnabled) return;
-        _clock.Tick += Sample;
-        _clock.Start();
+        if (_source != null) return true;
+        if (SetTimer(hwnd, TimerId, IdleMs, 0) == 0) return false;
+        _source = HwndSource.FromHwnd(hwnd)!;
+        _source.AddHook(HandleTimer);
+        _previous = false;
+        Reset();
+        return true;
     }
 
     public void Dispose()
     {
-        _clock.Stop();
-        _clock.Tick -= Sample;
+        if (_source != null)
+        {
+            KillTimer(_source.Handle, TimerId);
+            _source.RemoveHook(HandleTimer);
+            _source = null;
+        }
         Reset();
     }
 
@@ -36,8 +47,10 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
         _gesture.Reset();
     }
 
-    private void Sample(object? sender, EventArgs e)
+    private nint HandleTimer(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
+        if (message != 0x0113 || (nuint)wParam != TimerId || _source == null) return 0;
+        handled = true;
         var down = Down;
         var chord = false;
         if (down && !_active)
@@ -54,7 +67,7 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
         // the recording samples and the release edge before permitting upload.
         if (_active) chord |= Hotkeys.IsDown(0x1B);
         if (down != _previous)
-            _clock.Interval = TimeSpan.FromMilliseconds(down ? 14 : 28);
+            SetTimer(hwnd, TimerId, down ? HeldMs : IdleMs, 0);
         _previous = down;
         switch (_gesture.Update(down, chord, true, Environment.TickCount64))
         {
@@ -62,7 +75,13 @@ internal sealed class RightControl(Action start, Action<bool> finish) : IDisposa
             case HoldAction.Finish: _active = false; finish(false); break;
             case HoldAction.Cancel: _active = false; finish(true); break;
         }
+        return 0;
     }
+
+    [DllImport("user32.dll")]
+    private static extern nuint SetTimer(nint window, nuint id, uint interval, nint callback);
+    [DllImport("user32.dll")]
+    private static extern bool KillTimer(nint window, nuint id);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInput { public uint Size, Tick; }

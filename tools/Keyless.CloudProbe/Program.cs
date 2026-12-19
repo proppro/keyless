@@ -30,6 +30,7 @@ internal static class UiChecks
                 else if (args is ["--idle"]) await MeasureIdle();
                 else if (args is ["--input"])
                 {
+                    Keyless.App.Native.InputTarget.ProbeTiming = Console.WriteLine;
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
                     await CheckPushToTalk();
@@ -83,7 +84,7 @@ internal static class UiChecks
         await Task.Delay(250);
         Require(host.IsActive && box.IsKeyboardFocused, "Test recipient could not acquire focus");
         Console.WriteLine("READY");
-        for (int i = 0; i < 160 && box.Text != "前" + Phrase + "后"; i++) await Task.Delay(50);
+        for (int i = 0; i < 240 && box.Text != "前" + Phrase + "后"; i++) await Task.Delay(50);
         Require(box.Text == "前" + Phrase + "后",
             $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(Phrase)}, focused {box.IsKeyboardFocused}.");
         await Task.Delay(200);
@@ -124,7 +125,7 @@ internal static class UiChecks
                 Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
                     "No simulated hold outside the dedicated recipient");
                 await ControlChecks.Hold(0xA3, 1, 850);
-                await Task.Delay(600);
+                await Task.Delay(2200);
                 Console.WriteLine($"External check: captures={captures}, ASR starts={speech.Calls}, status={shell.Notice.Text}, preview changed={shell.Editor.Text != "语音输入。"}, input active={shell.StopIcon.IsVisible}.");
                 if (child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow() && !child.HasExited)
                 {
@@ -142,7 +143,7 @@ internal static class UiChecks
                         }
                     });
                 }
-                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
                     $"Unexpected external delivery or retention. Captures {captures}. {shell.Notice.Text}");
                 Require(!root.EnumerateFiles().Any(), "External dictation wrote a file");

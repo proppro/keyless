@@ -101,7 +101,7 @@ public partial class CloudWindow : Window
     {
         if (!_shell || _hotkeys == null || _exiting || _modal || _speech == null || Setup.Visibility == Visibility.Visible) return;
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
-        _control.Enable();
+        if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("右 Ctrl 不可用，请点麦克风试说。");
     }
 
     private void Idle()

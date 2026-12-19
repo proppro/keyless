@@ -208,9 +208,12 @@ internal sealed class InputTarget : IDisposable
     // WPF controls can share an HWND and emit only UI Automation notifications. Even
     // a switch away and back between two timer ticks must invalidate this session.
     // Subscribe and unsubscribe on the same background MTA, never on the dispatcher.
+    internal static Action<string>? ProbeTiming { get; set; }
     private async Task<int[]?> WatchFocusAsync()
     {
         if (_window == 0 || _focus == 0 || _process == 0) return null;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Mark(string stage) => ProbeTiming?.Invoke($"UIA {stage} after {clock.ElapsedMilliseconds} ms.");
         var ready = new TaskCompletionSource<int[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = Task.Factory.StartNew(() =>
         {
@@ -218,21 +221,32 @@ internal sealed class InputTarget : IDisposable
             try
             {
                 if (_stopWatching.Task.IsCompleted) return;
+                Mark("subscribing");
                 Automation.AddAutomationFocusChangedEventHandler(changed);
                 try
                 {
+                    Mark("subscribed");
                     var id = Identify();
+                    Mark(id == null ? "no editable target" : "verified");
                     ready.TrySetResult(id);
                     if (id != null) _stopWatching.Task.GetAwaiter().GetResult();
                 }
-                finally { Automation.RemoveAutomationFocusChangedEventHandler(changed); }
+                finally
+                {
+                    Mark("removing");
+                    Automation.RemoveAutomationFocusChangedEventHandler(changed);
+                    Mark("removed");
+                }
             }
-            catch (Exception) { /* Missing providers leave delivery in preview mode. */ }
+            catch (Exception ex) { Mark(ex.GetType().Name); }
             finally { ready.TrySetResult(null); }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-        try { return await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(750)); }
+        // A cold out-of-process UI provider can take longer than a same-process control.
+        // Capture stays in memory until the subscription and positive identity check complete.
+        try { return await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(2500)); }
         catch (TimeoutException)
         {
+            Mark("timeout");
             _stopWatching.TrySetResult();
             return null;
         }

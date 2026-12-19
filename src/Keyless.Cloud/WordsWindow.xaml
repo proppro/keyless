@@ -24,7 +24,7 @@
       </Grid>
       <Grid Grid.Row="1" Margin="24,0,24,0">
         <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/><RowDefinition Height="25"/><RowDefinition Height="36"/>
+          <RowDefinition Height="Auto"/><RowDefinition Height="28"/><RowDefinition Height="36"/>
           <RowDefinition Height="18"/><RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <TextBlock Text="仅在本机替换转写结果，不上传词典。" TextWrapping="Wrap"
