@@ -84,7 +84,8 @@ internal static class UiChecks
         Require(host.IsActive && box.IsKeyboardFocused, "Test recipient could not acquire focus");
         Console.WriteLine("READY");
         for (int i = 0; i < 160 && box.Text != "前" + Phrase + "后"; i++) await Task.Delay(50);
-        Require(box.Text == "前" + Phrase + "后", "External text did not arrive at the original caret");
+        Require(box.Text == "前" + Phrase + "后",
+            $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(Phrase)}, focused {box.IsKeyboardFocused}.");
         await Task.Delay(200);
         Require(box.Text == "前" + Phrase + "后", "Duplicate delivery");
         host.Close();
@@ -110,6 +111,7 @@ internal static class UiChecks
             Require(!root.EnumerateFiles().Any(), "Unexpected local recording, history or connection");
             Console.WriteLine("Right Ctrl to app preview passed with synthetic audio and transcript.");
             speech.Source = "明天检查github。";
+            Require(new Writing([], true).ApplyDictionary(speech.Source) == Phrase, "Fixture does not match the dictionary");
             using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recipient")
             {
                 UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
@@ -122,6 +124,24 @@ internal static class UiChecks
                 Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
                     "No simulated hold outside the dedicated recipient");
                 await ControlChecks.Hold(0xA3, 1, 850);
+                await Task.Delay(600);
+                Console.WriteLine($"External check: captures={captures}, ASR starts={speech.Calls}, status={shell.Notice.Text}, preview changed={shell.Editor.Text != "语音输入。"}, input active={shell.StopIcon.IsVisible}.");
+                if (child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow() && !child.HasExited)
+                {
+                    using var target = Keyless.App.Native.InputTarget.Capture();
+                    var eligible = await target.CanStartOnlineAsync();
+                    var current = await target.StillEditableAsync();
+                    Console.WriteLine($"Second focus check on test recipient: eligible={eligible} current={current} lost={target.LostFocus}");
+                    await Task.Run(() =>
+                    {
+                        var element = System.Windows.Automation.AutomationElement.FocusedElement;
+                        if (element?.Current.ProcessId == child.Id)
+                        {
+                            var password = element.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsPasswordProperty, true);
+                            Console.WriteLine($"Test recipient type {element.Current.ControlType.ProgrammaticName}, password flag {password}, keyboard focus {element.Current.HasKeyboardFocus}");
+                        }
+                    });
+                }
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
                     $"Unexpected external delivery or retention. Captures {captures}. {shell.Notice.Text}");
@@ -274,9 +294,11 @@ internal static class UiChecks
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal string Source = "";
         internal bool Fail;
+        internal int Calls;
         public async Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences preferences,
             WritingStyle style, Action<string> preview, CancellationToken token)
         {
+            Interlocked.Increment(ref Calls);
             Require(preferences.Words.Length == 0 && style == WritingStyle.Natural, "Legacy style or vocabulary sent");
             await foreach (var frame in frames.WithCancellation(token))
             {
