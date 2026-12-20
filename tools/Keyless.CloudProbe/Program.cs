@@ -138,23 +138,29 @@ internal static class UiChecks
                 Application.Current.MainWindow = shell;
                 shell.Activate();
                 speech.Source = "让吉米尼检查anti gravity。";
-                shell.InputTrace = message => Console.WriteLine("Edge trace " + message);
-                int failures = 0;
-                for (int i = 0; i < 10; i++)
+                string outcome = "";
+                shell.InputTrace = message =>
                 {
-                    Console.WriteLine($"Edge cold start {i + 1}");
-                    try
-                    {
-                        await ChromiumCheck.Run(root.FullName, () =>
-                    $"Starts={speech.Calls}, draft={shell.Editor.Text.Length}, notice={shell.Notice.Text}");
-                    }
-                    catch (InvalidOperationException ex)
-                    {
-                        Console.WriteLine(ex.Message);
-                        failures++;
-                    }
+                    Console.WriteLine("Edge trace " + message);
+                    if (message.StartsWith("outcome=", StringComparison.Ordinal)) outcome = message;
+                };
+                // Fresh profiles exercise the first accessibility request, not just a warm browser.
+                var cases = Enumerable.Repeat(ChromiumCheck.Editor.Rich, 10)
+                    .Concat([ChromiumCheck.Editor.Nested, ChromiumCheck.Editor.Plain, ChromiumCheck.Editor.Switch]);
+                foreach (var editor in cases)
+                {
+                    int before = speech.Calls;
+                    outcome = "";
+                    Console.WriteLine($"Edge cold start {before - 1} ({editor})");
+                    await ChromiumCheck.Run(root.FullName, editor,
+                        () => $"Starts={speech.Calls}, draft={shell.Editor.Text.Length}, {outcome}",
+                        () => outcome.Length > 0);
+                    Require(speech.Calls == before + 1, "Browser dictation started more than once");
+                    if (editor == ChromiumCheck.Editor.Switch)
+                        Require(outcome.StartsWith("outcome=FocusChanged", StringComparison.Ordinal)
+                            && shell.Editor.Text == "让 Gemini 检查 Antigravity。", "Real focus switch did not preserve draft");
+                    else Require(outcome.StartsWith("outcome=Inserted", StringComparison.Ordinal), "Missing insertion");
                 }
-                Require(failures == 0 && speech.Calls == 12, $"Edge failures={failures}, speech calls={speech.Calls}");
             }
         }
         finally { root.Delete(true); }

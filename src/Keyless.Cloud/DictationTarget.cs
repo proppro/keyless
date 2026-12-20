@@ -16,6 +16,7 @@ internal sealed partial class InputTarget
         private readonly WinEvent _observer;
         private readonly FocusNotifications _notifications;
         private readonly Task<DictationField> _initial;
+        private readonly uint? _inputTick;
         private DictationField _field;
         private volatile bool _armed, _moved;
         private int _checking;
@@ -33,6 +34,7 @@ internal sealed partial class InputTarget
         public DictationTarget(nint window, Action<string>? trace = null)
         {
             _trace = trace;
+            _inputTick = RightControl.LastInputTick();
             _window = window;
             _thread = GetWindowThreadProcessId(window, out _process);
             _focus = FocusOf(_thread);
@@ -102,10 +104,51 @@ internal sealed partial class InputTarget
             }
         }
 
-        internal async Task<bool> CanStartOnlineAsync()
+        // The microphone buffers locally during acquisition. Never replace a
+        // known editor with another one, including two fields sharing an HWND.
+        private async Task<DictationField> ResolveContainerAsync(DictationField initial, CancellationToken token)
         {
-            _field = await _initial;
+            var acquisition = new InitialField();
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(300);
+            try
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    await Task.Delay(i < 2 ? 20 : 35, budget.Token);
+                    ObserveFocus();
+                    if (Moved) break;
+                    var sample = await ReadAsync().WaitAsync(budget.Token);
+                    ObserveFocus();
+                    Trace($"resolve={sample.Kind}, focus={sample.Focus}");
+                    if (sample.Kind == FieldKind.Password) return sample;
+                    if (Moved || _inputTick == null || RightControl.LastInputTick() != _inputTick ||
+                        FocusOf(_thread) != _focus || (sample.Pending && initial.DifferentId(sample.Id)))
+                    {
+                        Movement = "input during acquisition";
+                        _moved = true;
+                        return initial;
+                    }
+                    acquisition.Observe(sample);
+                    if (acquisition.Changed)
+                    {
+                        Movement = "editor during acquisition";
+                        _moved = true;
+                        return initial;
+                    }
+                    if (acquisition.Resolved is { } resolved) return resolved;
+                }
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { return default; }
+            return initial;
+        }
+
+        internal async Task<bool> CanStartOnlineAsync(CancellationToken token = default)
+        {
+            _field = await _initial.WaitAsync(token);
             Trace($"initial={_field.Kind}, id={_field.Id?.Length}, hwnd={_focus != 0}");
+            if (_field.Pending)
+                _field = await ResolveContainerAsync(_field, token);
             _armed = true;
             ObserveFocus();
             return !LeftWindow && _field.AllowsSpeech;
@@ -160,8 +203,6 @@ internal sealed partial class InputTarget
             long style = edit ? GetWindowLongPtr(_focus, -16).ToInt64() : 0;
             if ((style & 0x20) != 0) return new(FieldKind.Password, null); // ES_PASSWORD
             var field = AutomationElement.FocusedElement;
-            if (_trace != null && field != null)
-                Trace($"uia={field.Current.ControlType.ProgrammaticName}, focused={field.Current.HasKeyboardFocus}");
             if (field?.Current.IsPassword == true) return new(FieldKind.Password, null);
             int[]? id = null;
             try { id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null; }
@@ -184,13 +225,22 @@ internal sealed partial class InputTarget
             bool text = type == ControlType.Edit || type == ControlType.ComboBox ||
                 type == ControlType.Document || type == ControlType.Custom ||
                 type == ControlType.Pane || type == ControlType.Group || type == ControlType.Text;
-            try { return Classify(field, type, id, text, caret); }
+            bool focused = field.Current.HasKeyboardFocus;
+            Trace($"uia={type.ProgrammaticName}, focused={focused}");
+            DictationField result;
+            try { result = Classify(field, type, id, text, caret); }
             catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or COMException or ArgumentException)
             {
                 // Custom controls can advertise patterns that throw on use. Do not discard
                 // the whole recording after checking password metadata successfully.
-                return new(FieldKind.Opaque, id);
+                result = new(FieldKind.Opaque, id);
             }
+            if (focused) return result with { Focus = FieldFocus.Focused };
+            if (result.Kind != FieldKind.ReadOnly &&
+                (type == ControlType.Pane || type == ControlType.Group || type == ControlType.Document ||
+                 type == ControlType.Custom || type == ControlType.Window))
+                return new(FieldKind.Opaque, id, FieldFocus.UnfocusedContainer);
+            return result;
         }
 
         private static DictationField Classify(AutomationElement field, ControlType type, int[]? id, bool text, bool caret)

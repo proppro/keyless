@@ -150,7 +150,7 @@ public partial class CloudWindow
             session.Input.Start();
             BeginDisplay(external);
             if (external && (continuous || command)) Overlay.Begin(command ? "语音指令" : "连续听写");
-            if (target != null && !await target.CanStartOnlineAsync())
+            if (target != null && !await target.CanStartOnlineAsync(token))
             {
                 token.ThrowIfCancellationRequested();
                 Feedback(target.Protected ? "密码框已保护，未发送音频" : "无法检查窗口，请在主界面试说");

@@ -22,6 +22,14 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
     private bool _tap, _command;
     internal static bool Down => Hotkeys.IsDown(0xA3);
 
+    // Compare timestamps only. A new mouse/keyboard action during initial
+    // focus resolution invalidates the right to bind a newly exposed editor.
+    internal static uint? LastInputTick()
+    {
+        var input = new LastInput { Size = 8 };
+        return GetLastInputInfo(ref input) ? input.Tick : null;
+    }
+
     public bool Enable(nint hwnd)
     {
         if (_source != null) return true;

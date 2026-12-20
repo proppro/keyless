@@ -10,7 +10,9 @@ namespace Keyless.Probe;
 // a temporary profile. Check the unique foreground page token before pressing either key.
 internal static class ChromiumCheck
 {
-    internal static async Task Run(string directory, Func<string> status)
+    internal enum Editor { Rich, Nested, Plain, Switch }
+
+    internal static async Task Run(string directory, Editor editor, Func<string> status, Func<bool> finished)
     {
         string edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             "Microsoft", "Edge", "Application", "msedge.exe");
@@ -18,23 +20,44 @@ internal static class ChromiumCheck
         var key = Guid.NewGuid().ToString("N");
         var path = Path.Combine(directory, "recipient.html");
         var profile = Path.Combine(directory, "profile-" + key);
+        string markup = editor switch
+        {
+            Editor.Nested => """<div class="ProseMirror" contenteditable="true" id="editor"><p>前后</p></div>""",
+            Editor.Plain => """<textarea id="editor">前后</textarea>""",
+            Editor.Switch => """<div role="textbox" contenteditable="true" id="editor">前后</div><div contenteditable="true" role="textbox" id="other">未动</div>""",
+            _ => """<div role="textbox" contenteditable="true" id="editor" style="padding:40px">前后</div>"""
+        };
         File.WriteAllText(path, $$"""
             <!doctype html><meta charset="utf-8"><title>{{key}} loading</title>
-            <div role="textbox" contenteditable="true" id="editor" style="padding:40px">前后</div>
+            {{markup}}
             <script>
               const target = document.querySelector('#editor');
+              const other = document.querySelector('#other');
+              const contents = () => target.value ?? target.textContent;
+              let moved = false, invalid = false;
               const signal = value => document.title = "{{key}} " + value;
               const place = () => {
-                if (!document.hasFocus() || target.textContent !== '前后') return;
+                if (!document.hasFocus() || moved || invalid || contents() !== '前后') return;
                 target.focus();
-                getSelection().collapse(target.firstChild, 1);
+                if (target.setSelectionRange) target.setSelectionRange(1, 1);
+                else getSelection().collapse((target.querySelector('p') || target).firstChild, 1);
                 signal("ready");
               };
               window.addEventListener('focus', place);
               setTimeout(place, 300);
-              target.addEventListener('input', () => signal(target.textContent === '前让 Gemini 检查 Antigravity。后'
-                  ? 'accepted' : 'other-' + target.textContent.length));
-              target.addEventListener('keydown', e => { if (e.key === 'Enter') signal('ENTER'); });
+              document.addEventListener('input', () => {
+                if (other || invalid) { invalid = true; signal('wrong-editor'); return; }
+                signal(contents() === '前让 Gemini 检查 Antigravity。后' ? 'accepted' : 'other-' + contents().length);
+              });
+              document.addEventListener('keydown', e => {
+                if (e.key === 'Enter') { invalid = true; signal('ENTER'); }
+                if (other && e.code === 'ControlRight' && !e.repeat)
+                  setTimeout(() => {
+                    moved = true;
+                    other.focus();
+                    if (!invalid && document.activeElement === other) signal('moved');
+                  }, 750);
+              });
             </script>
             """);
         var info = new ProcessStartInfo(edge) { UseShellExecute = false };
@@ -58,11 +81,13 @@ internal static class ChromiumCheck
             for (int i = 0; i < 160 && State() != "ready"; i++) await Task.Delay(100);
             await Task.Delay(350);
             Require(State() == "ready", $"No keys pressed: isolated browser not ready ({State()})");
-            await ControlChecks.Hold(0xA3, 1, 1100);
-            for (int i = 0; i < 60 && State() != "accepted"; i++) await Task.Delay(100);
+            bool switching = editor == Editor.Switch;
+            await ControlChecks.Hold(0xA3, 1, switching ? 1500 : 1100);
+            string expected = switching ? "moved" : "accepted";
+            for (int i = 0; i < 60 && (!finished() || State() != expected); i++) await Task.Delay(100);
             await Task.Delay(250);
-            Require(State() == "accepted", $"Chromium editor failed ({State()}). {status()}");
-            Console.WriteLine("Chromium contenteditable passed: right Ctrl, mixed Chinese/English at the original caret.");
+            Require(finished() && State() == expected, $"Chromium {editor} failed ({State()}). {status()}");
+            Console.WriteLine($"Chromium {editor} passed: {expected}.");
         }
         finally
         {
