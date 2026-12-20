@@ -205,6 +205,21 @@ public sealed class ChatPlan : IPlanText
         finally { _gate.Release(); }
     }
 
+    public async Task SwitchAsync(PlanAccount account, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var saved = Profiles.Accounts.SingleOrDefault(a => a.ClientId == account.ClientId)
+                ?? throw new PlanException("找不到该账户，请重新登录。");
+            if (!saved.Allowed) throw new PlanException("该账户需要重新授权。");
+            Models = [];
+            Commit(saved, active: true);
+            await DiscoverAsync(await ActiveAsync(ct), ct);
+        }
+        finally { _gate.Release(); }
+    }
+
     public async Task<bool> SignOutAsync(PlanAccount account, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);

@@ -43,13 +43,18 @@ public partial class CloudWindow : Window
     {
         InitializeComponent();
         _shell = shell;
-        BuildLabel.Text = "Keyless " + typeof(CloudWindow).Assembly.GetName().Version?.ToString(3);
+        BuildLabel.Text = "Keyless v" + typeof(CloudWindow).Assembly.GetName().Version?.ToString(3);
         _space = new PersonalSpace(root);
         LoadAI();
         _input = input ?? (() => new Microphone("", 250));
         _verify = verify ?? ((service, token) => service.VerifyAsync(token));
         _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
-        _prefs = _preferences.Load(out _preferencesLocked);
+        _prefs = _preferences.Load(out _preferencesLocked) with
+        {
+            SimplifySpeech = true,
+            GroupLists = true,
+            SplitParagraphs = true
+        };
         _control = new RightControl(() => _ = BeginAsync(true), cancel =>
         {
             if (_run?.Held == true) End(cancel);
@@ -127,9 +132,19 @@ public partial class CloudWindow : Window
 
     private void Arm()
     {
-        if (!_shell || _hotkeys == null || _exiting || _speech == null || _activePage == "Settings") return;
+        if (!_shell || _hotkeys == null || _exiting || _speech == null) return;
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("右 Ctrl 不可用，请点击 Ctrl 键试说。");
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+        if (WindowState == WindowState.Minimized)
+        {
+            CloseModelDropdown();
+            Arm();
+        }
     }
 
     internal void ApplyTheme(AppTheme theme)
@@ -184,6 +199,7 @@ public partial class CloudWindow : Window
         LexiconPane.Visibility = page == "Lexicon" ? Visibility.Visible : Visibility.Collapsed;
         CapsulePane.Visibility = page == "Capsule" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPane.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        PlanAccountPane.Visibility = page == "PlanAccount" ? Visibility.Visible : Visibility.Collapsed;
         Modes.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         CloseModelDropdown();
         SyncNavRadios();
@@ -196,13 +212,13 @@ public partial class CloudWindow : Window
             RefreshLexiconList();
             SyncLexiconStyleChips();
         }
-        else if (page == "Settings")
+        else if (page is "Settings" or "PlanAccount")
         {
-            _control.Dispose();
             _overlay?.Dismiss();
             SyncQwenSettingsPanel();
             SyncPlanUI();
             SyncOptions();
+            Arm();
         }
         else
         {
@@ -215,7 +231,7 @@ public partial class CloudWindow : Window
         NavDictate.IsChecked = _activePage == "Dictate";
         NavLexicon.IsChecked = _activePage == "Lexicon";
         NavCapsule.IsChecked = _activePage == "Capsule";
-        NavSettings.IsChecked = _activePage == "Settings";
+        NavSettings.IsChecked = _activePage is "Settings" or "PlanAccount";
     }
 
     private void StatusBadgeClick(object sender, RoutedEventArgs e)
@@ -261,9 +277,10 @@ public partial class CloudWindow : Window
         bool connected = _speech != null;
         QwenDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
         QwenStateText.Foreground = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
-        QwenStateText.Text = connected
-            ? "已连接 · " + (string.IsNullOrEmpty(_connection?.Workspace) ? "北京地域" : _connection.Workspace)
-            : "未连接";
+        QwenStateText.Text = connected ? "" : "未连接";
+        QwenStateText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        QwenHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(_connection?.Workspace)
+            ? $"已连接 · {_connection.Workspace}" : null;
         QwenEditToggle.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         DisconnectBtn.Visibility = connected && DisconnectConfirmPanel.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
@@ -317,26 +334,12 @@ public partial class CloudWindow : Window
         RawMode.IsChecked = _prefs.Mode == DictationMode.Original;
         SmartMode.IsChecked = _prefs.Mode == DictationMode.Smart;
         FormatMode.IsChecked = _prefs.Mode == DictationMode.Structured;
-        Simplify.IsChecked = _prefs.SimplifySpeech;
-        Grouping.IsChecked = _prefs.GroupLists;
-        Paragraphs.IsChecked = _prefs.SplitParagraphs;
         CommandMode.IsChecked = _prefs.VoiceCommands;
         DirectMode.IsChecked = _prefs.InsertAtCursor;
         PasteMode.IsChecked = _prefs.UsePaste;
         PasteMode.IsEnabled = _prefs.InsertAtCursor;
         HoldHint.Text = _prefs.InsertAtCursor ? "说话 · 双击连续" : "说话 · 仅预览";
         SyncLexiconStyleChips();
-    }
-
-    private void ChangeRule(object sender, RoutedEventArgs e)
-    {
-        if (Busy) return;
-        Notify(SavePreferences(_prefs with
-        {
-            SimplifySpeech = Simplify.IsChecked == true,
-            GroupLists = Grouping.IsChecked == true,
-            SplitParagraphs = Paragraphs.IsChecked == true
-        }) ?? "");
     }
 
     internal void ShowSetup()
@@ -449,10 +452,11 @@ public partial class CloudWindow : Window
     private string? SavePreferences(Preferences next)
     {
         if (_preferencesLocked) { SyncOptions(); return "原有设置不可读，未覆盖。"; }
+        var normalized = next with { SimplifySpeech = true, GroupLists = true, SplitParagraphs = true };
         try
         {
-            _preferences.Save(next);
-            _prefs = next;
+            _preferences.Save(normalized);
+            _prefs = normalized;
             _writing = null;
             return null;
         }
@@ -553,13 +557,13 @@ public partial class CloudWindow : Window
         if (ModelDropdownPopup.IsOpen) { CloseModelDropdown(); return; }
         if (_editing != null) _editing.Cancel();
         else if (_run != null) End(true);
+        else if (_activePage == "PlanAccount") SelectPage("Settings");
         else if (_activePage != "Dictate") SelectPage("Dictate");
         else if (_shell) Close();
     }
 
     private void MinimizeApp(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void HideApp(object sender, RoutedEventArgs e) => Close();
-    private void ExitApp(object sender, RoutedEventArgs e) => Quit();
     private void Quit()
     {
         if (_exiting) return;

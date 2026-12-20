@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Keyless.App.Audio;
 using Keyless.App.Native;
@@ -13,11 +13,13 @@ namespace Keyless.App;
 
 public partial class CloudWindow
 {
-    private sealed class Session(IAudioInput input, bool held, InputTarget.DictationTarget? target)
+    private sealed class Session(IAudioInput input, bool held, InputTarget.DictationTarget? target, TextBox? inAppTarget)
     {
         internal IAudioInput Input { get; } = input;
         internal bool Held { get; } = held;
         internal InputTarget.DictationTarget? Target { get; } = target;
+        internal TextBox? InAppTarget { get; } = inAppTarget;
+        internal bool UsesOverlay => Target != null || InAppTarget != null;
         internal CancellationTokenSource Cancel { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal Stopwatch Stopped { get; } = new();
@@ -42,28 +44,39 @@ public partial class CloudWindow
 
     private void CancelClick(object sender, RoutedEventArgs e) => End(true);
 
-    private void BeginDisplay(bool external)
+    private TextBox? FocusedInAppTextBox()
+    {
+        if (Keyboard.FocusedElement is TextBox tb && tb != Workspace && tb.IsVisible && tb.IsEnabled && !tb.IsReadOnly)
+            return tb;
+        return null;
+    }
+
+    private void BeginDisplay(bool external, TextBox? inAppTarget, string overlayLabel, nint targetWindow)
     {
         Notify("");
-        _overlay?.Dismiss();
-        if (_activePage != "Dictate") SelectPage("Dictate");
-        Result.Visibility = MicIcon.Visibility = HoldHintRow.Visibility = StatusBadge.Visibility = Visibility.Collapsed;
-        Home.Visibility = StopIcon.Visibility = LiveStatusStrip.Visibility = Cancel.Visibility = KeyTimer.Visibility = Visibility.Visible;
-        Status.Text = "正在听…";
-        KeyTimer.Text = "00:00";
-        KeySubLabel.Text = "LISTENING…";
-        KeyDepressTransform.Y = 2.5;
-        KeyLedBar.SetResourceReference(Border.BackgroundProperty, "RecBrush");
-        SilkWave.Update(0.25f);
-        Mic.ToolTip = "结束听写";
-        AutomationProperties.SetName(Mic, "结束听写");
+        bool useOverlay = external || inAppTarget != null;
+        if (!useOverlay)
+        {
+            _overlay?.Dismiss();
+            if (_activePage != "Dictate") SelectPage("Dictate");
+            Result.Visibility = MicIcon.Visibility = HoldHintRow.Visibility = StatusBadge.Visibility = Visibility.Collapsed;
+            Home.Visibility = StopIcon.Visibility = LiveStatusStrip.Visibility = Cancel.Visibility = KeyTimer.Visibility = Visibility.Visible;
+            Status.Text = "正在听…";
+            KeyTimer.Text = "00:00";
+            KeySubLabel.Text = "LISTENING…";
+            KeyDepressTransform.Y = 2.5;
+            KeyLedBar.SetResourceReference(Border.BackgroundProperty, "RecBrush");
+            SilkWave.Update(0.25f);
+            Mic.ToolTip = "结束听写";
+            AutomationProperties.SetName(Mic, "结束听写");
+        }
         TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
         _hotkeys?.SetCancel(true);
         Cancel.Content = _hotkeys?.CanCancel == true ? "取消 · Esc" : "取消";
-        if (external)
+        if (useOverlay)
         {
             Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
-            Overlay.Begin();
+            Overlay.Begin(overlayLabel, targetWindow);
         }
         _timer.Start();
     }
@@ -76,14 +89,20 @@ public partial class CloudWindow
         run.Stopped.Start();
         run.Input.Stop();
         if (_exiting) return;
-        Status.Text = cancel ? "已取消" : "正在识别…";
-        KeySubLabel.Text = cancel ? "CANCELLED" : "PROCESSING…";
-        KeyLedBar.SetResourceReference(Border.BackgroundProperty, "InkBrush");
-        Mic.ToolTip = "取消";
-        AutomationProperties.SetName(Mic, "取消");
-        StopIcon.Visibility = Visibility.Collapsed;
-        BusyIcon.Visibility = Visibility.Visible;
-        if (run.Target != null) Overlay.ShowProcessing();
+        if (!run.UsesOverlay)
+        {
+            Status.Text = cancel ? "已取消" : "正在识别…";
+            KeySubLabel.Text = cancel ? "CANCELLED" : "PROCESSING…";
+            KeyLedBar.SetResourceReference(Border.BackgroundProperty, "InkBrush");
+            Mic.ToolTip = "取消";
+            AutomationProperties.SetName(Mic, "取消");
+            StopIcon.Visibility = Visibility.Collapsed;
+            BusyIcon.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            Overlay.ShowProcessing();
+        }
     }
 
     private void Tick(object? sender, EventArgs e)
@@ -112,9 +131,15 @@ public partial class CloudWindow
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
         string elapsed = run.Clock.Elapsed.ToString(@"mm\:ss");
-        KeyTimer.Text = elapsed;
-        if (run.Target != null) Overlay.UpdateLevel(run.Input.Level, elapsed);
-        if (IsVisible && WindowState != WindowState.Minimized) SilkWave.Update(run.Input.Level);
+        if (run.UsesOverlay)
+        {
+            Overlay.UpdateLevel(run.Input.Level, elapsed);
+        }
+        else
+        {
+            KeyTimer.Text = elapsed;
+            if (IsVisible && WindowState != WindowState.Minimized) SilkWave.Update(run.Input.Level);
+        }
     }
 
     private static async IAsyncEnumerable<float[]> Frames(Session run,
@@ -128,30 +153,47 @@ public partial class CloudWindow
         token.ThrowIfCancellationRequested();
     }
 
-    internal async Task BeginAsync(bool held, bool continuous = false, bool command = false)
+    private static bool InsertIntoInAppTextBox(TextBox box, string text)
     {
-        if (Busy || _speech is not { } api || _activePage == "Settings") return;
+        if (!box.IsVisible || !box.IsEnabled || box.IsReadOnly) return false;
+        string current = box.Text ?? "";
+        int start = Math.Clamp(box.SelectionStart, 0, current.Length);
+        int length = Math.Clamp(box.SelectionLength, 0, current.Length - start);
+        string insert = box.AcceptsReturn ? text : text.ReplaceLineEndings(" ").Trim();
+        if (box.MaxLength > 0)
+        {
+            int available = Math.Max(0, box.MaxLength - (current.Length - length));
+            if (insert.Length > available) insert = insert[..available];
+        }
+        box.Text = current[..start] + insert + current[(start + length)..];
+        box.CaretIndex = start + insert.Length;
+        box.Focus();
+        return true;
+    }
+
+    internal async Task BeginAsync(bool held, bool continuous = false, bool command = false, TextBox? forceInApp = null)
+    {
+        if (Busy || _speech is not { } api) return;
         if (command && (_ai == null || !_prefs.VoiceCommands)) return;
-        var window = held || continuous ? InputTarget.GetForegroundWindow() : 0;
-        bool external = (held || continuous) && !InputTarget.IsOwnWindow(window);
+        var window = forceInApp != null ? 0 : (held || continuous ? InputTarget.GetForegroundWindow() : 0);
+        bool external = forceInApp == null && (held || continuous) && window != 0 && !InputTarget.IsOwnWindow(window);
+        if (!external && _activePage is "Settings" or "PlanAccount") return;
+        var inAppTarget = forceInApp ?? (!external && (held || continuous) ? FocusedInAppTextBox() : null);
+        bool useOverlay = external || inAppTarget != null;
         using var target = external ? new InputTarget.DictationTarget(window, InputTrace) : null;
         void Feedback(string message)
         {
             if (_exiting) return;
             Notify(message);
-            if (external) Overlay.ShowNotice(message, 3500);
+            if (useOverlay) Overlay.ShowNotice(message, 3500);
         }
         try
         {
-            var session = _run = new Session(_input(), held, target);
+            var session = _run = new Session(_input(), held, target, inAppTarget);
             var token = session.Cancel.Token;
             session.Input.Start();
-            BeginDisplay(external);
-            if (external && (continuous || command))
-            {
-                Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
-                Overlay.Begin(command ? "语音指令" : "连续听写");
-            }
+            string overlayLabel = command ? "语音指令" : continuous ? "连续听写" : "";
+            BeginDisplay(external, inAppTarget, overlayLabel, useOverlay ? window : 0);
             if (target != null && !await target.CanStartOnlineAsync(token))
             {
                 token.ThrowIfCancellationRequested();
@@ -162,12 +204,14 @@ public partial class CloudWindow
             string? selected = null;
             if (command)
             {
-                selected = target != null ? await target.CommandSelectionAsync(token) : Editor.SelectedText;
+                selected = target != null
+                    ? await target.CommandSelectionAsync(token)
+                    : (inAppTarget?.SelectedText ?? Editor.SelectedText);
                 if (string.IsNullOrWhiteSpace(selected)) { Feedback("请先在可编辑框中选中文字"); return; }
             }
             void Partial(string part) => Dispatcher.InvokeAsync(() =>
             {
-                if (_run == session && !session.Stopped.IsRunning)
+                if (_run == session && !session.Stopped.IsRunning && !session.UsesOverlay)
                     Status.Text = part.Length > 24 ? "…" + part[^24..] : part;
             });
             var speechOptions = new Preferences { SharedNames = _prefs.SharedNames };
@@ -193,7 +237,7 @@ public partial class CloudWindow
             if (_ai != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
             {
                 session.Editing = true;
-                Status.Text = "正在整理文字…";
+                if (!session.UsesOverlay) Status.Text = "正在整理文字…";
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(command ? TimeSpan.FromSeconds(40) :
                     TimeSpan.FromMilliseconds(Math.Min(5000, remaining.TotalMilliseconds)));
@@ -215,6 +259,22 @@ public partial class CloudWindow
             else if (command) alert = "已保留原稿，请检查账户或焦点";
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
+
+            // In-app editable TextBox (e.g. 对话训练 ChatInput / 词库记忆 / Editor) writes directly at the caret
+            if (inAppTarget != null)
+            {
+                if (InsertIntoInAppTextBox(inAppTarget, text))
+                {
+                    if (alert != null) Overlay.ShowNotice(alert, 2800);
+                    else Overlay.ShowDone("已输入", 900);
+                    return;
+                }
+                Display(text);
+                _revert = selected ?? draft;
+                Overlay.ShowNotice("焦点已切换，文字留在听写页", 3000);
+                return;
+            }
+
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
             var delivery = command || target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly
@@ -233,7 +293,11 @@ public partial class CloudWindow
             _revert = selected ?? draft;
             if (alert != null) Notify(alert);
             if (!external) return;
-            if (delivery == DeliveryResult.Preview && target?.Moved != true) Restore();
+            if (delivery == DeliveryResult.Preview && target?.Moved != true)
+            {
+                SelectPage("Dictate");
+                Restore();
+            }
             else Overlay.ShowNotice(delivery switch
             {
                 DeliveryResult.FocusChanged => "焦点已切换，文字留在 Keyless",

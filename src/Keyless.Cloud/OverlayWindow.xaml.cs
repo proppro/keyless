@@ -19,6 +19,7 @@ public partial class OverlayWindow : Window
     private CapsuleStyle _style = CapsuleStyle.Porcelain01;
     private CapsuleColor _tone = CapsuleColor.White;
     private int _demoTick;
+    private nint _targetWindow;
 
     public event Action? Finish;
     public event Action? Cancel;
@@ -37,8 +38,8 @@ public partial class OverlayWindow : Window
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             const int exStyle = -20;
-            const int noActivate = 0x08000000, toolWindow = 0x80;
-            SetWindowLongPtr(hwnd, exStyle, GetWindowLongPtr(hwnd, exStyle) | noActivate | toolWindow);
+            const int noActivate = 0x08000000, toolWindow = 0x80, topmost = 0x00000008;
+            SetWindowLongPtr(hwnd, exStyle, GetWindowLongPtr(hwnd, exStyle) | noActivate | toolWindow | topmost);
         };
     }
 
@@ -135,9 +136,10 @@ public partial class OverlayWindow : Window
         }
     }
 
-    public void Begin(string label = "")
+    public void Begin(string label = "", nint targetWindow = 0)
     {
         _demo.Stop();
+        _targetWindow = targetWindow;
         OnlineLabel.Text = label;
         OnlineBadge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _paste = null;
@@ -254,26 +256,38 @@ public partial class OverlayWindow : Window
 
     private void Present()
     {
-        var monitor = MonitorFromWindow(InputTarget.GetForegroundWindow(), 2);
+        var anchor = _targetWindow != 0 ? _targetWindow : InputTarget.GetForegroundWindow();
+        var monitor = MonitorFromWindow(anchor, 2);
         var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref info))
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Show();
+            if (!IsVisible) Show();
             return;
         }
         var area = info.Work;
         var window = new WindowInteropHelper(this).EnsureHandle();
-        Position();
-        Show();
-        Position();
+        Position(show: false);
+        if (!IsVisible) Show();
+        Position(show: true);
 
-        void Position()
+        void Position(bool show)
         {
             var scale = Math.Max(1, GetDpiForWindow(window) / 96d);
-            var x = area.Left + (area.Right - area.Left - Width * scale) / 2;
-            var y = area.Bottom - (Height + 22) * scale;
-            SetWindowPos(window, -1, (int)x, (int)y, 0, 0, 0x0001 | 0x0010);
+            double wPx = Width * scale;
+            double hPx = Height * scale;
+            // Always center horizontally in the lower half of the entire active screen
+            double x = area.Left + (area.Right - area.Left - wPx) / 2;
+            double y = area.Bottom - hPx - 36 * scale;
+
+            double padX = 8 * scale;
+            double padY = 12 * scale;
+            x = Math.Clamp(x, area.Left + padX, Math.Max(area.Left + padX, area.Right - wPx - padX));
+            y = Math.Clamp(y, area.Top + padY, Math.Max(area.Top + padY, area.Bottom - hPx - padY));
+
+            const uint swpNoSize = 0x0001, swpNoActivate = 0x0010, swpShowWindow = 0x0040, swpNoOwnerZOrder = 0x0200;
+            uint flags = swpNoSize | swpNoActivate | swpNoOwnerZOrder | (show ? swpShowWindow : 0u);
+            SetWindowPos(window, -1, (int)Math.Round(x), (int)Math.Round(y), 0, 0, flags);
         }
     }
 

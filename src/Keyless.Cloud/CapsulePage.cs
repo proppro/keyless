@@ -120,16 +120,6 @@ public partial class CloudWindow
 
         PreviewCapVisual.Configure(style, tone);
         if (CapPrevSilent.IsChecked == true) PreviewCapVisual.Reset();
-
-        string styleName = style switch
-        {
-            CapsuleStyle.Porcelain01 => "01 瓷白声纹",
-            CapsuleStyle.Ribbon02 => "02 流体丝带",
-            CapsuleStyle.Frosted06 => "06 镜面磨砂",
-            CapsuleStyle.Slim08 => "08 超薄线波",
-            _ => "01 瓷白声纹"
-        };
-        CapsuleSummaryText.Text = $"{(white ? "白色" : "黑色")} · {styleName}";
     }
 
     private void RefreshCapsuleCards()

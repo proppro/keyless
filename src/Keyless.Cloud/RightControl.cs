@@ -1,23 +1,27 @@
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using Keyless.App.Native;
 using Keyless.Core;
 
 namespace Keyless.App;
 
 /// <summary>Use the last-input timestamp to reject chords without reading text input.
-/// No keyboard hook, key translation or idle polling while disconnected.</summary>
+/// Background timer avoids Windows minimized-window WM_TIMER throttling while staying zero-allocation at rest.</summary>
 internal sealed class RightControl(Action start, Action<bool> finish, Action? toggle = null,
     Func<bool>? allowCommand = null, Action? command = null) : IDisposable
 {
     private readonly RightControlGesture _gesture = new();
-    // Reuse the existing HWND. Avoid a managed dispatcher operation and timer allocation on every idle sample.
-    private const nuint TimerId = 0x4B31;
-    private const uint IdleMs = 36, HeldMs = 14;
-    private HwndSource? _source;
+    private readonly object _gate = new();
+    private const int IdleMs = 30, HeldMs = 12;
+    private Dispatcher? _dispatcher;
+    private Timer? _timer;
+    private bool _disposed;
     private bool _previous;
     private bool _active;
     private uint _firstInput;
+    private Point _firstPt, _lastPt;
     private long _pressed, _released;
     private bool _tap, _command;
     internal static bool Down => Hotkeys.IsDown(0xA3);
@@ -32,101 +36,153 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
 
     public bool Enable(nint hwnd)
     {
-        if (_source != null) return true;
-        if (SetTimer(hwnd, TimerId, IdleMs, 0) == 0) return false;
-        _source = HwndSource.FromHwnd(hwnd)!;
-        _source.AddHook(HandleTimer);
-        _previous = false;
-        Reset();
-        return true;
+        lock (_gate)
+        {
+            if (_timer != null) return true;
+            var dispatcher = HwndSource.FromHwnd(hwnd)?.Dispatcher ?? Application.Current?.Dispatcher;
+            if (dispatcher == null) return false;
+            _dispatcher = dispatcher;
+            _disposed = false;
+            _previous = false;
+            ResetLocked();
+            _timer = new Timer(Poll, null, IdleMs, Timeout.Infinite);
+            return true;
+        }
     }
 
     public void Dispose()
     {
-        if (_source != null)
+        Timer? timer;
+        lock (_gate)
         {
-            KillTimer(_source.Handle, TimerId);
-            _source.RemoveHook(HandleTimer);
-            _source = null;
+            _disposed = true;
+            timer = _timer;
+            _timer = null;
+            _dispatcher = null;
+            ResetLocked();
         }
-        Reset();
+        timer?.Dispose();
     }
 
     public void Reset()
+    {
+        lock (_gate) ResetLocked();
+    }
+
+    private void ResetLocked()
     {
         _active = _tap = _command = false;
         _released = 0;
         _gesture.Reset();
     }
 
-    private nint HandleTimer(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    private void Poll(object? _)
     {
-        if (message != 0x0113 || (nuint)wParam != TimerId || _source == null) return 0;
-        handled = true;
-        var down = Down;
-        long now = Environment.TickCount64;
-        if (down && !_previous) { _pressed = now; _tap = true; }
-        var chord = false;
-        if (down && !_active)
+        Action? fire = null;
+        Dispatcher? dispatcher;
+        lock (_gate)
         {
-            var last = new LastInput { Size = 8 };
-            if (!GetLastInputInfo(ref last)) chord = true;
-            if (!_previous) _firstInput = last.Tick;
-            chord |= last.Tick != _firstInput;
-        }
-        if (down)
-            chord |= Hotkeys.IsDown(0xA2) || Hotkeys.IsDown(0x10) || Hotkeys.IsDown(0x12)
-                  || Hotkeys.IsDown(0x5B) || Hotkeys.IsDown(0x5C);
-        // RegisterHotKey(Escape) may not fire while Ctrl is held. Cover both
-        // the recording samples and the release edge before permitting upload.
-        if (_active) chord |= Hotkeys.IsDown(0x1B);
-        if (down != _previous)
-            SetTimer(hwnd, TimerId, down ? HeldMs : IdleMs, 0);
-        if (down && !_active && !_command && Hotkeys.IsDown(0x20) && allowCommand?.Invoke() == true
-            && now - _pressed < RightControlGesture.HoldMilliseconds &&
-            !Hotkeys.IsDown(0xA2) && !Hotkeys.IsDown(0x10) && !Hotkeys.IsDown(0x12) &&
-            !Hotkeys.IsDown(0x5B) && !Hotkeys.IsDown(0x5C))
-        {
-            _command = true;
-            _tap = false;
-            _released = 0;
-            _gesture.Reset();
-            command?.Invoke();
-        }
-        if (chord || _active) { _tap = false; _released = 0; }
-        bool up = !down && _previous;
-        _previous = down;
-        if (_command)
-        {
-            if (up) { _command = false; finish(Hotkeys.IsDown(0x1B)); }
-            return 0;
-        }
-        if (up && _tap && now - _pressed < RightControlGesture.HoldMilliseconds)
-        {
-            if (_released != 0 && now - _released <= 360)
+            if (_disposed || _timer == null || _dispatcher == null) return;
+            dispatcher = _dispatcher;
+            var down = Down;
+            long now = Environment.TickCount64;
+            if (down && !_previous) { _pressed = now; _tap = true; }
+            var chord = false;
+            if (down && !_active)
             {
-                _released = 0;
-                toggle?.Invoke();
+                var last = new LastInput { Size = 8 };
+                if (!GetLastInputInfo(ref last)) chord = true;
+                GetCursorPos(out var pt);
+                if (!_previous)
+                {
+                    _firstInput = last.Tick;
+                    _firstPt = pt;
+                    _lastPt = pt;
+                }
+                else if (last.Tick != _firstInput)
+                {
+                    // Ignore tiny involuntary optical mouse drift (<= 8px, no mouse buttons held)
+                    // while still immediately rejecting keyboard chords (Ctrl+C/V) or clicks.
+                    bool pureMicroDrift = (pt.X != _lastPt.X || pt.Y != _lastPt.Y)
+                        && Math.Abs(pt.X - _firstPt.X) <= 8 && Math.Abs(pt.Y - _firstPt.Y) <= 8
+                        && !Hotkeys.IsDown(0x01) && !Hotkeys.IsDown(0x02) && !Hotkeys.IsDown(0x04);
+                    if (pureMicroDrift)
+                    {
+                        _firstInput = last.Tick;
+                        _lastPt = pt;
+                    }
+                    else
+                    {
+                        chord = true;
+                    }
+                }
             }
-            else _released = now;
-        }
-        switch (_gesture.Update(down, chord, true, Environment.TickCount64))
-        {
-            case HoldAction.Start: _active = true; start(); break;
-            case HoldAction.Finish: _active = false; finish(false); break;
-            case HoldAction.Cancel: _active = false; finish(true); break;
-        }
-        return 0;
-    }
+            if (down)
+                chord |= Hotkeys.IsDown(0xA2) || Hotkeys.IsDown(0x10) || Hotkeys.IsDown(0x12)
+                      || Hotkeys.IsDown(0x5B) || Hotkeys.IsDown(0x5C);
+            // RegisterHotKey(Escape) may not fire while Ctrl is held. Cover both
+            // the recording samples and the release edge before permitting upload.
+            if (_active) chord |= Hotkeys.IsDown(0x1B);
 
-    [DllImport("user32.dll")]
-    private static extern nuint SetTimer(nint window, nuint id, uint interval, nint callback);
-    [DllImport("user32.dll")]
-    private static extern bool KillTimer(nint window, nuint id);
+            if (down && !_active && !_command && Hotkeys.IsDown(0x20) && allowCommand?.Invoke() == true
+                && now - _pressed < RightControlGesture.HoldMilliseconds &&
+                !Hotkeys.IsDown(0xA2) && !Hotkeys.IsDown(0x10) && !Hotkeys.IsDown(0x12) &&
+                !Hotkeys.IsDown(0x5B) && !Hotkeys.IsDown(0x5C))
+            {
+                _command = true;
+                _tap = false;
+                _released = 0;
+                _gesture.Reset();
+                fire = command;
+            }
+            if (chord || _active) { _tap = false; _released = 0; }
+            bool up = !down && _previous;
+            _previous = down;
+
+            if (fire == null && _command)
+            {
+                if (up)
+                {
+                    _command = false;
+                    bool cancelled = Hotkeys.IsDown(0x1B);
+                    fire = () => finish(cancelled);
+                }
+            }
+            else if (fire == null)
+            {
+                if (up && _tap && now - _pressed < RightControlGesture.HoldMilliseconds)
+                {
+                    if (_released != 0 && now - _released <= 360)
+                    {
+                        _released = 0;
+                        fire = toggle;
+                    }
+                    else _released = now;
+                }
+                switch (_gesture.Update(down, chord, true, Environment.TickCount64))
+                {
+                    case HoldAction.Start: _active = true; fire = start; break;
+                    case HoldAction.Finish: _active = false; fire = () => finish(false); break;
+                    case HoldAction.Cancel: _active = false; fire = () => finish(true); break;
+                }
+            }
+
+            if (!_disposed && _timer != null)
+                _timer.Change(down || _active || _command ? HeldMs : IdleMs, Timeout.Infinite);
+        }
+
+        if (fire != null)
+            dispatcher.BeginInvoke(DispatcherPriority.Send, fire);
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInput { public uint Size, Tick; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point { public int X, Y; }
+
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LastInput info);
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out Point point);
 }

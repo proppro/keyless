@@ -304,19 +304,46 @@ internal static class UiChecks
             connected.CapStyle01Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.CapColorWhiteBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-            // Verify Settings page (Light & Dark) + Designer Model Dropdown popover
+            // Verify Settings page (Light & Dark) + Compact OpenAI-Icon Model Dropdown + Account Sub-Page
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true && connected.Grouping.IsChecked == true, "Settings controls missing");
+            Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Settings controls missing");
+            Require(!connected.QwenStateText.IsVisible && connected.QwenStateText.Text.Length == 0, "Connected Qwen should hide redundant status text");
             Shot(connected, output, "07-settings-light");
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(!connected.PlanStateLabel.IsVisible, "Connected ChatGPT should hide redundant status text");
+            Shot(connected, output, "07e-settings-connected-light");
             connected.ModelDropdownToggle.IsChecked = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.ModelDropdownItems.Children.Count == 3 && (string)connected.ModelDropdownToggle.Tag == "gpt-5.4",
                 "Designer model dropdown did not populate");
             ShotElement(connected.ModelDropdownCard, output, "07c-model-dropdown-light");
             connected.CloseModelDropdown();
+
+            // Verify clicking "账户" navigates to dedicated ChatGPT Account Sub-Page (Light & Dark)
+            var sampleAcc1 = new PlanAccount
+            {
+                ClientId = "client_h55BW6", Subject = "sub-1", Email = "demo@outlook.com",
+                Access = "tok", Scopes = "chatgpt.tokens.use.direct", Model = "gpt-5.4"
+            };
+            var sampleAcc2 = new PlanAccount
+            {
+                ClientId = "client_98KLP2", Subject = "sub-2", Email = "work@studio.dev",
+                Access = "tok2", Scopes = "chatgpt.tokens.use.direct", Model = "gpt-4.1"
+            };
+            connected.PlanAccountBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.PlanAccountPane.IsVisible && !connected.SettingsPane.IsVisible, "Account button did not open PlanAccountPane");
+            connected.PreviewAccountPage([sampleAcc1, sampleAcc2], sampleAcc1);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "07g-account-page-light");
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            connected.PreviewAccountPage([sampleAcc1, sampleAcc2], sampleAcc1);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "07h-account-page-dark");
+            connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(connected, output, "07b-settings-dark");
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
@@ -326,9 +353,6 @@ internal static class UiChecks
             connected.CloseModelDropdown();
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            connected.Grouping.IsChecked = false;
-            connected.Grouping.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-            Require(!saved.Load(out _).GroupLists, "Could not turn off automatic grouping");
             connected.SelectPage("Dictate");
             Require(connected.Home.IsVisible && !connected.SettingsPane.IsVisible, "Did not return to Dictate");
             connected.Close();
@@ -374,7 +398,7 @@ internal static class UiChecks
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
             Show(window);
 
-            // Exercise unified Lexicon page (对话训练 + 词库记忆 + inline hotword)
+            // Exercise unified Lexicon page (对话训练 + 词库记忆 + inline hotword) + in-app dictation into ChatInput
             window.SelectPage("Lexicon");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             window.ChatInput.Text = "听成了吉米妮";
@@ -385,6 +409,18 @@ internal static class UiChecks
             Shot(window, output, "08-lexicon-chat");
             window.LocalConfirmBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(!window.LocalDecision.IsVisible && prefs.Load(out _).Words.Length == 3, "Local teaching did not save");
+
+            // Verify in-app dictation writes directly into focused ChatInput at the caret (Bug #8)
+            window.ChatInput.Text = "请记住：";
+            window.ChatInput.CaretIndex = window.ChatInput.Text.Length;
+            speech.Source = "无建支持中英文输入。";
+            var inApp = window.BeginAsync(true, forceInApp: window.ChatInput);
+            window.End(false);
+            await inApp.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(window.LexiconPane.IsVisible && window.ChatInput.Text == "请记住：无键支持中英文输入。",
+                $"In-app dictation did not insert into ChatInput: page={window.LexiconPane.IsVisible}, text={window.ChatInput.Text}");
+            window.ChatInput.Clear();
+
             window.SetLexiconSub("Book");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(window, output, "09-lexicon-book");

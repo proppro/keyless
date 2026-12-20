@@ -13,7 +13,7 @@ public partial class CloudWindow
     private PersonalAI? _ai;
     private CancellationTokenSource? _editing;
     private CancellationTokenSource? _planBusy;
-    private PlanAccount? _selectedPlanAccount;
+    private bool _planCancellable;
     private string _revert = "";
     private Scene _scene;
     private long _modelPopupClosedOnToggleAt;
@@ -41,47 +41,25 @@ public partial class CloudWindow
         var plan = _space.Plan;
         var accounts = plan.Profiles.Accounts;
         var active = plan.Profiles.Active;
-        if (_selectedPlanAccount == null || !accounts.Contains(_selectedPlanAccount))
-            _selectedPlanAccount = active ?? accounts.FirstOrDefault();
+        bool connected = active?.Allowed == true;
 
-        var current = _selectedPlanAccount;
-        bool connected = current?.Allowed == true && current == active;
-
+        // Clean header: green dot only when connected (no redundant "已连接" text); email on hover
         PlanDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
-        PlanStateLabel.Foreground = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
-        PlanStateLabel.Text = connected
-            ? (string.IsNullOrEmpty(current?.Email) ? "已连接" : current.Email)
-            : current?.Access.Length > 0 ? "需重新授权" : "未连接";
+        PlanStateLabel.Foreground = (Brush)FindResource("MutedBrush");
+        PlanStateLabel.Text = connected ? "" : active?.Access.Length > 0 ? "需重新授权" : "未连接";
+        PlanStateLabel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        PlanHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(active?.Email) ? active.Email : null;
 
-        PlanLogoutBtn.Visibility = current?.Access.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlanAccountBtn.Visibility = Visibility.Visible;
+        PlanLogoutBtn.Visibility = active?.Access.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        // Multi-account switcher pills (only if accounts exist)
-        PlanAccountsPanel.Children.Clear();
-        PlanAccountsPanel.Visibility = accounts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var acc in accounts)
-        {
-            PlanAccountsPanel.Children.Add(CreatePillButton(acc.Label, acc == current, () =>
-            {
-                _selectedPlanAccount = acc;
-                SyncPlanUI();
-            }));
-        }
-        if (accounts.Length > 0)
-        {
-            PlanAccountsPanel.Children.Add(CreatePillButton("+ 添加账户", current == null, () =>
-            {
-                _selectedPlanAccount = null;
-                SyncPlanUI();
-            }));
-        }
-
-        // Edit #4: Bespoke Designer Floating Dropdown for ChatGPT Models
+        // Compact Designer Floating Dropdown for ChatGPT Models
         var models = plan.Models.Length > 0 ? plan.Models
-            : (connected && current!.Model.Length > 0 ? new[] { current.Model } : Array.Empty<string>());
-        bool hasModelSlug = connected && !string.IsNullOrEmpty(active?.Model) || models.Length > 0;
+            : (connected && active!.Model.Length > 0 ? new[] { active.Model } : Array.Empty<string>());
+        bool hasModelSlug = (connected && !string.IsNullOrEmpty(active?.Model)) || models.Length > 0;
         string selectedModel = connected && !string.IsNullOrEmpty(active?.Model)
             ? active.Model
-            : (models.Length > 0 ? models[0] : "连接后可选择文字模型");
+            : (models.Length > 0 ? models[0] : "连接后选模型");
 
         ModelDropdownToggle.Tag = selectedModel;
         ModelDropdownToggle.FontFamily = (FontFamily)FindResource(hasModelSlug ? "MonoFace" : "UiFace");
@@ -92,13 +70,172 @@ public partial class CloudWindow
 
         if (_planBusy == null)
         {
-            PlanConnectBtn.Content = connected ? "重新授权" : current == null && accounts.Length > 0 ? "登录新账户" : "连接 ChatGPT";
+            PlanConnectBtn.Content = connected ? "重新授权" : "连接 ChatGPT";
             PlanConnectBtn.Visibility = connected && models.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (current?.Access.Length > 0 && !current.Allowed)
+            if (active?.Access.Length > 0 && !active.Allowed)
                 SetPlanInfo("未获准使用订阅，请重新授权。");
             else
                 SetPlanInfo("");
         }
+
+        SyncAccountPageUI(accounts, active, connected);
+    }
+
+    private void SyncAccountPageUI(PlanAccount[] accounts, PlanAccount? active, bool connected)
+    {
+        if (AccountCurrentTitle == null) return;
+
+        AccountCurrentDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
+        if (connected && active != null)
+        {
+            AccountCurrentTitle.Text = string.IsNullOrEmpty(active.Email) ? "ChatGPT 账户" : active.Email;
+            AccountCurrentSub.Text = string.IsNullOrEmpty(active.Model) ? "已授权使用订阅" : $"当前模型 · {active.Model}";
+        }
+        else if (active != null && active.Access.Length > 0)
+        {
+            AccountCurrentTitle.Text = string.IsNullOrEmpty(active.Email) ? "ChatGPT 账户" : active.Email;
+            AccountCurrentSub.Text = "授权已失效，请更新授权";
+        }
+        else
+        {
+            AccountCurrentTitle.Text = "尚未登录 ChatGPT";
+            AccountCurrentSub.Text = "登录后可使用智能整理与个人记忆";
+        }
+
+        AccountReauthBtn.Visibility = active != null && _planBusy == null ? Visibility.Visible : Visibility.Collapsed;
+
+        AccountListPanel.Children.Clear();
+        AccountSavedCard.Visibility = accounts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        for (int i = 0; i < accounts.Length; i++)
+        {
+            var acc = accounts[i];
+            bool isActive = acc == active && acc.Allowed;
+            AccountListPanel.Children.Add(CreateAccountRow(acc, isActive, last: i == accounts.Length - 1));
+        }
+
+        if (_planBusy == null)
+        {
+            AccountAddBtn.Content = accounts.Length > 0 ? "+ 添加或切换新账户" : "连接 ChatGPT";
+            AccountAddBtn.IsEnabled = true;
+            AccountInfoText.Text = "";
+            AccountInfoText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private Border CreateAccountRow(PlanAccount acc, bool isActive, bool last)
+    {
+        var dock = new DockPanel { LastChildFill = true };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(actions, Dock.Right);
+
+        if (isActive)
+        {
+            var badge = new Border
+            {
+                Background = (Brush)FindResource("OkSoftBrush"),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 3, 8, 3),
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = "当前",
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = (Brush)FindResource("OkBrush")
+                }
+            };
+            actions.Children.Add(badge);
+        }
+        else if (acc.Allowed)
+        {
+            var switchBtn = new Button
+            {
+                Content = "切换",
+                Style = (Style)FindResource("AuraChip"),
+                Background = (Brush)FindResource("SurfaceBrush"),
+                Height = 25,
+                Padding = new Thickness(10, 0, 10, 0),
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 4, 0),
+                IsEnabled = _planBusy == null
+            };
+            switchBtn.Click += async (_, _) => await SwitchAccountAsync(acc);
+            actions.Children.Add(switchBtn);
+        }
+        else
+        {
+            var loginBtn = new Button
+            {
+                Content = "重新登录",
+                Style = (Style)FindResource("AuraChip"),
+                Background = (Brush)FindResource("SurfaceBrush"),
+                Height = 25,
+                Padding = new Thickness(10, 0, 10, 0),
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 4, 0),
+                IsEnabled = _planBusy == null
+            };
+            loginBtn.Click += async (_, _) => await LoginAccountAsync(acc);
+            actions.Children.Add(loginBtn);
+        }
+
+        if (acc.Access.Length > 0)
+        {
+            var outBtn = new Button
+            {
+                Content = "退出",
+                Height = 25,
+                Padding = new Thickness(7, 0, 7, 0),
+                FontSize = 11,
+                IsEnabled = _planBusy == null
+            };
+            outBtn.Click += async (_, _) => await SignOutAccountAsync(acc);
+            actions.Children.Add(outBtn);
+        }
+
+        dock.Children.Add(actions);
+
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(new Ellipse
+        {
+            Width = 6.5,
+            Height = 6.5,
+            Fill = (Brush)FindResource(isActive ? "OkBrush" : "MutedBrush"),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        textStack.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrEmpty(acc.Email) ? "ChatGPT 账户" : acc.Email,
+            FontSize = 12.5,
+            FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = (Brush)FindResource("InkBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 205
+        });
+        string shortId = acc.ClientId[^Math.Min(acc.ClientId.Length, 6)..];
+        textStack.Children.Add(new TextBlock
+        {
+            Text = shortId + (acc.Model.Length > 0 ? $" · {acc.Model}" : ""),
+            FontFamily = (FontFamily)FindResource("MonoFace"),
+            FontSize = 10.5,
+            Foreground = (Brush)FindResource("MutedBrush"),
+            Margin = new Thickness(0, 1, 0, 0)
+        });
+        left.Children.Add(textStack);
+        dock.Children.Add(left);
+
+        return new Border
+        {
+            Background = Brushes.Transparent,
+            BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = last ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(2, 9, 0, 9),
+            Child = dock
+        };
     }
 
     private void RebuildModelDropdownItems(string[] models, string activeModel)
@@ -158,7 +295,6 @@ public partial class CloudWindow
                 Background = chosen ? (Brush)FindResource("PopupSelectedBrush") : Brushes.Transparent,
                 Cursor = System.Windows.Input.Cursors.Hand
             };
-            // Custom crisp rounded template so hover feels like Apple / Linear popover
             var tpl = new ControlTemplate(typeof(Button));
             var borderFactory = new FrameworkElementFactory(typeof(Border), "RowBg");
             borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
@@ -182,7 +318,6 @@ public partial class CloudWindow
                 {
                     _space.Plan.Choose(targetModel);
                     SyncPlanUI();
-                    Notify($"已切换模型：{targetModel}");
                 }
                 catch
                 {
@@ -202,6 +337,12 @@ public partial class CloudWindow
 
     internal void PreviewModelDropdown(string[] models, string activeModel)
     {
+        PlanDot.Fill = (Brush)FindResource("OkBrush");
+        PlanStateLabel.Text = "";
+        PlanStateLabel.Visibility = Visibility.Collapsed;
+        PlanAccountBtn.Visibility = Visibility.Visible;
+        PlanLogoutBtn.Visibility = Visibility.Visible;
+        PlanConnectBtn.Visibility = Visibility.Collapsed;
         ModelDropdownToggle.Tag = activeModel;
         ModelDropdownToggle.FontFamily = (FontFamily)FindResource("MonoFace");
         ModelDropdownToggle.IsEnabled = true;
@@ -209,13 +350,17 @@ public partial class CloudWindow
         RebuildModelDropdownItems(models, activeModel);
     }
 
+    internal void PreviewAccountPage(PlanAccount[] accounts, PlanAccount? active)
+    {
+        SyncAccountPageUI(accounts, active, active?.Allowed == true);
+    }
+
     private void ModelDropdownPreviewDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (ModelDropdownPopup.IsOpen || Environment.TickCount64 - _modelPopupClosedOnToggleAt < 180)
         {
             _modelPopupClosedOnToggleAt = 0;
-            ModelDropdownPopup.IsOpen = false;
-            ModelDropdownToggle.IsChecked = false;
+            CloseModelDropdown();
             e.Handled = true;
         }
     }
@@ -229,47 +374,50 @@ public partial class CloudWindow
         ModelDropdownToggle.IsChecked = false;
     }
 
-    private Button CreatePillButton(string text, bool selected, Action click)
-    {
-        var btn = new Button
-        {
-            Content = text,
-            Height = 26,
-            Padding = new Thickness(10, 0, 10, 0),
-            Margin = new Thickness(0, 0, 6, 4),
-            FontSize = 11.5,
-            FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
-            Background = (Brush)FindResource(selected ? "PrimaryBrush" : "SurfaceBrush"),
-            Foreground = (Brush)FindResource(selected ? "PrimaryFgBrush" : "Ink2Brush"),
-            BorderBrush = (Brush)FindResource(selected ? "PrimaryBrush" : "BorderBrush"),
-            BorderThickness = new Thickness(1)
-        };
-        btn.Click += (_, _) => click();
-        return btn;
-    }
-
     private void SetPlanInfo(string text)
     {
         PlanInfoText.Text = text;
         PlanInfoText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        if (AccountInfoText != null)
+        {
+            AccountInfoText.Text = text;
+            AccountInfoText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
-    private async Task RunPlanAsync(Func<CancellationToken, Task<string>> action, string message, int seconds)
+    private async Task RunPlanAsync(Func<CancellationToken, Task<string>> action, string progressMessage, int seconds, bool allowCancel = false)
     {
-        if (_planBusy != null) { _planBusy.Cancel(); return; }
+        if (_planBusy != null)
+        {
+            if (_planCancellable) _planBusy.Cancel();
+            return;
+        }
         CloseModelDropdown();
         using var cancel = _planBusy = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-        PlanLogoutBtn.IsEnabled = PlanAccountsPanel.IsEnabled = ModelDropdownToggle.IsEnabled = false;
-        PlanConnectBtn.Visibility = Visibility.Visible;
-        PlanConnectBtn.Content = "取消";
-        SetPlanInfo(message);
+        _planCancellable = allowCancel;
+        PlanLogoutBtn.IsEnabled = PlanAccountBtn.IsEnabled = ModelDropdownToggle.IsEnabled = PlanRefreshBtn.IsEnabled = false;
+        AccountReauthBtn.IsEnabled = AccountListPanel.IsEnabled = false;
+        if (allowCancel)
+        {
+            PlanConnectBtn.Visibility = Visibility.Visible;
+            PlanConnectBtn.Content = "取消";
+            AccountAddBtn.Content = "取消授权";
+            AccountAddBtn.IsEnabled = true;
+        }
+        else
+        {
+            AccountAddBtn.IsEnabled = false;
+        }
+        if (!string.IsNullOrEmpty(progressMessage)) SetPlanInfo(progressMessage);
         string outcome;
         try { outcome = await action(cancel.Token); }
         catch (Exception ex) { outcome = PlanException.Explain(ex); }
         finally
         {
             _planBusy = null;
-            PlanLogoutBtn.IsEnabled = PlanAccountsPanel.IsEnabled = true;
+            _planCancellable = false;
+            PlanLogoutBtn.IsEnabled = PlanAccountBtn.IsEnabled = true;
+            AccountReauthBtn.IsEnabled = AccountListPanel.IsEnabled = AccountAddBtn.IsEnabled = true;
             LoadAI();
             SyncConnectionBadge();
             SyncPlanUI();
@@ -278,24 +426,62 @@ public partial class CloudWindow
         if (!string.IsNullOrEmpty(outcome)) SetPlanInfo(outcome);
     }
 
-    private async void ConnectPlanClick(object sender, RoutedEventArgs e)
+    private void OpenAccountPageClick(object sender, RoutedEventArgs e)
     {
-        var previous = _selectedPlanAccount;
+        if (_planBusy != null || Busy) return;
+        SelectPage("PlanAccount");
+    }
+
+    private void CloseAccountPageClick(object sender, RoutedEventArgs e)
+    {
+        if (_planBusy != null) return;
+        SelectPage("Settings");
+    }
+
+    private async Task LoginAccountAsync(PlanAccount? previous)
+    {
         await RunPlanAsync(async ct =>
         {
             await _space.Plan.LoginAsync(previous, uri => Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }), ct);
-            return _space.Plan.Ready ? "ChatGPT 订阅已连接。" : "已完成授权，请刷新模型。";
-        }, "请在系统浏览器中完成授权…", 180);
+            return _space.Plan.Ready ? "" : "已完成授权，请刷新模型。";
+        }, "请在系统浏览器中完成授权…", 180, allowCancel: true);
     }
 
+    private async Task SwitchAccountAsync(PlanAccount account)
+    {
+        await RunPlanAsync(async ct =>
+        {
+            await _space.Plan.SwitchAsync(account, ct);
+            return "";
+        }, "", 20, allowCancel: false);
+    }
+
+    private async Task SignOutAccountAsync(PlanAccount account)
+    {
+        await RunPlanAsync(async ct => await _space.Plan.SignOutAsync(account, ct)
+            ? "" : "本机已退出，请在 ChatGPT 设置中断开连接。", "", 12, allowCancel: false);
+    }
+
+    private async void ConnectPlanClick(object sender, RoutedEventArgs e) =>
+        await LoginAccountAsync(_space.Plan.Profiles.Active);
+
+    private async void ReauthCurrentAccountClick(object sender, RoutedEventArgs e) =>
+        await LoginAccountAsync(_space.Plan.Profiles.Active);
+
+    private async void LoginNewAccountClick(object sender, RoutedEventArgs e) =>
+        await LoginAccountAsync(null);
+
     private async void ReloadPlanClick(object sender, RoutedEventArgs e) =>
-        await RunPlanAsync(async ct => { await _space.Plan.ReloadAsync(ct); return "模型列表已更新。"; }, "正在刷新模型…", 20);
+        await RunPlanAsync(async ct =>
+        {
+            await _space.Plan.ReloadAsync(ct);
+            return "";
+        }, "", 20, allowCancel: false);
 
     private async void SignOutPlanClick(object sender, RoutedEventArgs e)
     {
-        if (_selectedPlanAccount is not { } account) return;
-        await RunPlanAsync(async ct => await _space.Plan.SignOutAsync(account, ct)
-            ? "已退出，本机记忆已保留。" : "本机已退出，请在 ChatGPT 设置中断开连接。", "正在退出…", 12);
+        if (_space.Plan.Profiles.Active is not { } account) return;
+        await SignOutAccountAsync(account);
     }
 
     private void UsageClick(object sender, RoutedEventArgs e)
