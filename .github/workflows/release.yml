@@ -21,10 +21,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v6
         with:
-          pattern: Keyless-Qwen-*
+          pattern: Keyless-Package
           path: dist
           merge-multiple: true
-      - name: Verify the exact tested ZIPs and publish
+      - name: Verify the exact tested ZIP and publish
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,16 +35,9 @@ jobs:
           [[ "$tag" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cp "docs/releases/$tag.md" release.md
           cd dist
-          archives=()
-          for kind in Mini Portable; do
-            file="Keyless-Qwen-$kind-$tag-win-x64.zip"
-            sha256sum --check --strict "$file.sha256"
-            unzip -tq "$file"
-            archives+=("$file")
-          done
-          sha256sum "${archives[@]}" > SHA256SUMS.txt
-          printf '\n### SHA-256\n\n' >> ../release.md
-          sed 's/^/    /' SHA256SUMS.txt >> ../release.md
-          gh release create "$tag" "${archives[@]}" SHA256SUMS.txt \
+          file="Keyless $tag.zip"
+          sha256sum --check --strict "$file.sha256"
+          unzip -tq "$file"
+          gh release create "$tag" "${file}#${file}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
-            --title "Keyless $tag · 千问听写 · Windows x64" --notes-file ../release.md
+            --title "Keyless $tag" --notes-file ../release.md

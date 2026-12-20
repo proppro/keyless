@@ -1,0 +1,137 @@
+name: Normalize Releases (One-Time)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/normalize-releases.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  normalize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Normalize historical releases and tags to v0.1.0..v0.1.13
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import urllib.error
+          import urllib.request
+
+          TOKEN = os.environ["GH_TOKEN"]
+          REPO = os.environ["REPO"]
+          API = f"https://api.github.com/repos/{REPO}"
+
+          def api(method, path, payload=None, allow_codes=()):
+              url = f"{API}{path}"
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              req = urllib.request.Request(url, data=data, method=method)
+              req.add_header("Authorization", f"Bearer {TOKEN}")
+              req.add_header("Accept", "application/vnd.github+json")
+              req.add_header("X-GitHub-Api-Version", "2022-11-28")
+              if data is not None:
+                  req.add_header("Content-Type", "application/json")
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      raw = resp.read()
+                      return resp.status, json.loads(raw.decode("utf-8")) if raw else None
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode("utf-8", errors="replace")
+                  if e.code in allow_codes:
+                      print(f"  [ignored {e.code}] {method} {path}: {body[:160]}")
+                      return e.code, None
+                  raise RuntimeError(f"HTTP {e.code} {method} {path}: {body}")
+
+          PLAN = [
+              ("v0.1.0",  482384515, "4ede4d0f2903de9d48f98cf2bae06614abbae793", {"Luozi-v0.1.0-win-x64.zip": ("Keyless.v0.1.0.zip", "Keyless v0.1.0.zip")}),
+              ("v0.1.1",  483054729, "1a4fee4eb90533055162ec54bf7adb232d6a0440", {"Luozi-v0.2.0-win-x64.zip": ("Keyless.v0.1.1.zip", "Keyless v0.1.1.zip")}),
+              ("v0.1.2",  485032916, "59bbbed4b5475a881437a729472139d1dd026173", {"Keyless-v0.2.1-win-x64.zip": ("Keyless.v0.1.2.zip", "Keyless v0.1.2.zip")}),
+              ("v0.1.3",  485110127, "8a06683806ae23a36a43683c0fa7d020d4d3aea5", {"Keyless-v0.2.2-win-x64.zip": ("Keyless.v0.1.3.zip", "Keyless v0.1.3.zip")}),
+              ("v0.1.4",  486155448, "de74c6af1b355cb7d0f580e15594661fffb089d3", {"Keyless-v0.2.3-win-x64.zip": ("Keyless.v0.1.4.zip", "Keyless v0.1.4.zip")}),
+              ("v0.1.5",  486201284, "15e9e355b4ab22fe2b9783c2826c5bc0e35d1d77", {"Keyless-v0.2.4-win-x64.zip": ("Keyless.v0.1.5.zip", "Keyless v0.1.5.zip")}),
+              ("v0.1.6",  488003037, "1a67ccf836513859a4a57b59e2a7d5ff35b9ab2e", {
+                  "Keyless-v0.2.5-win-x64.zip": ("Keyless.v0.1.6.zip", "Keyless v0.1.6.zip"),
+                  "Keyless-Enhanced-v0.2.5-win-x64.zip": ("Keyless.v0.1.6.Enhanced.zip", "Keyless v0.1.6 Enhanced.zip"),
+              }),
+              ("v0.1.7",  489165020, "271956926544958088b503ca0f4df38110ea7798", {
+                  "Keyless-v0.2.6-win-x64.zip": ("Keyless.v0.1.7.zip", "Keyless v0.1.7.zip"),
+                  "Keyless-Enhanced-v0.2.6-win-x64.zip": ("Keyless.v0.1.7.Enhanced.zip", "Keyless v0.1.7 Enhanced.zip"),
+              }),
+              ("v0.1.8",  489299927, "9b60c172e6c9d6c8c0dd0c58e944df06239f9662", {"Keyless-Qwen-Portable-v0.3.1-win-x64.zip": ("Keyless.v0.1.8.zip", "Keyless v0.1.8.zip")}),
+              ("v0.1.9",  489380086, "0f52e602d4ead42f7cf7a7832d199ac9cdf739f9", {"Keyless-Qwen-Portable-v0.3.2-win-x64.zip": ("Keyless.v0.1.9.zip", "Keyless v0.1.9.zip")}),
+              ("v0.1.10", 489601205, "ab016f47f72a417b1c6da8e9f773e1e1b14a3364", {"Keyless-Qwen-Portable-v0.4.0-win-x64.zip": ("Keyless.v0.1.10.zip", "Keyless v0.1.10.zip")}),
+              ("v0.1.11", 489632246, "2c23f75c4cc7a02fc932f7497c96af390026ad1d", {"Keyless-Qwen-Portable-v0.4.1-win-x64.zip": ("Keyless.v0.1.11.zip", "Keyless v0.1.11.zip")}),
+              ("v0.1.12", 489739310, "121059483ca507822487f53f6f1b5ff307787bb9", {"Keyless-Qwen-Portable-v0.4.2-win-x64.zip": ("Keyless.v0.1.12.zip", "Keyless v0.1.12.zip")}),
+              ("v0.1.13", 489870964, "d30477a7f0b7b7c1ad74aa0fd0f4c8678935efc8", {"Keyless-Qwen-Portable-v0.5.0-win-x64.zip": ("Keyless.v0.1.13.zip", "Keyless v0.1.13.zip")}),
+          ]
+
+          OLD_TAGS = [
+              "v0.2.0", "v0.2.1", "v0.2.2", "v0.2.3", "v0.2.4", "v0.2.5", "v0.2.6",
+              "v0.3.1", "v0.3.2", "v0.4.0", "v0.4.1", "v0.4.2", "v0.5.0", "v0.5.1",
+          ]
+
+          # 1. Create new sequential git tags (v0.1.1..v0.1.13) via GITHUB_TOKEN (does NOT trigger workflows)
+          for tag, _rid, sha, _assets in PLAN:
+              if tag == "v0.1.0":
+                  continue
+              print(f"Creating tag {tag} -> {sha[:7]}")
+              api("POST", "/git/refs", {"ref": f"refs/tags/{tag}", "sha": sha}, allow_codes=(422,))
+
+          # 2. Update each historical release in place and rename/clean its assets
+          for tag, rid, sha, asset_map in PLAN:
+              notes_path = pathlib.Path(f"docs/releases/{tag}.md")
+              body = notes_path.read_text(encoding="utf-8").strip()
+              print(f"Updating release {rid} -> {tag} (Keyless {tag})")
+              _, rel = api("PATCH", f"/releases/{rid}", {
+                  "tag_name": tag,
+                  "name": f"Keyless {tag}",
+                  "body": body,
+                  "make_latest": "false",
+              })
+              target_names = {v[0]: v for v in asset_map.values()}
+              matched = []
+              to_delete = []
+              for asset in rel.get("assets", []):
+                  aid = asset["id"]
+                  aname = asset["name"]
+                  if aname in asset_map:
+                      new_name, new_label = asset_map[aname]
+                      matched.append((aid, aname, new_name, new_label))
+                  elif aname in target_names:
+                      new_name, new_label = target_names[aname]
+                      matched.append((aid, aname, new_name, new_label))
+                  else:
+                      to_delete.append((aid, aname))
+
+              if len(matched) != len(asset_map):
+                  raise RuntimeError(f"Safety abort on {tag}: expected {len(asset_map)} kept assets, found {len(matched)} in {[a['name'] for a in rel.get('assets', [])]}")
+
+              for aid, old_name, new_name, new_label in matched:
+                  print(f"  Renaming asset {aid}: {old_name} -> name={new_name}, label={new_label}")
+                  api("PATCH", f"/releases/assets/{aid}", {"name": new_name, "label": new_label})
+
+              for aid, old_name in to_delete:
+                  print(f"  Deleting redundant asset {aid}: {old_name}")
+                  api("DELETE", f"/releases/assets/{aid}")
+
+          # 3. Delete superseded v0.5.1 release (will be replaced immediately by fresh v0.1.14 release)
+          print("Deleting superseded release 490172917 (old v0.5.1)")
+          api("DELETE", "/releases/490172917", allow_codes=(404,))
+
+          # 4. Delete old uneven tags
+          for old_tag in OLD_TAGS:
+              print(f"Deleting old tag {old_tag}")
+              api("DELETE", f"/git/refs/tags/{old_tag}", allow_codes=(404, 422))
+
+          print("Done normalizing v0.1.0..v0.1.13!")
+          PY

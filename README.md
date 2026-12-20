@@ -1,54 +1,110 @@
 <div align="center">
 
-# Keyless · 千问听写
+<br />
 
-**按住右 Ctrl 说话，松开输入。**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/logo-light.svg" />
+  <img src="docs/images/logo-light.svg" alt="Keyless" width="68" height="68" />
+</picture>
 
-<img src="docs/images/qwen-ready.png" width="420" alt="Keyless 全新液态瓷光界面，支持白天黑夜主题、3D 右 Ctrl 按键与悬浮录音胶囊">
+# Keyless
 
-[正式版 v0.5.1 Portable](https://github.com/proppro/keyless/releases/download/v0.5.1/Keyless-Qwen-Portable-v0.5.1-win-x64.zip)　·　[正式版 v0.5.1 Mini](https://github.com/proppro/keyless/releases/download/v0.5.1/Keyless-Qwen-Mini-v0.5.1-win-x64.zip)　·　[发行说明与校验值](https://github.com/proppro/keyless/releases/tag/v0.5.1)
+**按住右 `Ctrl` 说话，松开即输入。**
+
+专为 Windows 打造的极简语音听写与智能整理工具。
+
+<br />
+
+![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
+&nbsp;
+![Version](https://img.shields.io/badge/Version-v0.1.14-18181B?style=flat-square)
+
+<p align="center">
+  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.14</strong></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://github.com/proppro/keyless/releases">更新日志</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="docs/千问听写使用说明.txt">使用说明</a>
+</p>
+
+<br />
+
+<p align="center">
+  <img src="docs/images/preview-light.png" width="350" alt="Keyless 白天主题" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/images/preview-dark.png" width="350" alt="Keyless 黑夜主题" />
+</p>
+
+<sub>白天 / 黑夜双主题 · 3D 机械键帽与流体丝带声波</sub>
 
 </div>
 
-## v0.5.1 Windows x64 正式版
+<br />
 
-> 推荐下载 Portable，自带运行时。已安装 .NET 10 桌面运行时 x64 的用户可选 Mini。
+## 亮点功能
 
-[随包使用说明](docs/千问听写使用说明.txt) · [v0.5.1 发行说明](https://github.com/proppro/keyless/releases/tag/v0.5.1)
+- **一按即说，松开落字** — 在任意输入框按住右 `Ctrl` 说话，松开自动写入当前光标；双击右 `Ctrl` 进入连续听写，窗口最小化也能稳定唤起。
+- **自动整理与排版** — 支持「原文」「智能」「排版」三种模式，自动精简口语、归类步骤清单与长文分段；未登录 ChatGPT 时本地规则照常可用。
+- **四款悬浮录音胶囊** — 提供白 / 黑双色外观，以及「声纹」「丝带」「磨砂」「超薄」四种实时波形，轻巧停靠屏幕下方，不打断当前焦点。
+- **对话式个人记忆** — 像聊天一样告诉 Keyless 常用术语、纠错写法与标点偏好，支持随时编辑、撤销与加密备份，越用越顺手。
 
-1. 退出旧版，解压后运行 `Keyless.exe`。Portable 自带运行时，Mini 需要 [.NET 10 桌面运行时 x64](https://dotnet.microsoft.com/download/dotnet/10.0)。
-2. 沿用旧版千问连接，或填写[阿里云百炼北京地域密钥](https://help.aliyun.com/zh/model-studio/get-api-key)和同一空间 ID。语音只交给千问。
-3. 从右上角打开 ChatGPT，在系统浏览器里授权套餐用量。模型列表来自你的账户。未登录时可继续基础听写。
-4. 在「设置 → 连接与记忆 → 个人记忆」打开对话，聊聊常用的项目、专名和表达偏好。确认建议后，Keyless 会按聊天、开发和文档场景应用记忆。可编辑、删除、撤销或用密码备份。
+<br />
 
-按住右 Ctrl 听写，松开输入。快速双击右 Ctrl 开始或结束连续听写。主界面可在原文、自动整理和深度排版间切换。默认轻量精简聊天，按明确的序号、步骤、并列任务和主题分组，长文自动分段。未连接 ChatGPT 也能使用本地规则。可在「整理规则」单独开关这三项功能。主窗口麦克风用于试说。语音改写选区需单独开启，结果保留预览。
+<p align="center">
+  <img src="docs/images/preview-capsule.png" width="350" alt="Keyless 悬浮录音胶囊工坊" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/images/preview-memory.png" width="350" alt="Keyless 对话训练与词库记忆" />
+</p>
 
-### 服务与隐私
+<br />
 
-- [千问 ASR](https://help.aliyun.com/zh/model-studio/real-time-speech-recognition-user-guide) 使用北京地域 `qwen-audio-3.1-asr-flash-message`，实时上传音频，费用由百炼单独计算。取消无法撤回已发数据。词典中主动共享的热词会发给千问。
-- [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) 仍在预览。账户、地区、工作区和[套餐用量](https://chatgpt.com/settings/usage)影响可用性。授权后智能处理将相关文字和适用记忆发送给 OpenAI，消耗套餐额度或点数。没有 OpenAI API Key 付费回退，也不读取 Codex 凭据。
-- 聊天保留当前窗口最多 6 轮截短上下文。可从「＋」手动载入兼容样本，检查后再发送。长期记忆须用户确认，不训练模型权重。应用不保存录音或逐条听写、聊天历史。
-- Windows 当前用户加密保护千问凭据、订阅凭据和分账户记忆。同一用户下的其他程序可能解密。原有个人词典及偏好沿用本机明文 `settings.json`。请勿处理敏感信息。
+## 快速开始
 
-### 输入框兼容
+1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.14.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
+2. **连接语音** — 在「设置 → 千问语音」中填入[阿里云百炼（北京地域）API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID，完成连接即可听写。
+3. **可选增强** — 在「设置 → ChatGPT」授权已有 ChatGPT 套餐，解锁智能纠错、深度排版与个人记忆（无需 OpenAI API Key）。
 
-- 保持原窗口和输入框的焦点。对重复的 Windows 焦点通知重新检查实际编辑框。切换窗口会结束收音，已完成的文字可查看或复制。
-- 在「设置 → 听写与输入」开启「直接输入到光标处」。旧版关闭过的选项会沿用。焦点变化、只读或无法验证时保留草稿，显示短提示。密码框阻止联网听写。
-- 多行、长文本和部分聊天应用使用一次临时粘贴，不模拟回车。可在设置中切换为始终使用兼容粘贴。程序会尝试恢复剪贴板，不覆盖期间新复制的数据。第三方剪贴板工具可能记录内容。无法暂存时可能按单行键入或留在主窗口。
-- 控件可能漏报密码状态或焦点。请避免在密码、支付和终端中听写。若权限不同或目标不接受输入，可在主窗口手动复制。
+## 常用快捷键
 
-## Windows 构建与验证
+| 操作 | 说明 |
+| :--- | :--- |
+| **按住右 `Ctrl`** | 开始听写，松开后直接输入到光标处 |
+| **双击右 `Ctrl`** | 开始 / 结束连续听写（最长 5 分钟） |
+| **`Esc` / 右键胶囊** | 取消本次听写 |
+| **`右 Ctrl + 空格`** | 语音改写当前选中的文字（可在设置中开启） |
 
-安装 .NET 10 SDK 和 PowerShell 7，在仓库根目录运行以下命令。
+## 隐私与安全
+
+- **不存录音与历史** — 本机不保存录音文件、逐条听写记录或聊天存档。
+- **按需连接云端** — 语音实时发往你配置的阿里云百炼千问服务；仅在授权 ChatGPT 后，将整理所需的文本与相关记忆发往 OpenAI。
+- **本机加密与保护** — 凭据与个人记忆均使用当前 Windows 账户加密存储；自动拦截密码框，请勿在支付、密钥等敏感场景使用。
+
+<details>
+<summary>从源码构建（开发者）</summary>
+
+<br />
+
+需要 Windows x64、.NET 10 SDK 与 PowerShell 7，在仓库根目录执行：
 
 ```powershell
 ./scripts/Publish.ps1
 ```
 
-脚本仅构建 [Keyless.Cloud](src/Keyless.Cloud) 及其依赖和测试，输出 ZIP、校验值和截图到 `artifacts/cloud`。不下载离线模型。Windows 工作流还会用独立测试窗口检查右 Ctrl、焦点和光标输入。订阅、语音服务和录音使用测试替身，实际识别质量、延迟和第三方应用兼容性需在设备上验证。本地包默认不签名。
+构建产物将输出至 `artifacts/cloud/Keyless v0.1.14.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
 
-如需签名，使用 Windows SDK 的 SignTool，并向脚本传入 `-SigningThumbprint` 和 `-TimestampUrl`。使用当前用户证书库内的可信代码签名证书及签名服务商的 RFC 3161 地址。脚本会在计算 ZIP 校验值前验证签名、证书指纹与时间戳。即使签名，新版本也可能出现 [SmartScreen 提醒](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)。
+</details>
 
-[组件许可](THIRD-PARTY-NOTICES.md) · [Windows 工作流](https://github.com/proppro/keyless/actions/workflows/verify-windows.yml) · [旧版离线听写 v0.2.6](https://github.com/proppro/keyless/releases/tag/v0.2.6) · [旧版多服务预览](https://github.com/proppro/keyless/tree/codex/v0.3.0-api-only)
+<br />
 
-仓库保留旧客户端和测试代码，方便维护以前的版本。它们不参与 v0.5.1 客户端打包。
+<div align="center">
+
+<sub>
+  <a href="https://github.com/proppro/keyless/releases/latest">下载最新版本</a>
+  &nbsp;·&nbsp;
+  <a href="docs/千问听写使用说明.txt">使用说明</a>
+  &nbsp;·&nbsp;
+  <a href="THIRD-PARTY-NOTICES.md">第三方许可</a>
+</sub>
+
+</div>

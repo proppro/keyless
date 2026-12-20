@@ -1,10 +1,8 @@
-Keyless v0.5.1  ·  Windows x64
+Keyless v0.1.14  ·  Windows x64
 
 一、首次使用
 
-从托盘退出旧版。解压到新文件夹，运行 Keyless.exe。本地构建默认未签名。
-Portable 自带运行时。Mini 需要 .NET 10 桌面运行时 x64。
-https://dotnet.microsoft.com/download/dotnet/10.0
+从托盘退出旧版。解压到新文件夹，运行 Keyless.exe（已内置运行环境，开箱即用）。本地构建默认未签名。
 
 1. 语音转写
 沿用旧版 的连接和词典。首次使用请在阿里云百炼北京地域开通语音识别，输入 API Key 和同一业务空间 ID。

@@ -28,15 +28,8 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v6
         with:
-          name: Keyless-Qwen-Mini
-          path: artifacts/cloud/Keyless-Qwen-Mini-*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Keyless-Qwen-Portable
-          path: artifacts/cloud/Keyless-Qwen-Portable-*
+          name: Keyless-Package
+          path: 'artifacts/cloud/Keyless v*.zip*'
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
