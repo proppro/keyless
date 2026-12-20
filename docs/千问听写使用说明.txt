@@ -1,8 +1,8 @@
-Keyless v0.4.0  ·  Windows x64 测试版
+Keyless v0.4.0  ·  Windows x64 正式版
 
 一、首次使用
 
-从托盘退出旧版。解压到新文件夹，运行 Keyless.exe。测试版未做代码签名。
+从托盘退出旧版。解压到新文件夹，运行 Keyless.exe。本版未做代码签名。
 Portable 自带运行时。Mini 需要 .NET 10 桌面运行时 x64。
 https://dotnet.microsoft.com/download/dotnet/10.0
 
