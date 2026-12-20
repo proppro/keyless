@@ -6,13 +6,13 @@
 
 <img src="docs/images/qwen-ready.png" width="420" alt="Keyless 连接后只显示麦克风和右 Ctrl 提示">
 
-[正式版 v0.4.0 Portable](https://github.com/proppro/keyless/releases/download/v0.4.0/Keyless-Qwen-Portable-v0.4.0-win-x64.zip)　·　[正式版 v0.4.0 Mini](https://github.com/proppro/keyless/releases/download/v0.4.0/Keyless-Qwen-Mini-v0.4.0-win-x64.zip)　·　[发行说明与校验值](https://github.com/proppro/keyless/releases/tag/v0.4.0)
+[正式版 v0.4.1 Portable](https://github.com/proppro/keyless/releases/download/v0.4.1/Keyless-Qwen-Portable-v0.4.1-win-x64.zip)　·　[正式版 v0.4.1 Mini](https://github.com/proppro/keyless/releases/download/v0.4.1/Keyless-Qwen-Mini-v0.4.1-win-x64.zip)　·　[发行说明与校验值](https://github.com/proppro/keyless/releases/tag/v0.4.1)
 
 </div>
 
-## v0.4.0 Windows 正式版
+## v0.4.1 Windows 正式版
 
-[随包使用说明](docs/千问听写使用说明.txt) · [回退至 v0.3.2](https://github.com/proppro/keyless/releases/tag/v0.3.2)
+[随包使用说明](docs/千问听写使用说明.txt) · [回退至 v0.4.0](https://github.com/proppro/keyless/releases/tag/v0.4.0)
 
 1. 退出旧版，解压后运行 `Keyless.exe`。Portable 自带运行时，Mini 需要 [.NET 10 桌面运行时 x64](https://dotnet.microsoft.com/download/dotnet/10.0)。
 2. 沿用旧版千问连接，或填写[阿里云百炼北京地域密钥](https://help.aliyun.com/zh/model-studio/get-api-key)和同一空间 ID。语音只交给千问。
@@ -47,4 +47,4 @@
 
 [组件许可](THIRD-PARTY-NOTICES.md) · [Windows 工作流](https://github.com/proppro/keyless/actions/workflows/verify-windows.yml) · [旧版离线听写 v0.2.6](https://github.com/proppro/keyless/releases/tag/v0.2.6) · [旧版多服务预览](https://github.com/proppro/keyless/tree/codex/v0.3.0-api-only)
 
-仓库保留旧客户端和测试代码，方便维护以前的版本。它们不参与 v0.4.0 客户端打包。
+仓库保留旧客户端和测试代码，方便维护以前的版本。它们不参与 v0.4.1 客户端打包。

@@ -1,4 +1,4 @@
-Keyless v0.4.1  ·  Windows x64 输入修复测试版
+Keyless v0.4.1  ·  Windows x64 正式版
 
 一、首次使用
 
