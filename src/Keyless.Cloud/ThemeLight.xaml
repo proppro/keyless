@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Aura Glass 02 — Luminous Cool Porcelain White (Default Light Theme) -->
+  <LinearGradientBrush x:Key="BgBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+    <GradientStop Color="#FFFFFF" Offset="0"/>
+    <GradientStop Color="#FAFBFD" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="BgSolidBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#F5F7FA"/>
+  <SolidColorBrush x:Key="CardHoverBrush" Color="#EDF1F7"/>
+  <SolidColorBrush x:Key="DockBrush" Color="#EEFFFFFF"/>
+  <SolidColorBrush x:Key="WellBrush" Color="#EDF0F5"/>
+  <SolidColorBrush x:Key="HoverBrush" Color="#0A0E1117"/>
+  <SolidColorBrush x:Key="PressedBrush" Color="#140E1117"/>
+  <SolidColorBrush x:Key="BorderBrush" Color="#EAEFF5"/>
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#D6DDE8"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#0E1117"/>
+  <SolidColorBrush x:Key="Ink2Brush" Color="#3A4150"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#7C8496"/>
+  <SolidColorBrush x:Key="PrimaryBrush" Color="#0E1117"/>
+  <SolidColorBrush x:Key="PrimaryFgBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="RecBrush" Color="#E54557"/>
+  <SolidColorBrush x:Key="RecSoftBrush" Color="#1AE54557"/>
+  <SolidColorBrush x:Key="OkBrush" Color="#10B981"/>
+  <SolidColorBrush x:Key="OkSoftBrush" Color="#1A10B981"/>
+  <SolidColorBrush x:Key="SwitchTrackOffBrush" Color="#D5DCE7"/>
+  <SolidColorBrush x:Key="SwitchThumbOffBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#CFD6E2"/>
+  <SolidColorBrush x:Key="PopupBgBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="PopupSelectedBrush" Color="#F1F5FA"/>
+
+  <!-- 3D Sculpted Cool Porcelain PBT Keycap (Harmonized to Aura Glass Light) -->
+  <LinearGradientBrush x:Key="KeySideBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+    <GradientStop Color="#F8FAFD" Offset="0"/>
+    <GradientStop Color="#EAEFF6" Offset="0.72"/>
+    <GradientStop Color="#DCE3EE" Offset="1"/>
+  </LinearGradientBrush>
+  <RadialGradientBrush x:Key="KeyDishBrush" Center="0.5,0.40" GradientOrigin="0.5,0.32" RadiusX="0.72" RadiusY="0.72">
+    <GradientStop Color="#F9FBFE" Offset="0"/>
+    <GradientStop Color="#FFFFFF" Offset="0.65"/>
+    <GradientStop Color="#F2F5FA" Offset="1"/>
+  </RadialGradientBrush>
+  <SolidColorBrush x:Key="KeyRimBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="KeyBaseBrush" Color="#CFD7E4"/>
+  <SolidColorBrush x:Key="KeyLedIdleBrush" Color="#D3DBE6"/>
+
+  <!-- Preview Stage Glow -->
+  <RadialGradientBrush x:Key="CapsuleStageBrush" Center="0.5,0.46" RadiusX="0.68" RadiusY="0.72">
+    <GradientStop Color="#E8EDF6" Offset="0"/>
+    <GradientStop Color="#F5F7FA" Offset="1"/>
+  </RadialGradientBrush>
+
+  <!-- Legacy / shared dialog aliases -->
+  <SolidColorBrush x:Key="Graphite" Color="#0E1117"/>
+  <SolidColorBrush x:Key="Ink" Color="#0E1117"/>
+  <SolidColorBrush x:Key="Muted" Color="#7C8496"/>
+  <SolidColorBrush x:Key="Blue" Color="#0E1117"/>
+  <SolidColorBrush x:Key="DeepBlue" Color="#0E1117"/>
+  <SolidColorBrush x:Key="Tint" Color="#F5F7FA"/>
+  <SolidColorBrush x:Key="Paper" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Wash" Color="#F5F7FA"/>
+  <SolidColorBrush x:Key="Stroke" Color="#EAEFF5"/>
+  <SolidColorBrush x:Key="WindowEdge" Color="#E2E8F0"/>
+  <SolidColorBrush x:Key="FieldEdge" Color="#D6DDE8"/>
+  <SolidColorBrush x:Key="Success" Color="#10B981"/>
+  <SolidColorBrush x:Key="Alert" Color="#E54557"/>
+  <SolidColorBrush x:Key="Recording" Color="#E54557"/>
+</ResourceDictionary>

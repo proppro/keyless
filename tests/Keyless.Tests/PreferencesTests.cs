@@ -43,10 +43,22 @@ public sealed class PreferencesTests : IDisposable
         File.WriteAllText(FilePath, """{"WeChatStyle":false,"WordStyle":false,"EditorStyle":false}""");
         var migrated = store.Load(out var error);
         Assert.False(error);
+        Assert.Equal(AppTheme.Light, migrated.Theme);
+        Assert.Equal(CapsuleStyle.Porcelain01, migrated.Capsule);
+        Assert.Equal(CapsuleColor.White, migrated.CapsuleTone);
         Assert.Equal(WritingStyle.Natural, migrated.StyleFor("Weixin"));
         Assert.Equal(WritingStyle.Natural, migrated.StyleFor("Code"));
-        store.Save(migrated.WithEnding(Scene.Document, SentenceEnd.KeepPeriod));
-        Assert.Equal(SentenceEnd.KeepPeriod, store.Load(out _).Ending(Scene.Document));
+        store.Save(migrated.WithEnding(Scene.Document, SentenceEnd.KeepPeriod) with
+        {
+            Theme = AppTheme.Dark,
+            Capsule = CapsuleStyle.Slim08,
+            CapsuleTone = CapsuleColor.Black
+        });
+        var loaded = store.Load(out _);
+        Assert.Equal(SentenceEnd.KeepPeriod, loaded.Ending(Scene.Document));
+        Assert.Equal(AppTheme.Dark, loaded.Theme);
+        Assert.Equal(CapsuleStyle.Slim08, loaded.Capsule);
+        Assert.Equal(CapsuleColor.Black, loaded.CapsuleTone);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Keyless.App.Audio;
@@ -31,7 +32,11 @@ public partial class CloudWindow
     private void Listen(object sender, RoutedEventArgs e)
     {
         if (_run != null) End(_run.Stopped.IsRunning);
-        else if (_speech == null) ShowSetup();
+        else if (_speech == null)
+        {
+            Notify("请先连接千问语音");
+            ShowSetup();
+        }
         else _ = BeginAsync(false);
     }
 
@@ -41,17 +46,25 @@ public partial class CloudWindow
     {
         Notify("");
         _overlay?.Dismiss();
-        Result.Visibility = MicIcon.Visibility = HoldHint.Visibility = Setup.Visibility = Visibility.Collapsed;
-        Home.Visibility = StopIcon.Visibility = Status.Visibility = Cancel.Visibility = Visibility.Visible;
+        if (_activePage != "Dictate") SelectPage("Dictate");
+        Result.Visibility = MicIcon.Visibility = HoldHintRow.Visibility = StatusBadge.Visibility = Visibility.Collapsed;
+        Home.Visibility = StopIcon.Visibility = LiveStatusStrip.Visibility = Cancel.Visibility = KeyTimer.Visibility = Visibility.Visible;
         Status.Text = "正在听…";
-        Mic.Background = new SolidColorBrush(Color.FromRgb(229, 65, 79));
+        KeyTimer.Text = "00:00";
+        KeySubLabel.Text = "LISTENING…";
+        KeyDepressTransform.Y = 2.5;
+        KeyLedBar.SetResourceReference(Border.BackgroundProperty, "RecBrush");
+        SilkWave.Update(0.25f);
         Mic.ToolTip = "结束听写";
         AutomationProperties.SetName(Mic, "结束听写");
-        ShortcutHint.Visibility = Visibility.Collapsed;
-        Settings.IsEnabled = PlanSetup.IsEnabled = Modes.IsEnabled = false;
+        TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
         _hotkeys?.SetCancel(true);
-        Cancel.Content = _hotkeys?.CanCancel == true ? "取消   Esc" : "取消";
-        if (external) Overlay.Begin();
+        Cancel.Content = _hotkeys?.CanCancel == true ? "取消 · Esc" : "取消";
+        if (external)
+        {
+            Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
+            Overlay.Begin();
+        }
         _timer.Start();
     }
 
@@ -64,7 +77,8 @@ public partial class CloudWindow
         run.Input.Stop();
         if (_exiting) return;
         Status.Text = cancel ? "已取消" : "正在识别…";
-        Mic.Background = (Brush)FindResource("ButtonFill");
+        KeySubLabel.Text = cancel ? "CANCELLED" : "PROCESSING…";
+        KeyLedBar.SetResourceReference(Border.BackgroundProperty, "InkBrush");
         Mic.ToolTip = "取消";
         AutomationProperties.SetName(Mic, "取消");
         StopIcon.Visibility = Visibility.Collapsed;
@@ -84,7 +98,6 @@ public partial class CloudWindow
         }
         if (run.Target?.LeftWindow == true && !run.Stopped.IsRunning)
         {
-            // Stop capture on a real app switch. Finish already spoken audio for manual recovery.
             End(false);
             return;
         }
@@ -98,12 +111,12 @@ public partial class CloudWindow
         if (run.Fault != null) { End(true); return; }
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
-        if (run.Target != null) Overlay.UpdateLevel(run.Input.Level, run.Clock.Elapsed.ToString(@"mm\:ss"));
-        if (IsVisible && WindowState != WindowState.Minimized) Signal.Update(run.Input.Level);
+        string elapsed = run.Clock.Elapsed.ToString(@"mm\:ss");
+        KeyTimer.Text = elapsed;
+        if (run.Target != null) Overlay.UpdateLevel(run.Input.Level, elapsed);
+        if (IsVisible && WindowState != WindowState.Minimized) SilkWave.Update(run.Input.Level);
     }
 
-    // Buffer only until the input control is verified and the Qwen session is ready.
-    // Changes to the editor revoke delivery, never discard an in-flight transcript.
     private static async IAsyncEnumerable<float[]> Frames(Session run,
         [EnumeratorCancellation] CancellationToken token)
     {
@@ -117,7 +130,7 @@ public partial class CloudWindow
 
     internal async Task BeginAsync(bool held, bool continuous = false, bool command = false)
     {
-        if (Busy || Setup.IsVisible || _speech is not { } api || PreferencesPane.IsVisible) return;
+        if (Busy || _speech is not { } api || _activePage == "Settings") return;
         if (command && (_ai == null || !_prefs.VoiceCommands)) return;
         var window = held || continuous ? InputTarget.GetForegroundWindow() : 0;
         bool external = (held || continuous) && !InputTarget.IsOwnWindow(window);
@@ -132,10 +145,13 @@ public partial class CloudWindow
         {
             var session = _run = new Session(_input(), held, target);
             var token = session.Cancel.Token;
-            // Buffer startup frames until the password check has completed.
             session.Input.Start();
             BeginDisplay(external);
-            if (external && (continuous || command)) Overlay.Begin(command ? "语音指令" : "连续听写");
+            if (external && (continuous || command))
+            {
+                Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
+                Overlay.Begin(command ? "语音指令" : "连续听写");
+            }
             if (target != null && !await target.CanStartOnlineAsync(token))
             {
                 token.ThrowIfCancellationRequested();
@@ -152,9 +168,8 @@ public partial class CloudWindow
             void Partial(string part) => Dispatcher.InvokeAsync(() =>
             {
                 if (_run == session && !session.Stopped.IsRunning)
-                    Status.Text = part.Length > 22 ? "…" + part[^22..] : part;
+                    Status.Text = part.Length > 24 ? "…" + part[^24..] : part;
             });
-            // No aliases, local dictionary or conversations are passed to the recognition service.
             var speechOptions = new Preferences { SharedNames = _prefs.SharedNames };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token),
@@ -172,7 +187,6 @@ public partial class CloudWindow
             string text = selected ?? local;
             bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
             string? alert = null;
-            // Local lists are ready immediately. Do not spend a second round trip reformatting them.
             bool edit = _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
                 PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
             var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
@@ -209,7 +223,6 @@ public partial class CloudWindow
             target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
             if (delivery == DeliveryResult.Inserted)
             {
-                // Never retry a successful keyboard batch or store an automatic history.
                 if (alert != null) Overlay.ShowNotice(alert, 2800);
                 else Overlay.Dismiss();
                 return;
@@ -220,7 +233,6 @@ public partial class CloudWindow
             _revert = selected ?? draft;
             if (alert != null) Notify(alert);
             if (!external) return;
-            // Only an explicit preview or selection command may bring Keyless forward.
             if (delivery == DeliveryResult.Preview && target?.Moved != true) Restore();
             else Overlay.ShowNotice(delivery switch
             {

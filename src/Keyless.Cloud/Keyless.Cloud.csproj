@@ -20,8 +20,7 @@
     <ProjectReference Include="../Keyless.Core/Keyless.Core.csproj" />
     <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
     <Resource Include="$(Desktop)/Assets/Keyless.ico" Link="Assets/Keyless.ico" />
-    <Page Include="$(Desktop)/Theme.xaml;$(Desktop)/OverlayWindow.xaml" Link="%(Filename)%(Extension)" />
-    <Compile Include="$(Desktop)/OverlayWindow.xaml.cs;$(Desktop)/LevelMeter.cs" Link="%(Filename)%(Extension)" />
+    <Page Include="$(Desktop)/Theme.xaml" Link="%(Filename)%(Extension)" />
     <Compile Include="$(Desktop)/Native/InputTarget.cs;$(Desktop)/Native/Hotkeys.cs;$(Desktop)/Audio/Microphone.cs" Link="Shared/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

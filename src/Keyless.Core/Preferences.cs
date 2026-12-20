@@ -10,6 +10,9 @@ public enum SpeechLanguage { Mandarin, Auto }
 public enum DictationMode { Smart, Original, Structured }
 public enum Scene { General, Chat, Document, Editor }
 public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
+public enum AppTheme { Light, Dark }
+public enum CapsuleStyle { Porcelain01, Ribbon02, Frosted06, Slim08 }
+public enum CapsuleColor { White, Black }
 
 public sealed record Preferences
 {
@@ -39,6 +42,9 @@ public sealed record Preferences
     public bool WeChatStyle { get; init; }
     public bool WordStyle { get; init; }
     public bool EditorStyle { get; init; }
+    public AppTheme Theme { get; init; } = AppTheme.Light;
+    public CapsuleStyle Capsule { get; init; } = CapsuleStyle.Porcelain01;
+    public CapsuleColor CapsuleTone { get; init; } = CapsuleColor.White;
 
     public static Scene SceneFor(string processName) => processName.ToLowerInvariant() switch
     {
@@ -106,6 +112,8 @@ public sealed record Preferences
         if (!Enum.IsDefined(GeneralEnd) || !Enum.IsDefined(ChatEnd) ||
             !Enum.IsDefined(DocumentEnd) || !Enum.IsDefined(EditorEnd))
             throw new ArgumentException("句号偏好无效。");
+        if (!Enum.IsDefined(Theme) || !Enum.IsDefined(Capsule) || !Enum.IsDefined(CapsuleTone))
+            throw new ArgumentException("界面与胶囊外观设置无效。");
         _ = new Writing(Words);
         if (SharedNames is null || SharedNames.Length > Writing.MaxRules ||
             SharedNames.Any(name => !QwenRealtime.ValidName(name) || !Words.Any(rule => rule.Written == name)))

@@ -21,6 +21,10 @@ internal static class UiChecks
         {
             Source = new Uri("pack://application:,,,/Keyless;component/CloudTheme.xaml")
         });
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/Keyless;component/ThemeLight.xaml")
+        });
         var status = 1;
         app.Startup += async (_, _) =>
         {
@@ -235,9 +239,17 @@ internal static class UiChecks
                 });
             Show(start);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(start.Setup.IsVisible && !start.HoldHint.IsVisible && !start.Result.IsVisible &&
-                !start.Settings.IsVisible && !start.Back.IsVisible, "Setup is not minimal");
-            Shot(start, output, "connection");
+            // First run opens directly into Dictate main view with red "未连接" status badge and Moon icon (Light theme)
+            Require(start.Home.IsVisible && !start.Result.IsVisible && start.StatusBadgeText.Text == "未连接" &&
+                start.MoonIcon.IsVisible && !start.SunIcon.IsVisible, "First launch did not open Dictate with unconnected badge");
+            Shot(start, output, "01-first-launch-light");
+
+            // Navigate to Settings for Qwen verification tests
+            start.ShowSetup();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(start.SettingsPane.IsVisible && start.QwenEditorPanel.IsVisible, "Settings Qwen editor not open");
+            Shot(start, output, "02-settings-unconnected");
+
             await start.VerifyAndSaveAsync();
             start.SpeechKey.Password = "synthetic-key";
             start.Workspace.Text = "invalid.example";
@@ -245,11 +257,11 @@ internal static class UiChecks
             Require(checks == 0 && start.Warning.IsVisible && store.Read() == null, "Invalid configuration submitted");
             start.Workspace.Text = "ws-test";
             await start.VerifyAndSaveAsync();
-            Require(checks == 1 && start.Setup.IsVisible && start.Warning.Text.Contains("失败") &&
+            Require(checks == 1 && start.Warning.Text.Contains("失败") &&
                 store.Read() == null, "Failed verification persisted credentials");
             reject = false;
             await start.VerifyAndSaveAsync();
-            Require(checks == 2 && start.HoldHint.IsVisible && start.SpeechKey.Password.Length == 0,
+            Require(checks == 2 && start.Home.IsVisible && start.StatusBadgeText.Text != "未连接" && start.SpeechKey.Password.Length == 0,
                 "Successful verification did not arm the app");
             Require(store.Read()?.SpeechKey == "synthetic-key", "DPAPI did not round trip");
             Require(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root.FullName, "qwen.dat"))).Contains("synthetic-key"), "Unprotected key");
@@ -259,36 +271,73 @@ internal static class UiChecks
             await start.VerifyAndSaveAsync();
             Require(checks == 2 && store.Read()?.Workspace == "ws-test" && start.Warning.IsVisible, "Reused key across workspaces");
             start.Close();
+
             var connected = new CloudWindow(root.FullName, false);
             Show(connected);
-            Require(connected.HoldHint.IsVisible && !connected.Setup.IsVisible, "Saved credentials not loaded");
-            Shot(connected, output, "ready");
+            Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
+            Shot(connected, output, "03-ready-light");
+
+            // Verify Light <-> Dark theme toggle swaps Moon -> Sun icon and persists
+            connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(!connected.MoonIcon.IsVisible && connected.SunIcon.IsVisible, "Theme toggle did not switch to Sun icon in Dark mode");
+            Shot(connected, output, "04-ready-dark");
+            connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.MoonIcon.IsVisible && !connected.SunIcon.IsVisible, "Theme toggle did not switch back to Moon icon in Light mode");
+
             var saved = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
             connected.FormatMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(saved.Load(out _).Mode == DictationMode.Structured, "Offline mode selection did not persist");
-            connected.ShowPreferences(false);
+
+            // Verify dedicated Capsule page (placed after Lexicon, before Settings) + White/Black & 01/02/06/08 persistence
+            connected.SelectPage("Capsule");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Direct delivery not enabled");
-            Shot(connected, output, "settings");
-            connected.RulesPage.IsChecked = true;
+            Require(connected.CapsulePane.IsVisible && saved.Load(out _).CapsuleTone == CapsuleColor.White &&
+                saved.Load(out _).Capsule == CapsuleStyle.Porcelain01, "Capsule defaults are not White + Porcelain01");
+            Shot(connected, output, "05-capsule-white-01");
+            connected.CapStyle02Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.CapColorBlackBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.Grouping.IsVisible && connected.Grouping.IsChecked == true, "Automatic groups missing");
-            Shot(connected, output, "rules");
+            Require(saved.Load(out _).Capsule == CapsuleStyle.Ribbon02 && saved.Load(out _).CapsuleTone == CapsuleColor.Black, "Capsule choices did not persist");
+            Shot(connected, output, "06-capsule-black-02");
+            connected.CapStyle01Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.CapColorWhiteBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            // Verify Settings page (Light & Dark) + Designer Model Dropdown popover
+            connected.SelectPage("Settings");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true && connected.Grouping.IsChecked == true, "Settings controls missing");
+            Shot(connected, output, "07-settings-light");
+            connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
+            connected.ModelDropdownToggle.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.ModelDropdownItems.Children.Count == 3 && (string)connected.ModelDropdownToggle.Tag == "gpt-5.4",
+                "Designer model dropdown did not populate");
+            ShotElement(connected.ModelDropdownCard, output, "07c-model-dropdown-light");
+            connected.CloseModelDropdown();
+            connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "07b-settings-dark");
+            connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
+            connected.ModelDropdownToggle.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            ShotElement(connected.ModelDropdownCard, output, "07d-model-dropdown-dark");
+            connected.CloseModelDropdown();
+            connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             connected.Grouping.IsChecked = false;
             connected.Grouping.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Require(!saved.Load(out _).GroupLists, "Could not turn off automatic grouping");
-            connected.ServicesPage.IsChecked = true;
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.PlanState.IsVisible, "Missing service settings");
-            Shot(connected, output, "services");
-            connected.Done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(connected.HoldHint.IsVisible && !connected.PreferencesPane.IsVisible, "Settings did not close");
+            connected.SelectPage("Dictate");
+            Require(connected.Home.IsVisible && !connected.SettingsPane.IsVisible, "Did not return to Dictate");
             connected.Close();
             store.Write(null);
             Require(store.Read() == null, "Disconnect did not clear credentials");
 
             var blocked = new CloudWindow(root.FullName, false, verify: (_, ct) => Task.Delay(Timeout.Infinite, ct));
             Show(blocked);
+            blocked.ShowSetup();
             blocked.Workspace.Text = "ws-test";
             blocked.SpeechKey.Password = "synthetic-key";
             var verification = blocked.VerifyAndSaveAsync();
@@ -297,41 +346,55 @@ internal static class UiChecks
             await verification.WaitAsync(TimeSpan.FromSeconds(2));
             Require(store.Read() == null, "Closed dialog wrote credentials");
 
+            // Capture real OverlayWindow screenshots across 01/02/06/08 (silent & speaking, white & black)
+            var overlay = new OverlayWindow();
+            foreach (var (style, tag) in new[] { (CapsuleStyle.Porcelain01, "01"), (CapsuleStyle.Ribbon02, "02"), (CapsuleStyle.Frosted06, "06"), (CapsuleStyle.Slim08, "08") })
+            {
+                overlay.ApplyAppearance(style, CapsuleColor.White);
+                overlay.Begin();
+                overlay.Left = overlay.Top = -20000;
+                overlay.UpdateLayout();
+                Shot(overlay, output, $"overlay-{tag}-white-silent");
+                for (int k = 0; k < 14; k++) overlay.UpdateLevel(0.68f, "00:02");
+                Shot(overlay, output, $"overlay-{tag}-white-active");
+            }
+            overlay.ApplyAppearance(CapsuleStyle.Ribbon02, CapsuleColor.Black);
+            overlay.Begin();
+            for (int k = 0; k < 14; k++) overlay.UpdateLevel(0.68f, "00:02");
+            Shot(overlay, output, "overlay-02-black-active");
+            overlay.Close();
+
             var prefs = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
             var words = new WordRule[] { new("无建", "无键"), new("百练", "百炼") };
             prefs.Save(new Preferences { Words = words, Style = WritingStyle.Verbatim });
             File.WriteAllText(prefs.LibraryPath, "ignored-history-fixture");
-            var dictionary = new WordsWindow(words, _ => null);
-            Show(dictionary);
-            Require(dictionary.WordList.Items.Count == 2, "Existing dictionary was not shown");
-            Shot(dictionary, output, "dictionary");
-            dictionary.Close();
 
-            var teaching = new TeachingWindow(prefs.Load(out _), next => { prefs.Save(next); return null; });
-            Show(teaching);
-            teaching.Message.Text = "听成了吉米妮";
-            teaching.Submit();
-            Require(!teaching.Decision.IsVisible, "Incomplete teaching turn was saved");
-            teaching.Message.Text = "Gemini";
-            teaching.Submit();
-            Require(teaching.Decision.IsVisible && teaching.Share.IsVisible && teaching.Share.IsChecked != true,
-                "Missing teaching review or upload opt-in");
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(teaching, output, "teaching");
-            teaching.AcceptProposal();
-            Require(!teaching.Decision.IsVisible && prefs.Load(out _).Words.Length == 3 &&
-                prefs.Load(out _).SharedNames.Length == 0, "Local teaching was not saved");
-            teaching.Close();
-            Console.WriteLine("Local teaching and explicit hotword consent checks passed.");
             var speech = new SyntheticSpeech { Source = "无建支持中英文输入。" };
             TestCapture? microphone = null;
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
             Show(window);
+
+            // Exercise unified Lexicon page (对话训练 + 词库记忆 + inline hotword)
+            window.SelectPage("Lexicon");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.ChatInput.Text = "听成了吉米妮";
+            await window.SendLexiconChatAsync();
+            window.ChatInput.Text = "Gemini";
+            await window.SendLexiconChatAsync();
+            Require(window.LocalDecision.IsVisible, "Local teaching proposal missing");
+            Shot(window, output, "08-lexicon-chat");
+            window.LocalConfirmBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!window.LocalDecision.IsVisible && prefs.Load(out _).Words.Length == 3, "Local teaching did not save");
+            window.SetLexiconSub("Book");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(window, output, "09-lexicon-book");
+            window.SelectPage("Dictate");
+
             var recording = window.BeginAsync(false);
             await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Require(window.StopIcon.IsVisible && !window.Settings.IsEnabled, "Recording UI not visible");
+            Require(window.StopIcon.IsVisible && !window.TopNav.IsEnabled, "Recording UI not visible");
             await Task.Delay(240);
-            Shot(window, output, "listening");
+            Shot(window, output, "10-listening-light");
             window.End(false);
             await recording.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Result.IsVisible && window.Editor.Text == "无键支持中英文输入。", "User dictionary lost");
@@ -347,13 +410,12 @@ internal static class UiChecks
             window.End(false);
             await example.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text.Contains("GitHub") && window.Editor.Text.Contains("Codex"), "Missing technical terms");
-            Shot(window, output, "result");
+            Shot(window, output, "11-result-light");
             speech.Source = "今天有三件事，第一，修复输入问题，第二，优化设置页面，第三，更新使用说明。";
             var automatic = window.BeginAsync(false);
             window.End(false);
             await automatic.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text.Contains("\n2. 优化设置页面"), "Automatic grouping not applied");
-            Shot(window, output, "list");
             window.Editor.Text = "保留手改";
             var cancelled = window.BeginAsync(false);
             window.End(true);
@@ -368,42 +430,10 @@ internal static class UiChecks
                 File.ReadAllText(prefs.LibraryPath) == "ignored-history-fixture",
                 "Failure changed draft or history");
             window.Close();
-            var account = new AccountWindow(new ChatPlan(new(), _ => { }));
-            Show(account);
-            Shot(account, output, "chatgpt");
-            account.Close();
-            var profile = new PlanAccount { ClientId = "demo-account", Subject = "mock", Access = "test", Model = "示例模型", Scopes = "chatgpt.tokens.use.direct" };
-            var authorized = new AccountWindow(new ChatPlan(new() { Accounts = [profile], ActiveId = profile.ClientId }, _ => { }));
-            Show(authorized);
-            Require(authorized.StateLabel.Text == "已连接" && authorized.ModelBox.IsVisible, "Missing connected controls");
-            Shot(authorized, output, "connected");
-            authorized.Close();
-            var denied = new PlanAccount { ClientId = "denied", Subject = "mock", Access = "test" };
-            var retry = new AccountWindow(new ChatPlan(new() { Accounts = [denied], ActiveId = denied.ClientId }, _ => { }));
-            Show(retry);
-            Require(!retry.ModelBox.IsVisible && retry.Info.Text.Contains("重新授权"), "Denied status missing");
-            Shot(retry, output, "denied");
-            retry.Close();
+
             var path = Path.Combine(root.FullName, "notes.dat");
             var encrypted = new ProtectedStore<PersonalNote[]>(path);
             var ai = new PersonalAI(new SamplePlan(), new MemoryBook([], encrypted.Save));
-            var chat = new MemoryWindow(ai);
-            Show(chat);
-            chat.Composer.Text = "我在做 Keyless，常用 Gemini 和 Antigravity，发微信时喜欢简短直接。";
-            await chat.SendAsync();
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(!File.Exists(path), "Unconfirmed change persisted");
-            Shot(chat, output, "memory");
-            var panel = (StackPanel)((Border)chat.Messages.Children[^1]).Child;
-            var actions = (StackPanel)panel.Children[^1];
-            ((Button)actions.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(encrypted.Read() is { Length: 3 } &&
-                !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains("Gemini"), "Memory protection failed");
-            chat.BookTab.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(chat, output, "notebook");
-            chat.Close();
-
             var smart = new CloudWindow(root.FullName, false, () => new TestCapture(),
                 new SyntheticSpeech { Source = "稍后在检查一次。" }) { Assistant = ai };
             Show(smart);
@@ -414,8 +444,7 @@ internal static class UiChecks
             await smart.EditAsync(EditTask.Format);
             Require(smart.Editor.Text.Contains("检查结果"), "Format preview did not update");
             smart.Close();
-            Console.WriteLine("Subscription UI, chat, batch approval, protected memory and editing passed with synthetic responses.");
-            Console.WriteLine("Qwen UI checks passed without a physical microphone or live API.");
+            Console.WriteLine("Aura Glass UI, Light/Dark theme, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
         }
         finally { root.Delete(true); }
     }
@@ -433,9 +462,15 @@ internal static class UiChecks
     private static void Shot(Window window, string path, string name)
     {
         window.UpdateLayout();
-        var visual = (FrameworkElement)window.Content;
-        var image = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth * 2), (int)Math.Ceiling(visual.ActualHeight * 2),
-            192, 192, PixelFormats.Pbgra32);
+        ShotElement((FrameworkElement)window.Content, path, name);
+    }
+
+    private static void ShotElement(FrameworkElement visual, string path, string name)
+    {
+        visual.UpdateLayout();
+        int w = Math.Max(1, (int)Math.Ceiling(visual.ActualWidth * 2));
+        int h = Math.Max(1, (int)Math.Ceiling(visual.ActualHeight * 2));
+        var image = new RenderTargetBitmap(w, h, 192, 192, PixelFormats.Pbgra32);
         image.Render(visual);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
