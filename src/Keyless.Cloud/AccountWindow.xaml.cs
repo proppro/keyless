@@ -26,12 +26,16 @@ public partial class AccountWindow : Window
         };
     }
 
-    internal static void OpenUsage()
+    internal static string OpenUsage()
     {
         try { Process.Start(new ProcessStartInfo("https://chatgpt.com/settings/usage") { UseShellExecute = true }); }
-        catch { MessageBox.Show("请打开 ChatGPT 设置中的用量页面。"); }
+        catch { return "请在 ChatGPT 的设置中打开用量页面。"; }
+        return "";
     }
-    private void Usage(object sender, RoutedEventArgs e) => OpenUsage();
+    private void Usage(object sender, RoutedEventArgs e)
+    {
+        if (OpenUsage() is { Length: > 0 } error) Info.Text = error;
+    }
 
     private void Sync()
     {
@@ -39,7 +43,7 @@ public partial class AccountWindow : Window
         var accounts = _plan.Profiles.Accounts;
         var active = _plan.Profiles.Active;
         Profiles.ItemsSource = accounts.Select(a => (active == a ? "当前 · " : "") + a.Label).Append("添加其他账户").ToArray();
-        Profiles.Visibility = accounts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AccountsBox.Visibility = accounts.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Profiles.SelectedIndex = active == null ? 0 : Array.IndexOf(accounts, active);
         Models.ItemsSource = _plan.Models.Length > 0 ? _plan.Models :
             active?.Model.Length > 0 ? new[] { active.Model } : Array.Empty<string>();
@@ -60,15 +64,22 @@ public partial class AccountWindow : Window
         Logout.Visibility = account?.Access.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Refresh.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         ModelBox.Visibility = connected && account!.Model.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Info.Text = connected ? "已连接 · 可按需切换订阅支持的模型。" :
-            account?.Access.Length > 0 && !account.Allowed ? "未获准使用订阅，请重新授权。" : "使用系统浏览器授权，无需 OpenAI API Key。";
+        StateDot.Fill = (System.Windows.Media.Brush)FindResource(connected ? "Success" : "Muted");
+        StateLabel.Text = connected ? "已连接" : account == null ? "尚未连接" : "需要授权";
+        Summary.Text = connected ? "听写时可使用智能纠错、深度排版和个人记忆。" :
+            "连接后可使用智能纠错和个人记忆。基础听写无需登录。";
+        Login.Content = connected ? "重新授权" : "连接 ChatGPT";
+        Login.Style = (Style)FindResource(connected ? "Reconnect" : "Action");
+        Login.IsDefault = !connected;
+        Info.Text = connected ? (account!.Model.Length > 0 ? "选择模型后自动保存。" : "请刷新模型列表。") :
+            account?.Access.Length > 0 && !account.Allowed ? "未获准使用订阅，请重新授权。" : "在系统浏览器中授权，无需 OpenAI API Key。";
     }
 
     private void Choose(object sender, SelectionChangedEventArgs e)
     {
         if (_updating || Models.SelectedItem is not string choice) return;
         try { _plan.Choose(choice); }
-        catch { Info.Text = "无法保存模型选择。"; }
+        catch { Sync(); Info.Text = "无法保存模型选择。"; }
     }
 
     private async Task Run(Func<CancellationToken, Task<string>> action, string message, int seconds)
@@ -77,6 +88,7 @@ public partial class AccountWindow : Window
         using var cancel = _busy = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         Options.IsEnabled = Refresh.IsEnabled = Logout.IsEnabled = false;
         Login.Content = "取消";
+        Login.Style = (Style)FindResource("Action");
         Info.Text = message;
         string outcome;
         try { outcome = await action(cancel.Token); }
@@ -85,7 +97,6 @@ public partial class AccountWindow : Window
         {
             _busy = null;
             Options.IsEnabled = Refresh.IsEnabled = Logout.IsEnabled = true;
-            Login.Content = "Continue with ChatGPT";
             Sync();
         }
         Info.Text = outcome;
@@ -94,13 +105,10 @@ public partial class AccountWindow : Window
     private async void Connect(object sender, RoutedEventArgs e)
     {
         var previous = Selection;
-        bool first = _plan.Profiles.Accounts.Length == 0;
         await Run(async ct =>
         {
             await _plan.LoginAsync(previous, uri => Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }), ct);
-            if (first && IsVisible) MessageBox.Show(this, "已启用 ChatGPT 订阅。智能处理会消耗你的套餐额度或点数，可在 ChatGPT 设置中管理用量。",
-                "Keyless", MessageBoxButton.OK, MessageBoxImage.Information);
-            return "已连接，智能处理使用 ChatGPT 订阅。";
+            return _plan.Ready ? "已连接，智能处理使用 ChatGPT 订阅。" : "已完成授权，请刷新模型列表。";
         }, "请在浏览器中完成授权…", 180);
     }
 

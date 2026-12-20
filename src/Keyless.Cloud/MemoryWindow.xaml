@@ -1,9 +1,9 @@
 <Window x:Class="Keyless.App.MemoryWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="个人记忆" Width="492" Height="612"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="个人记忆" Width="512" Height="608"
  MinWidth="458" MinHeight="520" Style="{StaticResource Frame}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="54" ResizeBorderThickness="5" GlassFrameThickness="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
  <Window.Resources>
-  <SolidColorBrush x:Key="Lilac" Color="#F1EEFF"/>
+  <SolidColorBrush x:Key="Lilac" Color="#EAF1FF"/>
   <Style x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Padding" Value="13,0"/><Setter Property="FontWeight" Value="Medium"/>
   </Style>
@@ -12,11 +12,12 @@
   <Grid Margin="20,0,20,0">
    <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="38"/></Grid.RowDefinitions>
    <DockPanel>
-    <Path Stroke="#6748EA" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.6"
+    <Path Stroke="{StaticResource Blue}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.6"
           VerticalAlignment="Center" Margin="4,0,16,0" Data="M2,8 L2,12 M7,2 L7,18 M12,7 L17,3 M12,13 L17,17 M12,10 L14,10"/>
     <Button DockPanel.Dock="Right" IsCancel="True" WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="关闭">
      <Path Style="{StaticResource Glyph}" Data="M2,2 L13,13 M2,13 L13,2"/>
     </Button>
+    <TextBlock Text="个人记忆" Style="{StaticResource Heading}" FontSize="17" Margin="0,0,34,0"/>
     <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True" VerticalAlignment="Center">
      <Button x:Name="ChatTab" Style="{StaticResource TabButton}" Click="ChatClick" Content="对话"/>
      <Button x:Name="BookTab" Style="{StaticResource TabButton}" Click="BookClick" Margin="4,0,0,0"/>
@@ -30,18 +31,18 @@
     <Border Grid.Row="1" Background="White" BorderThickness="1.2" CornerRadius="16" Padding="6,6,8,6" Margin="0,10,0,0">
      <Border.Style><Style TargetType="Border">
        <Setter Property="BorderBrush" Value="{StaticResource FieldEdge}"/>
-       <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#AB9BEC"/></Trigger></Style.Triggers>
+       <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Blue}"/></Trigger></Style.Triggers>
      </Style></Border.Style>
      <DockPanel>
-      <Button x:Name="Sample" Content="＋" FontSize="19" Padding="0" ToolTip="导入写作样本，检查后再发送" Click="ImportSample"/>
+      <Button x:Name="Sample" AutomationProperties.Name="导入写作样本" Padding="0" ToolTip="导入写作样本，检查后再发送" Click="ImportSample"><Path Style="{StaticResource Line}" Data="M1,8 L15,8 M8,1 L8,15"/></Button>
       <Button x:Name="Send" DockPanel.Dock="Right" Click="SendClick" Style="{StaticResource Primary}" Width="34" Height="34"
-        Background="#1E1F25" Padding="0" ToolTip="发送 · Enter" AutomationProperties.Name="发送">
+        Background="{StaticResource Graphite}" Padding="0" ToolTip="发送 · Enter" AutomationProperties.Name="发送">
         <Path x:Name="Arrow" Data="M1,7 L7,1 L13,7 M7,1 L7,14" Stroke="White" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
       </Button>
       <Grid>
        <TextBox x:Name="Composer" MaxLength="12000" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="38" Height="Auto" MaxHeight="126"
         PreviewKeyDown="InputKey" TextChanged="InputChanged" BorderThickness="0" VerticalScrollBarVisibility="Auto" Background="Transparent" AutomationProperties.Name="和 GPT 聊聊"/>
-       <TextBlock x:Name="Placeholder" Text="说说你的习惯，或粘贴一段文字…" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="#8A899A" Margin="9,0,0,0"/>
+       <TextBlock x:Name="Placeholder" Text="说说你的习惯，或粘贴一段文字…" IsHitTestVisible="False" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="9,0,0,0"/>
       </Grid>
      </DockPanel>
     </Border>
@@ -69,7 +70,7 @@
    </Grid>
    <TextBlock Grid.Row="2" x:Name="Notice" TextWrapping="Wrap" Foreground="{StaticResource DeepBlue}" FontSize="12" Margin="4,4,4,0"/>
    <DockPanel Grid.Row="3" LastChildFill="False">
-    <Button Content="管理用量 ↗" DockPanel.Dock="Right" Click="Usage" FontSize="12" Padding="4,0"/>
+    <Button Content="管理用量" DockPanel.Dock="Right" Click="Usage" FontSize="12" Padding="4,0"/>
     <TextBlock Text="使用 ChatGPT 订阅  ·  对话不写入本机历史" VerticalAlignment="Center" Margin="4,0" FontSize="12" Foreground="{StaticResource Muted}"/>
    </DockPanel>
   </Grid>

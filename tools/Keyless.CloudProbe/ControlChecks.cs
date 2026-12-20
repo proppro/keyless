@@ -16,6 +16,7 @@ internal static class ControlChecks
         host.Show();
         var hwnd = new WindowInteropHelper(host).Handle;
         host.Activate();
+        for (int i = 0; i < 600 && InputTarget.GetForegroundWindow() != hwnd; i++) await Task.Delay(100);
         int starts = 0, finishes = 0, cancels = 0;
         using var trigger = new RightControl(() => starts++, cancelled => { if (cancelled) cancels++; else finishes++; });
         try

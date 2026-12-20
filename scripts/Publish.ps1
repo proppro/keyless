@@ -1,6 +1,25 @@
 [CmdletBinding()]
-param()
+param(
+    [ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
+    [uri]$TimestampUrl,
+    [string]$SignTool = 'signtool.exe'
+)
 $ErrorActionPreference = 'Stop'
+if ($SigningThumbprint) {
+    if (!$TimestampUrl -or !$TimestampUrl.IsAbsoluteUri -or $TimestampUrl.Scheme -notin 'http','https') {
+        throw 'Signing requires an RFC 3161 timestamp URL.'
+    }
+    $certificate = Get-ChildItem -LiteralPath 'Cert:\CurrentUser\My' -CodeSigningCert |
+        Where-Object { $_.Thumbprint -eq $SigningThumbprint }
+    if (!$certificate.HasPrivateKey -or $certificate.NotAfter -lt (Get-Date)) {
+        throw 'Select a valid code-signing certificate with its private key.'
+    }
+    $SignTool = (Get-Command $SignTool -CommandType Application -ErrorAction Stop).Source
+} elseif ($TimestampUrl) {
+    throw 'A timestamp URL requires a signing thumbprint.'
+} else {
+    Write-Warning 'Unsigned local build. For distribution supply -SigningThumbprint and -TimestampUrl.'
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
 try {
@@ -56,7 +75,17 @@ try {
         if ($LASTEXITCODE) { throw "Publish failed for $kind" }
         $exe = Join-Path $stage 'Keyless.exe'
         if (@(Get-ChildItem $stage -Force).Count -ne 1 -or !(Test-Path $exe)) { throw 'Expected a single executable.' }
-        $check = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+        if ($SigningThumbprint) {
+            & $SignTool sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl.AbsoluteUri /td SHA256 $exe
+            if ($LASTEXITCODE) { throw "Signing failed: $kind" }
+            & $SignTool verify /pa /all $exe
+            if ($LASTEXITCODE) { throw "Signature check failed: $kind" }
+            $auth = Get-AuthenticodeSignature -LiteralPath $exe
+            if ($auth.Status -ne 'Valid' -or $auth.SignerCertificate.Thumbprint -ne $SigningThumbprint -or !$auth.TimeStamperCertificate) {
+                throw "Unexpected publisher or missing timestamp: $kind"
+            }
+        }
+        $check = Start-Process -WindowStyle Hidden -FilePath $exe -ArgumentList '--self-test' -PassThru
         if (!$check.WaitForExit(45000) -or $check.ExitCode -ne 0) { throw "Package failed to start: $kind" }
         if ($env:GITHUB_ACTIONS -eq 'true') {
             # Fresh Windows runner, no API configuration. Measure first-run idle with the actual shell and tray.

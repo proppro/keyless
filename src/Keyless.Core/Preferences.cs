@@ -19,6 +19,9 @@ public sealed record Preferences
     public SpeechLanguage Language { get; init; } = SpeechLanguage.Mandarin;
     public bool InsertAtCursor { get; init; } = true;
     public DictationMode Mode { get; init; }
+    public bool SimplifySpeech { get; init; } = true;
+    public bool GroupLists { get; init; } = true;
+    public bool SplitParagraphs { get; init; } = true;
     public bool VoiceCommands { get; init; }
     public bool UsePaste { get; init; }
     public string[] SharedNames { get; init; } = [];

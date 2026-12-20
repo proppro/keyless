@@ -96,6 +96,11 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
         return row[^1] <= Math.Floor(a.Length * .22);
     }
 
+    // Formatting can introduce line breaks but never unreviewed control characters.
+    public static bool SafeLayout(string original, string next) =>
+        TextDelivery.CanPaste(next) && !Sensitive(next) &&
+        SafeToInsert(original.ReplaceLineEndings(" "), next.ReplaceLineEndings(" "));
+
     public async Task<string> EditAsync(string draft, Scene scene, EditTask task, CancellationToken ct, string? command = null)
     {
         if (string.IsNullOrWhiteSpace(draft) || draft.Length > 16000 || Sensitive(draft) || Sensitive(command ?? ""))
@@ -103,7 +108,7 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
         string instruction = task switch
         {
             EditTask.Correct => "只纠正明显错字、口吃重复和标点。保留原句语气、事实与顺序，不总结、不分段、不添加解释。拿不准就保留原文。",
-            EditTask.Format => "清理口语和明确改口，按原意合理分段。并列事项可编号，短句不要加标题。保持用户语气。",
+            EditTask.Format => "按原意合理分段，段落间空一行。按原有主题分组，不增删要点，不添加标题或序号，不改动现有编号。短句原样保留，保持用户语气。",
             EditTask.Summary => "提炼要点并按需分行，保留关键事实和待办，不添加原文没有的内容。",
             EditTask.Translate => "把原文翻译成自然的英文，保留专名和代码。",
             EditTask.Prompt => "整理成适合交给 Codex 的清晰任务说明，列出目标、要求与已知限制，不虚构需求。",

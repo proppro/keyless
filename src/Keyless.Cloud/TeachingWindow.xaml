@@ -1,10 +1,10 @@
 <Window x:Class="Keyless.App.TeachingWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Style="{StaticResource Frame}" Title="教我" Width="464" Height="584" MinWidth="408" MinHeight="440"
+    Style="{StaticResource Frame}" Title="本地规则" Width="464" Height="584" MinWidth="408" MinHeight="440"
     WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="CanResize">
   <Window.Resources>
-    <SolidColorBrush x:Key="Selection" Color="#F0ECFE"/>
+    <SolidColorBrush x:Key="Selection" Color="#EAF1FF"/>
   </Window.Resources>
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="53" ResizeBorderThickness="5" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
@@ -17,9 +17,9 @@
       </Grid.RowDefinitions>
       <Grid Margin="22,0,12,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Path Stroke="#6748EA" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.6"
+          <Path Stroke="{StaticResource Blue}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="2.6"
                 VerticalAlignment="Center" Data="M2,8 L2,12 M7,2 L7,18 M12,7 L17,3 M12,13 L17,17 M12,10 L14,10"/>
-          <TextBlock Text="教我" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0"/>
+          <TextBlock Text="本地规则" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
           <Button x:Name="Review" Content="查看记忆" Click="ReviewClick" FontSize="12.5" Margin="0,0,8,0"/>
@@ -38,7 +38,7 @@
           <TextBlock x:Name="ShareLabel" TextWrapping="Wrap" Margin="3,0,0,0"/>
         </CheckBox>
         <StackPanel Orientation="Horizontal">
-          <Button Content="确认" x:Name="Accept" Click="ConfirmClick" Style="{StaticResource Primary}"
+          <Button Content="确认" x:Name="Accept" Click="ConfirmClick" Style="{StaticResource Action}"
                   FontSize="13" Height="34" Padding="20,0"/>
           <Button Content="取消" Click="CancelClick" Margin="6,0,0,0"/>
         </StackPanel>
@@ -49,7 +49,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource FieldEdge}"/>
             <Style.Triggers>
               <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                <Setter Property="BorderBrush" Value="#AC9BF2"/>
+                <Setter Property="BorderBrush" Value="{StaticResource Blue}"/>
               </Trigger>
             </Style.Triggers>
           </Style>
@@ -58,10 +58,10 @@
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="50"/></Grid.ColumnDefinitions>
           <TextBox x:Name="Message" MaxLength="256" BorderThickness="0" Background="Transparent" Margin="7,0,0,0"
                    PreviewKeyDown="MessageKey" TextChanged="Changed" FontSize="14" AutomationProperties.Name="对话内容"/>
-          <TextBlock x:Name="Hint" Text="告诉我你的常用词或习惯…" Foreground="#8B8B9C"
+          <TextBlock x:Name="Hint" Text="告诉我你的常用词或习惯…" Foreground="{StaticResource Muted}"
                      VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-          <Button x:Name="Send" Grid.Column="1" Click="SendClick" Style="{StaticResource Primary}"
-                  Width="34" Height="34" Padding="0" Background="#1C1D24" ToolTip="发送 · Enter"
+          <Button x:Name="Send" Grid.Column="1" Click="SendClick" Style="{StaticResource Action}"
+                  Width="34" Height="34" Padding="0" Background="{StaticResource Graphite}" ToolTip="发送 · Enter"
                   AutomationProperties.Name="发送">
             <Path Data="M1,7 L7,1 L13,7 M7,1 L7,14" Stroke="White" StrokeThickness="1.7"
                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
@@ -69,7 +69,7 @@
         </Grid>
       </Border>
       <TextBlock Grid.Row="4" Text="对话不留存 · 确认的规则保存在本机 · 输入「撤销」可回退"
-                 HorizontalAlignment="Center" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                 HorizontalAlignment="Center" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
     </Grid>
   </Border>
 </Window>

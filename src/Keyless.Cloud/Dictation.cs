@@ -47,7 +47,8 @@ public partial class CloudWindow
         Mic.Background = new SolidColorBrush(Color.FromRgb(229, 65, 79));
         Mic.ToolTip = "结束听写";
         AutomationProperties.SetName(Mic, "结束听写");
-        Settings.IsEnabled = false;
+        ShortcutHint.Visibility = Visibility.Collapsed;
+        Settings.IsEnabled = PlanSetup.IsEnabled = Modes.IsEnabled = false;
         _hotkeys?.SetCancel(true);
         Cancel.Content = _hotkeys?.CanCancel == true ? "取消   Esc" : "取消";
         if (external) Overlay.Begin();
@@ -114,24 +115,9 @@ public partial class CloudWindow
         token.ThrowIfCancellationRequested();
     }
 
-    private async Task PasteOnceAsync(InputTarget.DictationTarget original, string text)
-    {
-        if (Busy || !_hasResult || text != Editor.Text) return;
-        _modal = true;
-        long start = Environment.TickCount64;
-        try
-        {
-            var result = await original.PasteOnRequestAsync(text, () =>
-                !_exiting && _hasResult && Editor.Text == text && Environment.TickCount64 - start < 3000);
-            if (!_exiting && result != DeliveryResult.Inserted) Overlay.OfferCopy("请手动输入");
-        }
-        catch (Exception) { if (!_exiting) Overlay.OfferCopy("请手动输入"); }
-        finally { _modal = false; }
-    }
-
     internal async Task BeginAsync(bool held, bool continuous = false, bool command = false)
     {
-        if (Busy || Setup.IsVisible || _speech is not { } api || Settings.ContextMenu.IsOpen) return;
+        if (Busy || Setup.IsVisible || _speech is not { } api || PreferencesPane.IsVisible) return;
         if (command && (_ai == null || !_prefs.VoiceCommands)) return;
         var window = held || continuous ? InputTarget.GetForegroundWindow() : 0;
         bool external = (held || continuous) && !InputTarget.IsOwnWindow(window);
@@ -182,36 +168,41 @@ public partial class CloudWindow
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
             var draft = _prefs.Mode == DictationMode.Original ? raw :
                 _ai?.Memory.Apply(raw, scene, _prefs, writer) ?? _prefs.FinalizeDictation(writer, raw, scene);
-            string text = selected ?? draft;
-            bool structured = _prefs.Mode == DictationMode.Structured;
-            bool review = command || structured;
+            var local = AutomaticWriting.Apply(draft, _prefs);
+            string text = selected ?? local;
+            bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
             string? alert = null;
-            if (_ai != null && (review || _prefs.Mode == DictationMode.Smart && PersonalAI.ShouldCorrect(draft))
-                && target?.Moved != true)
+            // Local lists are ready immediately. Do not spend a second round trip reformatting them.
+            bool edit = _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
+                PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
+            var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
+            if (_ai != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
             {
                 session.Editing = true;
-                Status.Text = "正在使用 ChatGPT 订阅…";
+                Status.Text = "正在整理文字…";
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(review ? TimeSpan.FromSeconds(40) : TimeSpan.FromSeconds(5));
+                deadline.CancelAfter(command ? TimeSpan.FromSeconds(40) :
+                    TimeSpan.FromMilliseconds(Math.Min(5000, remaining.TotalMilliseconds)));
                 try
                 {
                     var action = command ? EditTask.Command : structured ? EditTask.Format : EditTask.Correct;
-                    string result = await _ai.EditAsync(selected ?? draft, scene, action, deadline.Token, command ? raw : null);
+                    string result = (await _ai.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null)).Trim();
                     deadline.Token.ThrowIfCancellationRequested();
-                    if (review) text = result;
-                    else if (PersonalAI.SafeToInsert(draft, result)) text = _ai.Memory.Ending(result, scene, _prefs);
-                    else alert = "改动较大，已保留原稿";
+                    if (command) text = result;
+                    else if (structured ? PersonalAI.SafeLayout(local, result) : PersonalAI.SafeToInsert(local, result))
+                        text = _ai.Memory.Ending(result, scene, _prefs);
+                    else alert = "改动较大，已采用本地整理";
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    alert = ex is OperationCanceledException ? "GPT 超时，已保留原稿" : PlanException.Explain(ex);
+                    alert = command ? PlanException.Explain(ex) : "ChatGPT 暂不可用，已采用本地整理";
                 }
             }
-            else if (review) alert = "已保留原稿，请检查账户或焦点";
+            else if (command) alert = "已保留原稿，请检查账户或焦点";
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
-            var delivery = review || target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
+            var delivery = command || target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly
                 : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
@@ -229,17 +220,15 @@ public partial class CloudWindow
             _revert = selected ?? draft;
             if (alert != null) Notify(alert);
             if (!external) return;
-            if (target?.Moved == true) Overlay.OfferCopy("焦点已切换");
-            else if (delivery == DeliveryResult.Preview) Restore();
-            else if (delivery == DeliveryResult.Incomplete) Overlay.ShowNotice("可能只输入了一部分，点击核对", 6500);
-            else if (delivery == DeliveryResult.CannotVerify && !_prefs.UsePaste && target?.Opaque == true)
-                Overlay.OfferCopy("自定义输入框", () => PasteOnceAsync(target, text));
-            else Overlay.OfferCopy(delivery switch
+            // Only an explicit preview or selection command may bring Keyless forward.
+            if (delivery == DeliveryResult.Preview && target?.Moved != true) Restore();
+            else Overlay.ShowNotice(delivery switch
             {
-                DeliveryResult.FocusChanged => "焦点已切换",
-                DeliveryResult.CannotVerify => "已保留文字",
-                _ => "未自动输入"
-            });
+                DeliveryResult.FocusChanged => "焦点已切换，文字留在 Keyless",
+                DeliveryResult.Incomplete => "可能只输入了部分文字，点击核对",
+                DeliveryResult.ModifiersHeld => "组合键未松开，文字留在 Keyless",
+                _ => "未能输入，点击查看听写稿"
+            }, 3500);
         }
         catch (OperationCanceledException) { Feedback(_run?.Fault ?? "已取消"); }
         catch (OnlineSpeechException ex) { Feedback(ex.Message); }

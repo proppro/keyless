@@ -1,0 +1,148 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Keyless.Core;
+
+/// <summary>Local rules run after vocabulary matching, even without a ChatGPT account.</summary>
+public static partial class AutomaticWriting
+{
+    [GeneratedRegex(@"(^|[，,。！？；]\s*)[嗯呃]+[，,、 ]+(?=\S)")]
+    private static partial Regex Hesitation();
+
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))\s*第([一二三四五六七八九十]|10|[1-9])(?:[点项条步个](?:是|为)?[，、：:, ]*|[，、：:, ]+|(?=修复|优化|添加|增加|检查|确认|修改|完成|整理|更新|准备|提交|联系|需要|要))")]
+    private static partial Regex Ordinal();
+
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))[ ]*(首先|其次|然后|再者|最后)[，、：:, ]*")]
+    private static partial Regex Step();
+
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？\s]))\s*(已完成|已解决|进行中|待处理|待办(?:事项)?|下一步|计划|风险|问题|原因|建议|解决方案|结论|背景|目标|需求|限制|前端|后端|测试|设计|今天|明天|本周|下周)(?:方面|部分)?(?:是|为)?[：:，, ]+")]
+    private static partial Regex Section();
+
+    [GeneratedRegex(@"^(?:修复|优化|添加|增加|检查|确认|修改|完成|整理|更新|准备|提交|联系|安排|购买|发送|编写|实现|删除|测试|验证|支持|跟进|设计|发布|部署|开发|处理|调整|保留|取消|移除|重构|创建|补充|记录|通知|对接|导出|安装|下载|上传|同步|汇总|复核|买|写|查|做|改|发|开|关|看|清理|关闭|打开).+")]
+    private static partial Regex ActionItem();
+
+    [GeneratedRegex(@"(?:清单|待办(?:事项)?|要做的事|需要做的事|购物单|采购单|要买的东西|[二两三四五六七八九十\d]+(?:件事|个任务|项任务|个要求|点要求|个问题|个改动|个目标))(?:有|是|包括)?[：:，,] *")]
+    private static partial Regex ListIntro();
+
+    [GeneratedRegex(@"[，,；;。！？、](?!\d)")]
+    private static partial Regex Boundary();
+
+    [GeneratedRegex(@"(?<=[。！？!?])(?=[^”’」』】])")]
+    private static partial Regex Sentence();
+
+    public static string Apply(string input, Preferences prefs)
+    {
+        if (prefs.Mode == DictationMode.Original || input.Length is 0 or > 16000) return input;
+        string text = input.Trim();
+        // Preserve code, URLs, quoted passages and existing paragraphs.
+        if (text.AsSpan().ContainsAny("\r\n`“”「」\"") || text.Contains("://")) return text;
+        if (prefs.SimplifySpeech)
+        {
+            var clean = Hesitation().Replace(text, "$1");
+            if (clean.Any(char.IsLetterOrDigit)) text = DictationPunctuation.Repair(SpokenText.Clean(clean));
+        }
+        if (prefs.GroupLists)
+        {
+            var sections = Section().Matches(text);
+            if (sections.Count >= 2 && sections.Select(m => m.Groups[1].Value).Distinct().Count() >= 2)
+            {
+                var parts = new List<string>();
+                var intro = text[..sections[0].Index].Trim();
+                if (intro.Length > 0) parts.Add(intro);
+                for (int i = 0; i < sections.Count; i++)
+                {
+                    var body = Body(text, sections, i);
+                    if (body.Length == 0) return text;
+                    var list = Numbered(body) ?? OrderedSteps(body) ?? ParallelItems(body);
+                    parts.Add(sections[i].Groups[1].Value + "：" + (list != null ? "\n" + list : body));
+                }
+                return string.Join("\n", parts);
+            }
+            var items = Numbered(text) ?? OrderedSteps(text) ?? ParallelItems(text);
+            if (items != null) return items;
+        }
+        if (!prefs.SplitParagraphs) return text;
+        int width = prefs.Mode == DictationMode.Structured ? 48 : 86;
+        if (text.Length < width) return text;
+
+        var output = new StringBuilder();
+        int size = 0;
+        foreach (var line in Sentence().Split(text))
+        {
+            if (size > 0 && size + line.Length > width && size >= width / 3)
+            {
+                output.Append("\n\n");
+                size = 0;
+            }
+            output.Append(line);
+            size += line.Length;
+        }
+        return output.ToString();
+    }
+
+    private static string Body(string text, MatchCollection markers, int i)
+    {
+        int start = markers[i].Index + markers[i].Length;
+        int end = i + 1 == markers.Count ? text.Length : markers[i + 1].Index;
+        return text[start..end].Trim().TrimEnd('，', ',', '；', ';');
+    }
+
+    private static string? Numbered(string text)
+    {
+        var markers = Ordinal().Matches(text);
+        if (markers.Count < 2) return null;
+        return RenderSteps(text, markers, false);
+    }
+
+    private static string? RenderSteps(string text, MatchCollection markers, bool transitions)
+    {
+        var lines = new List<string>();
+        string heading = text[..markers[0].Index].Trim().TrimEnd('，', ',', '：', ':');
+        if (heading.Length > 0) lines.Add(heading + (heading[^1] is '。' or '！' or '？' ? "" : "："));
+        for (int i = 0; i < markers.Count; i++)
+        {
+            string label = markers[i].Groups[1].Value;
+            if (transitions)
+            {
+                if (i > 0 && label == "首先" || i < markers.Count - 1 && label == "最后") return null;
+            }
+            else
+            {
+                int number = int.TryParse(label, out var value) ? value : "一二三四五六七八九十".IndexOf(label, StringComparison.Ordinal) + 1;
+                if (number != i + 1) return null;
+            }
+            string body = Body(text, markers, i);
+            if (body.Length == 0) return null;
+            lines.Add($"{i + 1}. {body}");
+        }
+        return string.Join("\n", lines);
+    }
+
+    private static string? OrderedSteps(string text)
+    {
+        var steps = Step().Matches(text);
+        if (steps.Count < 2 || steps[0].Groups[1].Value != "首先" ||
+            steps[^1].Groups[1].Value != "最后") return null;
+        return RenderSteps(text, steps, true);
+    }
+
+    private static string? ParallelItems(string text)
+    {
+        var intro = ListIntro().Match(text);
+        int offset = intro.Success ? intro.Index + intro.Length : 0;
+        var parts = new List<string>();
+        foreach (Match match in Boundary().Matches(text, offset))
+        {
+            var item = text[offset..match.Index].Trim();
+            if (item.Length == 0) return null;
+            if (match.Value is "。" or "！" or "？") item += match.Value;
+            parts.Add(item);
+            offset = match.Index + match.Length;
+        }
+        if (offset < text.Length) parts.Add(text[offset..].Trim());
+        if (parts.Count < (intro.Success ? 2 : 3) || parts.Any(x => x.Length is 0 or > 80)) return null;
+        if (!intro.Success && !parts.All(x => ActionItem().IsMatch(x))) return null;
+        string prefix = intro.Success ? text[..(intro.Index + intro.Length)].TrimEnd('，', ',', '：', ':', ' ') + "：\n" : "";
+        return prefix + string.Join("\n", parts.Select(x => "• " + x));
+    }
+}

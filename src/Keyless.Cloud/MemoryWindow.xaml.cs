@@ -20,7 +20,7 @@ public partial class MemoryWindow : Window
         _ai = ai;
         InitializeComponent();
         ShowTab(false);
-        Bubble("聊聊你最近在做什么，或发一段你写的文字。我会整理出值得记住的习惯，由你决定保存哪些。", false);
+        Bubble("告诉我常用的词和写作习惯。你确认后，我才会记住。", false);
         Composer.Text = sample;
         Loaded += (_, _) => Composer.Focus();
         Closed += (_, _) => { _closed = true; _busy?.Cancel(); _ai.Reset(); };
@@ -44,7 +44,7 @@ public partial class MemoryWindow : Window
     }
     private void ChatClick(object sender, RoutedEventArgs e) => ShowTab(false);
     private void BookClick(object sender, RoutedEventArgs e) => ShowTab(true);
-    private void Usage(object sender, RoutedEventArgs e) => AccountWindow.OpenUsage();
+    private void Usage(object sender, RoutedEventArgs e) => Notice.Text = AccountWindow.OpenUsage();
 
     private void Bubble(string text, bool mine)
     {
@@ -53,7 +53,7 @@ public partial class MemoryWindow : Window
             Background = Ink(mine ? "Lilac" : "Wash"),
             HorizontalAlignment = mine ? HorizontalAlignment.Right : HorizontalAlignment.Left,
             CornerRadius = mine ? new(16, 16, 4, 16) : new(16, 16, 16, 4),
-            Margin = new(1, 0, 0, 12), Padding = new(14, 10, 14, 10), MaxWidth = 355,
+            Margin = new(1, 0, 0, 12), Padding = new(14, 10, 14, 10), MaxWidth = 368,
             Child = new TextBox
             {
                 Style = null, BorderThickness = new(0), Background = Brushes.Transparent, IsReadOnly = true,
@@ -104,7 +104,7 @@ public partial class MemoryWindow : Window
             if (chosen.Length == 0) { Notice.Text = "请勾选要保存的内容。"; return; }
             Change(() => Book.Remember(chosen), $"已在本机加密保存 {chosen.Length} 条记忆。", card);
         });
-        save.Style = (Style)FindResource("Primary");
+        save.Style = (Style)FindResource("Action");
         save.Height = 32;
         save.Padding = new(16, 0, 16, 0);
         actions.Children.Add(save);

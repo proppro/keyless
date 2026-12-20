@@ -42,6 +42,7 @@ public partial class CloudWindow
         if (Busy) return;
         Dialog(() => new AccountWindow(_space.Plan));
         LoadAI();
+        SyncOptions();
     }
 
     private bool RequirePlan()
@@ -67,19 +68,14 @@ public partial class CloudWindow
 
     private void ToggleCommand(object sender, RoutedEventArgs e)
     {
-        if (!_prefs.VoiceCommands)
-        {
-            if (!RequirePlan()) return;
-            if (MessageBox.Show(this, "选中文字，按右 Ctrl + 空格说出编辑要求。选中文字和指令会发给 ChatGPT，结果仅在 Keyless 预览。这个组合键可能与输入法冲突。", "启用语音指令？",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-        }
+        if (!_prefs.VoiceCommands && !RequirePlan()) { SyncOptions(); return; }
         Notify(SavePreferences(_prefs with { VoiceCommands = !_prefs.VoiceCommands }) ?? "");
     }
 
     private void SetMode(object sender, RoutedEventArgs e)
     {
-        var mode = Enum.Parse<DictationMode>((string)((MenuItem)sender).Tag);
-        if (mode != DictationMode.Original && !RequirePlan()) return;
+        if (Busy) return;
+        var mode = Enum.Parse<DictationMode>((string)((RadioButton)sender).Tag);
         Notify(SavePreferences(_prefs with { Mode = mode }) ?? "");
     }
 
@@ -112,7 +108,7 @@ public partial class CloudWindow
         string before = Editor.Text;
         using var edit = _editing = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         _control.Dispose();
-        Settings.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = false;
+        Settings.IsEnabled = PlanSetup.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = false;
         Editor.IsReadOnly = true;
         ArrangeButton.Content = "取消";
         Notify("正在使用 ChatGPT 订阅…");
@@ -129,7 +125,7 @@ public partial class CloudWindow
         finally
         {
             _editing = null;
-            Settings.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = true;
+            Settings.IsEnabled = PlanSetup.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = true;
             Editor.IsReadOnly = false;
             ArrangeButton.Content = "整理";
             Arm();

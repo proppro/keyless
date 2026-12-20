@@ -19,20 +19,28 @@ internal static class UiChecks
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
-            Source = new Uri("pack://application:,,,/Keyless;component/Theme.xaml")
+            Source = new Uri("pack://application:,,,/Keyless;component/CloudTheme.xaml")
         });
         var status = 1;
         app.Startup += async (_, _) =>
         {
             try
             {
-                if (args is ["--recipient"]) await Recipient();
+                if (args is ["--recipient"]) await Recipient(Phrase);
+                else if (args is ["--recipient-list"]) await Recipient(ListPhrase);
+                else if (args is ["--multiline"]) await MultilineDelivery();
+                else if (args is ["--delivery"])
+                {
+                    await AdaptiveChecks.Exercise();
+                    await MultilineDelivery();
+                }
                 else if (args is ["--idle"]) await MeasureIdle();
                 else if (args is ["--input"])
                 {
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
                     await AdaptiveChecks.Exercise();
+                    await MultilineDelivery();
                     await CheckPushToTalk();
                 }
                 else await CheckAsync(args[0]);
@@ -73,9 +81,48 @@ internal static class UiChecks
 
     // Dedicated child window for an actual external caret. Never interact with an existing application.
     private const string Phrase = "明天检查 GitHub。";
-    private static async Task Recipient()
+    private const string ListPhrase = "1. 修复输入\r\n2. 更新设置。";
+    private static async Task MultilineDelivery()
     {
-        var box = new TextBox { Text = "前后" };
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var prefs = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
+            prefs.Save(new() { Mode = DictationMode.Structured });
+            var speech = new SyntheticSpeech { Source = "第一，修复输入，第二，更新设置。" };
+            var shell = new CloudWindow(root.FullName, false, () => new TestCapture(), speech);
+            Application.Current.MainWindow = shell;
+            Show(shell);
+            shell.InputTrace = message => Console.WriteLine("Input trace " + message);
+            using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recipient-list")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+            })!;
+            try
+            {
+                Require(await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)) == "READY",
+                    "Multiline recipient not ready");
+                child.Refresh();
+                Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
+                    "Refusing to simulate delivery outside the dedicated recipient");
+                var job = shell.BeginAsync(true);
+                await Task.WhenAny(speech.Started.Task, job).WaitAsync(TimeSpan.FromSeconds(4));
+                Require(speech.Started.Task.IsCompleted, "Speech did not start: " + shell.Notice.Text);
+                shell.End(false);
+                await job.WaitAsync(TimeSpan.FromSeconds(6));
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
+                Require(child.ExitCode == 0 && !shell.Result.IsVisible && shell.Editor.Text.Length == 0,
+                    "Structured dictation failed or opened a preview");
+                Console.WriteLine("Structured external dictation inserted once without a preview.");
+            }
+            finally { if (!child.HasExited) child.Kill(); shell.Close(); }
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static async Task Recipient(string expected)
+    {
+        var box = new TextBox { Text = "前后", AcceptsReturn = true };
         var host = new Window { Title = "Keyless test recipient", Content = box, Width = 330, Height = 120 };
         host.Show();
         host.Activate();
@@ -84,11 +131,11 @@ internal static class UiChecks
         await Task.Delay(250);
         Require(host.IsActive && box.IsKeyboardFocused, "Test recipient could not acquire focus");
         Console.WriteLine("READY");
-        for (int i = 0; i < 240 && box.Text != "前" + Phrase + "后"; i++) await Task.Delay(50);
-        Require(box.Text == "前" + Phrase + "后",
-            $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(Phrase)}, focused {box.IsKeyboardFocused}.");
+        for (int i = 0; i < 240 && box.Text != "前" + expected + "后"; i++) await Task.Delay(50);
+        Require(box.Text == "前" + expected + "后",
+            $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(expected)}, focused {box.IsKeyboardFocused}.");
         await Task.Delay(200);
-        Require(box.Text == "前" + Phrase + "后", "Duplicate delivery");
+        Require(box.Text == "前" + expected + "后", "Duplicate delivery");
         host.Close();
     }
 
@@ -100,6 +147,7 @@ internal static class UiChecks
             var speech = new SyntheticSpeech { Source = "语音输入。" };
             int captures = 0;
             var shell = new CloudWindow(root.FullName, true, () => { captures++; return new TestCapture(); }, speech);
+            Application.Current.MainWindow = shell;
             shell.Show();
             shell.Activate();
             await Task.Delay(250);
@@ -215,6 +263,26 @@ internal static class UiChecks
             Show(connected);
             Require(connected.HoldHint.IsVisible && !connected.Setup.IsVisible, "Saved credentials not loaded");
             Shot(connected, output, "ready");
+            var saved = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
+            connected.FormatMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(saved.Load(out _).Mode == DictationMode.Structured, "Offline mode selection did not persist");
+            connected.ShowPreferences(false);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Direct delivery not enabled");
+            Shot(connected, output, "settings");
+            connected.RulesPage.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.Grouping.IsVisible && connected.Grouping.IsChecked == true, "Automatic groups missing");
+            Shot(connected, output, "rules");
+            connected.Grouping.IsChecked = false;
+            connected.Grouping.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Require(!saved.Load(out _).GroupLists, "Could not turn off automatic grouping");
+            connected.ServicesPage.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.PlanState.IsVisible, "Missing service settings");
+            Shot(connected, output, "services");
+            connected.Done.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.HoldHint.IsVisible && !connected.PreferencesPane.IsVisible, "Settings did not close");
             connected.Close();
             store.Write(null);
             Require(store.Read() == null, "Disconnect did not clear credentials");
@@ -280,6 +348,12 @@ internal static class UiChecks
             await example.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text.Contains("GitHub") && window.Editor.Text.Contains("Codex"), "Missing technical terms");
             Shot(window, output, "result");
+            speech.Source = "今天有三件事，第一，修复输入问题，第二，优化设置页面，第三，更新使用说明。";
+            var automatic = window.BeginAsync(false);
+            window.End(false);
+            await automatic.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(window.Editor.Text.Contains("\n2. 优化设置页面"), "Automatic grouping not applied");
+            Shot(window, output, "list");
             window.Editor.Text = "保留手改";
             var cancelled = window.BeginAsync(false);
             window.End(true);
@@ -298,6 +372,18 @@ internal static class UiChecks
             Show(account);
             Shot(account, output, "chatgpt");
             account.Close();
+            var profile = new PlanAccount { ClientId = "demo-account", Subject = "mock", Access = "test", Model = "示例模型", Scopes = "chatgpt.tokens.use.direct" };
+            var authorized = new AccountWindow(new ChatPlan(new() { Accounts = [profile], ActiveId = profile.ClientId }, _ => { }));
+            Show(authorized);
+            Require(authorized.StateLabel.Text == "已连接" && authorized.ModelBox.IsVisible, "Missing connected controls");
+            Shot(authorized, output, "connected");
+            authorized.Close();
+            var denied = new PlanAccount { ClientId = "denied", Subject = "mock", Access = "test" };
+            var retry = new AccountWindow(new ChatPlan(new() { Accounts = [denied], ActiveId = denied.ClientId }, _ => { }));
+            Show(retry);
+            Require(!retry.ModelBox.IsVisible && retry.Info.Text.Contains("重新授权"), "Denied status missing");
+            Shot(retry, output, "denied");
+            retry.Close();
             var path = Path.Combine(root.FullName, "notes.dat");
             var encrypted = new ProtectedStore<PersonalNote[]>(path);
             var ai = new PersonalAI(new SamplePlan(), new MemoryBook([], encrypted.Save));

@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -41,6 +40,7 @@ public partial class CloudWindow : Window
     {
         InitializeComponent();
         _shell = shell;
+        BuildLabel.Text = "Keyless  " + typeof(CloudWindow).Assembly.GetName().Version?.ToString(3);
         _space = new PersonalSpace(root);
         LoadAI();
         _input = input ?? (() => new Microphone("", 250));
@@ -95,23 +95,25 @@ public partial class CloudWindow : Window
             _overlay.Cancel += () => End(true);
             _overlay.Finish += () => End(false);
             _overlay.Open += Restore;
-            _overlay.Copy += () => { if (CopyDraft()) _overlay.ShowDone("已复制"); else Restore(); };
             return _overlay;
         }
     }
 
     private void Arm()
     {
-        if (!_shell || _hotkeys == null || _exiting || _modal || _speech == null || Setup.Visibility == Visibility.Visible) return;
+        if (!_shell || _hotkeys == null || _exiting || _modal || PreferencesPane.Visibility == Visibility.Visible || _speech == null || Setup.Visibility == Visibility.Visible) return;
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("右 Ctrl 不可用，请点麦克风试说。");
     }
 
     private void Idle()
     {
-        Settings.IsEnabled = true;
+        HidePreferences();
+        SyncOptions();
+        Settings.IsEnabled = PlanSetup.IsEnabled = Modes.IsEnabled = true;
+        ShortcutHint.Visibility = PlanSetup.Visibility = Visibility.Visible;
         Settings.Visibility = MicIcon.Visibility = HoldHint.Visibility = Visibility.Visible;
-        Setup.Visibility = Help.Visibility = PlanSetup.Visibility = Back.Visibility = Visibility.Collapsed;
+        Setup.Visibility = Help.Visibility = Back.Visibility = Visibility.Collapsed;
         Signal.Update(null);
         Mic.Background = (Brush)FindResource("ButtonFill");
         BusyIcon.Visibility = StopIcon.Visibility = Status.Visibility = Cancel.Visibility = Visibility.Collapsed;
@@ -134,18 +136,58 @@ public partial class CloudWindow : Window
 
     private void DismissToast(object sender, MouseButtonEventArgs e) => Notify("");
 
-    private void MenuClick(object sender, RoutedEventArgs e)
+    private void SyncOptions()
     {
-        if (Busy) return;
         RawMode.IsChecked = _prefs.Mode == DictationMode.Original;
         SmartMode.IsChecked = _prefs.Mode == DictationMode.Smart;
         FormatMode.IsChecked = _prefs.Mode == DictationMode.Structured;
+        Simplify.IsChecked = _prefs.SimplifySpeech;
+        Grouping.IsChecked = _prefs.GroupLists;
+        Paragraphs.IsChecked = _prefs.SplitParagraphs;
         CommandMode.IsChecked = _prefs.VoiceCommands;
+        DirectMode.IsChecked = _prefs.InsertAtCursor;
         PasteMode.IsChecked = _prefs.UsePaste;
-        PreviewOnly.IsChecked = !_prefs.InsertAtCursor;
-        Settings.ContextMenu.PlacementTarget = Settings;
-        Settings.ContextMenu.Placement = PlacementMode.Bottom;
-        Settings.ContextMenu.IsOpen = true;
+        PasteMode.IsEnabled = _prefs.InsertAtCursor;
+        ShortcutHint.Text = _prefs.InsertAtCursor ? "松开后输入到光标处，双击右 Ctrl 连续听写" : "仅预览已开启，文字会留在 Keyless";
+        PlanState.Content = _ai == null ? "连接" : "管理账户";
+        PlanLabel.Text = _ai == null ? "连接 ChatGPT" : "ChatGPT 已连接";
+        PlanDot.Fill = _ai == null ? (Brush)FindResource("Muted") : (Brush)FindResource("Success");
+    }
+
+    private void HidePreferences()
+    {
+        PreferencesPane.Visibility = Done.Visibility = Visibility.Collapsed;
+        Brand.Text = "Keyless";
+    }
+
+    private void MenuClick(object sender, RoutedEventArgs e) => ShowPreferences(false);
+    private void OpenRules(object sender, RoutedEventArgs e) => ShowPreferences(true);
+    private void CloseSettings(object sender, RoutedEventArgs e) => Idle();
+
+    internal void ShowPreferences(bool rules)
+    {
+        if (Busy) return;
+        _control.Dispose();
+        _overlay?.Dismiss();
+        Notify("");
+        Settings.Visibility = Home.Visibility = Result.Visibility = PlanSetup.Visibility = Visibility.Collapsed;
+        Brand.Text = "设置";
+        Done.Visibility = PreferencesPane.Visibility = Visibility.Visible;
+        SyncOptions();
+        var page = rules ? RulesPage : InputPage;
+        page.IsChecked = true;
+        page.Focus();
+    }
+
+    private void ChangeRule(object sender, RoutedEventArgs e)
+    {
+        if (Busy) return;
+        Notify(SavePreferences(_prefs with
+        {
+            SimplifySpeech = Simplify.IsChecked == true,
+            GroupLists = Grouping.IsChecked == true,
+            SplitParagraphs = Paragraphs.IsChecked == true
+        }) ?? "");
     }
 
     private void Connect(object sender, RoutedEventArgs e) => ShowSetup();
@@ -156,6 +198,8 @@ public partial class CloudWindow : Window
         _control.Dispose();
         _overlay?.Dismiss();
         Notify("");
+        HidePreferences();
+        SyncOptions();
         Warn("");
         SpeechKey.Clear();
         Workspace.Text = _connection?.Workspace ?? "";
@@ -226,7 +270,7 @@ public partial class CloudWindow : Window
         finally
         {
             _checking = null;
-            Submit.Content = "连接";
+            Submit.Content = "验证并连接";
             Submit.IsEnabled = SpeechKey.IsEnabled = Workspace.IsEnabled = true;
         }
     }
@@ -263,7 +307,7 @@ public partial class CloudWindow : Window
 
     private string? SavePreferences(Preferences next)
     {
-        if (_preferencesLocked) return "原有设置不可读，未覆盖。";
+        if (_preferencesLocked) { SyncOptions(); return "原有设置不可读，未覆盖。"; }
         try
         {
             _preferences.Save(next);
@@ -272,6 +316,7 @@ public partial class CloudWindow : Window
             return null;
         }
         catch (Exception ex) when (ConnectionStore.StorageError(ex)) { return "无法保存设置。"; }
+        finally { SyncOptions(); }
     }
 
     private void SwitchDelivery(object sender, RoutedEventArgs e) =>
@@ -280,17 +325,6 @@ public partial class CloudWindow : Window
     private void SwitchPaste(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        if (!_prefs.UsePaste)
-        {
-            _modal = true;
-            _control.Dispose();
-            try
-            {
-                if (MessageBox.Show(this, "启用后，所有应用的听写会覆盖剪贴板并按 Ctrl+V，可能进入剪贴板历史。即使应用没有报告标准输入框，也会尝试粘贴。仅在普通文本框中使用，避免在密码或终端窗口使用。", "启用兼容粘贴？",
-                    MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
-            }
-            finally { _modal = false; Arm(); }
-        }
         Notify(SavePreferences(_prefs with { UsePaste = !_prefs.UsePaste }) ?? "");
     }
 
@@ -327,6 +361,12 @@ public partial class CloudWindow : Window
     private void Display(string text)
     {
         _hasResult = true;
+        ResultTitle.Text = _prefs.Mode switch
+        {
+            DictationMode.Original => "听写结果  ·  原文",
+            DictationMode.Structured => "听写结果  ·  深度排版",
+            _ => "听写结果  ·  自动整理"
+        };
         _original = text;
         _revert = text;
         Editor.IsUndoEnabled = false;
@@ -385,6 +425,7 @@ public partial class CloudWindow : Window
         e.Handled = true;
         if (_editing != null) _editing.Cancel();
         else if (_run != null) End(true);
+        else if (PreferencesPane.IsVisible) Idle();
         else if (Setup.IsVisible && (_speech != null || _checking != null)) BackToDictation();
         else if (_shell) Close();
     }
@@ -407,6 +448,7 @@ public partial class CloudWindow : Window
         {
             e.Cancel = true;
             if (_run != null) End(true);
+            else if (PreferencesPane.IsVisible) Idle();
             else if (Setup.IsVisible) BackToDictation();
             Hide();
         }

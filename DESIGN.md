@@ -3,17 +3,17 @@ name: "无键"
 description: "Windows 中文听写工具的界面规范"
 colors:
   ink: "#232335"
-  title: "#191A20"
-  accent: "#6748EA"
+  title: "#182438"
+  accent: "#325DD1"
   navigation: "#F8F8FC"
-  selection: "#EDE9FF"
+  selection: "#EAF1FF"
   divider: "#E6E6EF"
-  muted: "#666B81"
+  muted: "#57677C"
   paper: "#FFFFFF"
-  wash: "#F5F5F7"
-  stroke: "#EFEFF2"
-  window-edge: "#E4E4E8"
-  field-edge: "#E2E2E7"
+  wash: "#F3F6FA"
+  stroke: "#E4EAF2"
+  window-edge: "#D9E1ED"
+  field-edge: "#CFD9E6"
   success: "#16A34A"
   alert: "#DC2626"
   recording: "#E5414F"
@@ -113,22 +113,26 @@ components:
     padding: "0 14px"
 ---
 
-# 无键 0.3.1 Windows 设计规范
+# Keyless 0.4.2 Windows
 
-## 一个窗口，按需显示
+## 主界面
 
-主窗口使用 WPF，尺寸 420 × 314，单位均为 Windows 设备无关像素。只显示当前操作需要的信息。标题栏左侧保留 Keyless 标志，右侧提供当前步骤的操作和关闭按钮。
+主窗口为 460 × 408 个设备无关像素，左右留白 24。白底、深蓝麦克风、蓝色焦点和浅灰蓝控件背景。运行时资源在 `src/Keyless.Cloud/CloudTheme.xaml`，保留公共 WPF 控件的键盘焦点样式。
 
-- [首次连接](docs/images/qwen-connection.png)只有千问 API Key、北京地域业务空间 ID 和连接按钮。输入前可查密钥申请说明。告知音频去向、计费和本机保存方式。验证期间禁用重复提交，失败就地提示。
-- [待机](docs/images/qwen-ready.png)的视觉中心为直径 76 的深色麦克风按钮。下方只提示按住右 Ctrl。声波在待机时静止。
-- [收音](docs/images/qwen-listening.png)时按钮变为红色停止键，声波跟随音量变化。中间结果替换当前句，允许取消。尊重系统关闭动画的选择，在窗口不可见时跳过声波刷新。
-- [试说结果](docs/images/qwen-result.png)可编辑和滚动，底部可再次听写、清空或复制。失败和取消保留上一条预览。
-- [个人词典](docs/images/qwen-dictionary.png)在设置中按需打开，只管理转写后的词语替换。
+- [待机](docs/images/qwen-ready.png)显示快捷键、文字去向和 ChatGPT 连接状态。底部切换原文、自动整理和深度排版。
+- [录音](docs/images/qwen-listening.png)使用红色停止键。波形随能量变化，尊重系统动画偏好。识别时可以取消。
+- [试说](docs/images/qwen-result.png)提供大字号可编辑正文和底部操作栏。失败或取消保留上一条草稿。
+
+## 设置与账户
+
+[设置](docs/images/qwen-settings.png)在同一窗口内分为三个标签。开关立即生效，保存失败时恢复原值。Esc 和「完成」均返回听写页。自动整理支持独立调整精简、分类和段落规则。
+
+[千问连接](docs/images/qwen-connection.png)只需要密钥和业务空间 ID。[ChatGPT](docs/images/qwen-chatgpt.png)在页内展示授权结果和额度说明。删除密钥和替换记忆等不可轻易恢复的操作保留确认。
 
 ## 外部输入
 
-在前台窗口所属屏幕底部使用无焦点黑色浮条。录音时显示红点和音量，处理时显示三个点，成功输入后消失。遇到密码框或不可验证的目标，不发起语音请求。仅预览、超时或输入受限时，保留已获得的有效结果供用户核对。程序不自动粘贴或模拟回车。
+外部听写使用不抢焦点的浮条。输入成功后隐藏，不能输入时短暂提示并保留文字。多行通过一次粘贴写入，禁止模拟回车。选区改写与用户明确开启的预览模式允许打开主窗口。
 
-## 验收
+## 验证
 
-Windows 界面检查使用模拟输入，覆盖以上状态、取消和密钥错误。跨进程测试在单独启动的测试框中验证右 Ctrl 听写、原光标输入和焦点变化。真实录音、网络及第三方应用另行验证。
+CloudProbe 使用合成转写、账户和记忆样本，由 WPF 直接渲染截图。跨进程测试使用独立输入框，另行检查实际麦克风、网络和第三方编辑器。

@@ -21,7 +21,7 @@ internal sealed partial class InputTarget
         private volatile bool _armed, _moved;
         private int _pendingChecks;
         internal string Movement { get; private set; } = "";
-        private bool _attempted, _manualAttempted;
+        private bool _attempted;
         internal bool LeftWindow { get; private set; }
         internal bool Moved => _moved || LeftWindow;
         private volatile bool _password;
@@ -186,7 +186,7 @@ internal sealed partial class InputTarget
             {
                 string? selection = await Task.Run(() =>
                 {
-                    var element = AutomationElement.FocusedElement;
+                    var element = FocusedControl(_focus);
                     if (element == null || element.Current.IsPassword || !element.Current.HasKeyboardFocus ||
                         !_field.Id.SequenceEqual(element.GetRuntimeId()) ||
                         !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
@@ -213,7 +213,7 @@ internal sealed partial class InputTarget
                     catch (ElementNotAvailableException) { return Read(); }
                 }).WaitAsync(TimeSpan.FromMilliseconds(1200));
             }
-            catch (Exception e) { Trace($"read={e.GetType().Name}"); return default; }
+            catch (Exception e) { Trace($"read={e.GetType().Name} 0x{e.HResult:X}"); return default; }
         }
 
         private DictationField Read()
@@ -225,7 +225,7 @@ internal sealed partial class InputTarget
                 cls.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase);
             long style = edit ? GetWindowLongPtr(_focus, -16).ToInt64() : 0;
             if ((style & 0x20) != 0) return new(FieldKind.Password, null); // ES_PASSWORD
-            var field = AutomationElement.FocusedElement;
+            var field = FocusedControl(_focus);
             if (field?.Current.IsPassword == true) return new(FieldKind.Password, null);
             int[]? id = null;
             try { id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null; }
@@ -241,7 +241,8 @@ internal sealed partial class InputTarget
                 gui.Caret != 0 && (gui.Caret == _focus || IsChild(_focus, gui.Caret)) && gui.Bottom > gui.Top;
             if (field == null) return new(caret ? FieldKind.Editable : FieldKind.Opaque, null);
             var type = field.Current.ControlType;
-            if (type == ControlType.Button || type == ControlType.MenuItem || type == ControlType.CheckBox ||
+            if (type == ControlType.MenuBar || type == ControlType.TitleBar ||
+                type == ControlType.Button || type == ControlType.MenuItem || type == ControlType.CheckBox ||
                 type == ControlType.Hyperlink || type == ControlType.RadioButton || type == ControlType.Slider)
                 return new(FieldKind.ReadOnly, id);
 
@@ -299,24 +300,10 @@ internal sealed partial class InputTarget
             return false;
         }
 
-        // Called only from the visible, non-activating "copy and paste" button.
-        // The recording guard has been disposed. Reacquire and compare the original target.
-        internal async Task<DeliveryResult> PasteOnRequestAsync(string text, Func<bool> valid)
-        {
-            if (_manualAttempted) return DeliveryResult.ManualOnly;
-            _manualAttempted = true;
-            if (!Opaque || Moved || !valid() || _window != GetForegroundWindow()) return DeliveryResult.FocusChanged;
-            using var now = new DictationTarget(_window);
-            if (now._process != _process || now._thread != _thread || now._focus != _focus ||
-                !await now.CanStartOnlineAsync() || !_field.CanDeliver(now._field, true))
-                return DeliveryResult.FocusChanged;
-            return await now.TryInsertAsync(text, true, default, valid);
-        }
-
         internal async Task<DeliveryResult> TryInsertAsync(string text, bool paste, CancellationToken token,
             Func<bool> canStillInsert)
         {
-            if (!_armed || _attempted || !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
+            if (!_armed || _attempted || !TextDelivery.CanPaste(text)) return DeliveryResult.ManualOnly;
             _attempted = true;
             if (_foregroundHook == 0 || _focusHook == 0) return DeliveryResult.CannotVerify;
             ObserveFocus();
@@ -332,33 +319,49 @@ internal sealed partial class InputTarget
                 if (!Moved) Movement = "final editor";
                 return DeliveryResult.FocusChanged;
             }
-            if (!_field.CanDeliver(current, paste)) return DeliveryResult.CannotVerify;
-            if (!canStillInsert()) return DeliveryResult.ManualOnly;
-            var events = paste ? PasteEvents() : UnicodeEvents(text);
-            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
-            uint sequence = paste ? PasteText.Put(text) : 0;
-            if (paste && sequence == 0)
-            {
-                Movement = "clipboard busy";
+            var process = ApplicationName(_window);
+            // A terminal could execute pasted line breaks as commands.
+            if (process.ToLowerInvariant() is "windowsterminal" or "openconsole" or "conhost" or "cmd" or "powershell" or "pwsh" or "mintty" or "wezterm-gui" or "alacritty")
                 return DeliveryResult.ManualOnly;
+            bool automatic = !paste && _field.SupportsAutoPaste(current, process) &&
+                (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process));
+            if (!_field.CanDeliver(current, paste || automatic) || Protected) return DeliveryResult.CannotVerify;
+            if (!canStillInsert()) return DeliveryResult.ManualOnly;
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            bool useClipboard = paste || automatic;
+            using var clipboard = useClipboard ? new PasteText() : null;
+            if (clipboard != null && !clipboard.Put(text))
+            {
+                // No key has been sent. Prefer a single line over losing a rich clipboard.
+                var inline = text.ReplaceLineEndings(" ").Trim();
+                if (paste || !_field.CanDeliver(current, false) || !TextDelivery.CanType(inline))
+                {
+                    Movement = "clipboard unavailable";
+                    return DeliveryResult.ManualOnly;
+                }
+                text = inline;
+                useClipboard = false;
             }
+            if (!useClipboard && !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
+            var events = useClipboard ? PasteEvents() : UnicodeEvents(text);
             token.ThrowIfCancellationRequested();
             ObserveFocus();
             if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
-            if (!canStillInsert() || paste && sequence != PasteText.GetClipboardSequenceNumber())
+            if (!canStillInsert() || Protected || useClipboard && !clipboard!.Current)
             {
                 Movement = "deadline or clipboard changed";
                 return DeliveryResult.ManualOnly;
             }
             uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
-            if (paste && sent is > 0 and < 4)
+            if (useClipboard && sent is > 0 and < 4)
             {
                 // Release only keys we pressed if the system accepted a partial shortcut. Never retry the text.
                 var up = sent == 2 ? events[2..] : events[3..];
                 SendInput((uint)up.Length, up, Marshal.SizeOf<Input>());
             }
             Trace($"sent={sent}/{events.Length}");
+            if (useClipboard && sent > 0) await clipboard!.FinishAsync();
             return TextDelivery.Submission(sent, events.Length);
         }
 

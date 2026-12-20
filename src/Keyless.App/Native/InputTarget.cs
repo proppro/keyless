@@ -37,7 +37,7 @@ internal sealed partial class InputTarget : IDisposable
             {
                 var result = await Task.Run(() =>
                 {
-                    var element = AutomationElement.FocusedElement;
+                    var element = FocusedControl(focus);
                     if (!IsCurrent() || !IsEditable(element, process) ||
                         !identity.SequenceEqual(element.GetRuntimeId()) ||
                         !element.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
@@ -204,9 +204,34 @@ internal sealed partial class InputTarget : IDisposable
         return true;
     }
 
+    // Some desktop providers fail the global focus query (E_FAIL) even when the
+    // focused HWND exposes the editor. Search only that HWND for an actual focus
+    // claim and leave all password, identity and read-only checks to the caller.
+    private static AutomationElement FocusedControl(nint handle)
+    {
+        try { return AutomationElement.FocusedElement; }
+        catch (COMException ex) when (ex.HResult == unchecked((int)0x80004005) && handle != 0)
+        {
+            var root = AutomationElement.FromHandle(handle);
+            // A Win32 title/menu proxy may also report focus. It cannot be the editor.
+            var matches = root.FindAll(TreeScope.Subtree,
+                new PropertyCondition(AutomationElement.HasKeyboardFocusProperty, true));
+            AutomationElement? focused = null;
+            foreach (AutomationElement match in matches)
+            {
+                var type = match.Current.ControlType;
+                if (type == ControlType.MenuBar || type == ControlType.TitleBar || type == ControlType.Window) continue;
+                if (focused != null) throw; // Ambiguous provider. Never pick one of several fields.
+                focused = match;
+            }
+            if (focused != null) return focused;
+            throw;
+        }
+    }
+
     private int[]? Identify()
     {
-        var element = AutomationElement.FocusedElement;
+        var element = FocusedControl(_focus);
         if (!IsEditable(element, _process)) return null;
         return element.GetRuntimeId() is { Length: > 0 } id ? id : null;
     }

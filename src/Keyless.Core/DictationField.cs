@@ -13,6 +13,19 @@ public readonly record struct DictationField(FieldKind Kind, int[]? Id, FieldFoc
     public bool DifferentId(int[]? current) =>
         Id is { Length: > 0 } && current is { Length: > 0 } && !Id.AsSpan().SequenceEqual(current);
 
+    // Prefer one paste in apps that discard VK_PACKET. Never guess at a generic
+    // host, an unfocused pane, or a different virtual control in the same window.
+    public bool SupportsAutoPaste(DictationField next, string processName)
+    {
+        if (!CanDeliver(next, true)) return false;
+        if (Kind == FieldKind.Editable) return true;
+        return Focus == FieldFocus.Focused && next.Focus == FieldFocus.Focused && Id is { Length: > 0 } &&
+            PrefersPaste(processName);
+    }
+
+    public static bool PrefersPaste(string processName) => processName.ToLowerInvariant() is
+        "wechat" or "weixin" or "wecom" or "wxwork" or "qq" or "qqnt" or "codex";
+
     public bool CanDeliver(DictationField next, bool paste)
     {
         if (DifferentId(next.Id) || (Id == null) != (next.Id == null)) return false;

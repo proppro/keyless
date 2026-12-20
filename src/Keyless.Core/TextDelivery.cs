@@ -23,6 +23,11 @@ public static class TextDelivery
         return true;
     }
 
+    // CR and LF are data in a single clipboard payload, never individual key events.
+    public static bool CanPaste(string text) => text.Length is > 0 and <= 16000 &&
+        !string.IsNullOrWhiteSpace(text) && ValidPairs(text) &&
+        !text.Any(c => char.IsControl(c) && c is not ('\r' or '\n') || c is '\u2028' or '\u2029');
+
     public static bool CanType(string text) => text.Length is > 0 and <= 2048
         && !string.IsNullOrWhiteSpace(text) && ValidPairs(text) && !text.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 }

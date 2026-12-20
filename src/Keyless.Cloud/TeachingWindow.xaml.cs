@@ -45,7 +45,7 @@ public partial class TeachingWindow : Window
         Share.IsChecked = false;
         Share.Visibility = _coach.OptionalNames.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShareLabel.Text = "同时发给千问作为热词  " + string.Join("、", _coach.OptionalNames);
-        Review.Content = $"查看记忆 · {_coach.Count}";
+        Review.Content = $"查看规则 · {_coach.Count}";
         Scroll.ScrollToEnd();
         Message.Focus();
     }
