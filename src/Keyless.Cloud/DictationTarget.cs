@@ -27,8 +27,12 @@ internal sealed partial class InputTarget
         internal bool Protected => _password || _field.Kind == FieldKind.Password;
         internal bool Opaque => _field.Kind == FieldKind.Opaque;
 
-        public DictationTarget(nint window)
+        private readonly Action<string>? _trace;
+        internal void Trace(string message) => _trace?.Invoke(message);
+
+        public DictationTarget(nint window, Action<string>? trace = null)
         {
+            _trace = trace;
             _window = window;
             _thread = GetWindowThreadProcessId(window, out _process);
             _focus = FocusOf(_thread);
@@ -71,6 +75,7 @@ internal sealed partial class InputTarget
             try
             {
                 var next = await ReadAsync().ConfigureAwait(false);
+                Trace($"notification={next.Kind}, changed={_field.DifferentId(next.Id)}");
                 if (next.Kind == FieldKind.Password) _password = true;
                 if (_armed && (_field.DifferentId(next.Id) || _password))
                 {
@@ -100,6 +105,7 @@ internal sealed partial class InputTarget
         internal async Task<bool> CanStartOnlineAsync()
         {
             _field = await _initial;
+            Trace($"initial={_field.Kind}, id={_field.Id?.Length}, hwnd={_focus != 0}");
             _armed = true;
             ObserveFocus();
             return !LeftWindow && _field.AllowsSpeech;
@@ -141,7 +147,7 @@ internal sealed partial class InputTarget
                     catch (ElementNotAvailableException) { return Read(); }
                 }).WaitAsync(TimeSpan.FromMilliseconds(1200));
             }
-            catch (Exception) { return default; }
+            catch (Exception e) { Trace($"read={e.GetType().Name}"); return default; }
         }
 
         private DictationField Read()
@@ -154,6 +160,8 @@ internal sealed partial class InputTarget
             long style = edit ? GetWindowLongPtr(_focus, -16).ToInt64() : 0;
             if ((style & 0x20) != 0) return new(FieldKind.Password, null); // ES_PASSWORD
             var field = AutomationElement.FocusedElement;
+            if (_trace != null && field != null)
+                Trace($"uia={field.Current.ControlType.ProgrammaticName}, focused={field.Current.HasKeyboardFocus}");
             if (field?.Current.IsPassword == true) return new(FieldKind.Password, null);
             int[]? id = null;
             try { id = field?.GetRuntimeId() is { Length: > 0 } runtime ? runtime : null; }
@@ -241,6 +249,7 @@ internal sealed partial class InputTarget
             for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             var current = await ReadAsync();
+            Trace($"final={current.Kind}, id={current.Id?.Length}, changed={_field.DifferentId(current.Id)}");
             token.ThrowIfCancellationRequested();
             ObserveFocus();
             if (Moved || _field.DifferentId(current.Id))
@@ -274,6 +283,7 @@ internal sealed partial class InputTarget
                 var up = sent == 2 ? events[2..] : events[3..];
                 SendInput((uint)up.Length, up, Marshal.SizeOf<Input>());
             }
+            Trace($"sent={sent}/{events.Length}");
             return TextDelivery.Submission(sent, events.Length);
         }
 

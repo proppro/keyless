@@ -24,6 +24,7 @@ public partial class CloudWindow
         internal string? Fault { get; set; }
     }
 
+    internal Action<string>? InputTrace { get; set; }
     private Session? _run;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
@@ -134,7 +135,7 @@ public partial class CloudWindow
         if (command && (_ai == null || !_prefs.VoiceCommands)) return;
         var window = held || continuous ? InputTarget.GetForegroundWindow() : 0;
         bool external = (held || continuous) && !InputTarget.IsOwnWindow(window);
-        using var target = external ? new InputTarget.DictationTarget(window) : null;
+        using var target = external ? new InputTarget.DictationTarget(window, InputTrace) : null;
         void Feedback(string message)
         {
             if (_exiting) return;
@@ -214,6 +215,7 @@ public partial class CloudWindow
                 : !CanInsert() ? DeliveryResult.ManualOnly
                 : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
+            target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
             if (delivery == DeliveryResult.Inserted)
             {
                 // Never retry a successful keyboard batch or store an automatic history.

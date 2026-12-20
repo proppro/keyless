@@ -17,7 +17,7 @@ internal static class ChromiumCheck
         Require(File.Exists(edge), "The Chromium integration fixture requires Edge");
         var key = Guid.NewGuid().ToString("N");
         var path = Path.Combine(directory, "recipient.html");
-        var profile = Path.Combine(directory, "profile");
+        var profile = Path.Combine(directory, "profile-" + key);
         File.WriteAllText(path, $$"""
             <!doctype html><meta charset="utf-8"><title>{{key}} loading</title>
             <div role="textbox" contenteditable="true" id="editor" style="padding:40px">前后</div>

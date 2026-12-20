@@ -138,9 +138,23 @@ internal static class UiChecks
                 Application.Current.MainWindow = shell;
                 shell.Activate();
                 speech.Source = "让吉米尼检查anti gravity。";
-                await ChromiumCheck.Run(root.FullName, () =>
+                shell.InputTrace = message => Console.WriteLine("Edge trace " + message);
+                int failures = 0;
+                for (int i = 0; i < 10; i++)
+                {
+                    Console.WriteLine($"Edge cold start {i + 1}");
+                    try
+                    {
+                        await ChromiumCheck.Run(root.FullName, () =>
                     $"Starts={speech.Calls}, draft={shell.Editor.Text.Length}, notice={shell.Notice.Text}");
-                Require(speech.Calls == 3, "Browser dictation started more than once");
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        Console.WriteLine(ex.Message);
+                        failures++;
+                    }
+                }
+                Require(failures == 0 && speech.Calls == 12, $"Edge failures={failures}, speech calls={speech.Calls}");
             }
         }
         finally { root.Delete(true); }
