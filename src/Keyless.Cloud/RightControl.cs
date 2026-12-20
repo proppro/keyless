@@ -172,7 +172,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
         }
 
         if (fire != null)
-            dispatcher.BeginInvoke(DispatcherPriority.Send, fire);
+            dispatcher.BeginInvoke(DispatcherPriority.Normal, fire);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -39,6 +39,7 @@ internal static class UiChecks
                     await MultilineDelivery();
                 }
                 else if (args is ["--idle"]) await MeasureIdle();
+                else if (args is ["--ptt"]) await CheckPushToTalk();
                 else if (args is ["--input"])
                 {
                     await ControlChecks.RunAsync();
@@ -150,7 +151,10 @@ internal static class UiChecks
         {
             var speech = new SyntheticSpeech { Source = "语音输入。" };
             int captures = 0;
-            var shell = new CloudWindow(root.FullName, true, () => { captures++; return new TestCapture(); }, speech);
+            var shell = new CloudWindow(root.FullName, true, () => { captures++; return new TestCapture(); }, speech)
+            {
+                InputTrace = message => Console.WriteLine("PTT trace " + message)
+            };
             Application.Current.MainWindow = shell;
             shell.Show();
             shell.Activate();
@@ -180,7 +184,7 @@ internal static class UiChecks
                 Console.WriteLine($"External check: captures={captures}, ASR starts={speech.Calls}, status={shell.Notice.Text}.");
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
-                    $"Unexpected external delivery or retention. Captures {captures}. {shell.Notice.Text}");
+                    $"Unexpected external delivery or retention. Captures {captures}, childExit={child.ExitCode}, editor={shell.Editor.Text}. {shell.Notice.Text}");
                 Require(!root.EnumerateFiles().Any(), "External dictation wrote a file");
                 Console.WriteLine("Right Ctrl to external caret passed with fake audio and service, no history.");
             }

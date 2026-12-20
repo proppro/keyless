@@ -38,8 +38,8 @@ public partial class OverlayWindow : Window
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             const int exStyle = -20;
-            const int noActivate = 0x08000000, toolWindow = 0x80, topmost = 0x00000008;
-            SetWindowLongPtr(hwnd, exStyle, GetWindowLongPtr(hwnd, exStyle) | noActivate | toolWindow | topmost);
+            const int noActivate = 0x08000000, toolWindow = 0x80;
+            SetWindowLongPtr(hwnd, exStyle, GetWindowLongPtr(hwnd, exStyle) | noActivate | toolWindow);
         };
     }
 
@@ -267,11 +267,11 @@ public partial class OverlayWindow : Window
         }
         var area = info.Work;
         var window = new WindowInteropHelper(this).EnsureHandle();
-        Position(show: false);
+        Position();
         if (!IsVisible) Show();
-        Position(show: true);
+        Position();
 
-        void Position(bool show)
+        void Position()
         {
             var scale = Math.Max(1, GetDpiForWindow(window) / 96d);
             double wPx = Width * scale;
@@ -285,9 +285,8 @@ public partial class OverlayWindow : Window
             x = Math.Clamp(x, area.Left + padX, Math.Max(area.Left + padX, area.Right - wPx - padX));
             y = Math.Clamp(y, area.Top + padY, Math.Max(area.Top + padY, area.Bottom - hPx - padY));
 
-            const uint swpNoSize = 0x0001, swpNoActivate = 0x0010, swpShowWindow = 0x0040, swpNoOwnerZOrder = 0x0200;
-            uint flags = swpNoSize | swpNoActivate | swpNoOwnerZOrder | (show ? swpShowWindow : 0u);
-            SetWindowPos(window, -1, (int)Math.Round(x), (int)Math.Round(y), 0, 0, flags);
+            const uint swpNoSize = 0x0001, swpNoActivate = 0x0010, swpNoOwnerZOrder = 0x0200;
+            SetWindowPos(window, -1, (int)Math.Round(x), (int)Math.Round(y), 0, 0, swpNoSize | swpNoActivate | swpNoOwnerZOrder);
         }
     }
 
