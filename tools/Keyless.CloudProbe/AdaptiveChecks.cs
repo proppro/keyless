@@ -27,11 +27,19 @@ internal static class AdaptiveChecks
     private sealed class VirtualEditor : Control
     {
         public int PasteCount { get; private set; }
+        public string Typed { get; private set; } = "";
+        public bool ReportsFocus { get; set; } = true;
+        protected override void OnTextInput(TextCompositionEventArgs e)
+        {
+            Typed += e.Text;
+            e.Handled = true;
+        }
         protected override AutomationPeer OnCreateAutomationPeer() => new VirtualPeer(this);
         private sealed class VirtualPeer(VirtualEditor owner) : FrameworkElementAutomationPeer(owner)
         {
             protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Pane;
             protected override string GetClassNameCore() => "VirtualInput";
+            protected override bool HasKeyboardFocusCore() => ((VirtualEditor)Owner).ReportsFocus && base.HasKeyboardFocusCore();
         }
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -45,6 +53,13 @@ internal static class AdaptiveChecks
 
     [DllImport("user32.dll")]
     private static extern void NotifyWinEvent(uint kind, nint hwnd, int obj, int child);
+
+    [DllImport("user32.dll")]
+    private static extern bool CreateCaret(nint hwnd, nint bitmap, int width, int height);
+    [DllImport("user32.dll")]
+    private static extern bool ShowCaret(nint hwnd);
+    [DllImport("user32.dll")]
+    private static extern bool DestroyCaret();
 
     internal static async Task Exercise()
     {
@@ -141,6 +156,21 @@ internal static class AdaptiveChecks
             await Focus(password);
             Require(await stale.PasteOnRequestAsync("拒绝", () => host.IsActive) != DeliveryResult.Inserted &&
                 Clipboard.GetText() == "手动", "Manual paste followed the focus into a password field");
+            await Focus(virtualBox);
+            virtualBox.ReportsFocus = false;
+            Require(CreateCaret(hwnd, 0, 1, 18), "Cannot establish native caret");
+            try
+            {
+                Require(ShowCaret(hwnd), "Cannot show native caret");
+                using var native = new InputTarget.DictationTarget(hwnd);
+                Require(await native.CanStartOnlineAsync() && !native.Opaque, "Native caret lost to a generic UIA pane");
+                var result = await native.TryInsertAsync("Test", false, default, () => host.IsActive);
+                await Task.Delay(200);
+                Require(result == DeliveryResult.Inserted && virtualBox.Typed == "Test",
+                    $"Custom native caret did not receive one keyboard batch: {result}");
+            }
+            finally { DestroyCaret(); }
+            Console.WriteLine("Custom native caret without UIA keyboard focus passed.");
             Console.WriteLine("One-time paste and focus revalidation passed.");
             Console.WriteLine("Adaptive checks passed: duplicate focus, changed editor, password, read-only and custom paste.");
         }

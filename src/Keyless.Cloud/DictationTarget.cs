@@ -19,7 +19,7 @@ internal sealed partial class InputTarget
         private readonly uint? _inputTick;
         private DictationField _field;
         private volatile bool _armed, _moved;
-        private int _checking;
+        private int _pendingChecks;
         internal string Movement { get; private set; } = "";
         private bool _attempted, _manualAttempted;
         internal bool LeftWindow { get; private set; }
@@ -68,15 +68,18 @@ internal sealed partial class InputTarget
         // proxy for the same control. Only compare two independently queried *focused* fields.
         private void OnFieldChanged()
         {
-            if (!_armed || _moved || Interlocked.Exchange(ref _checking, 1) != 0) return;
+            if (!_armed || LeftWindow || _password || Interlocked.Increment(ref _pendingChecks) != 1) return;
             _ = CheckEditorAsync();
         }
 
         private async Task CheckEditorAsync()
         {
-            try
+            // Coalesce bursts but do not lose the last notification during a provider read.
+            // Keep detecting password fields even after automatic delivery has been revoked.
+            while (_armed && !LeftWindow && !_password)
             {
-                var next = await ReadAsync().ConfigureAwait(false);
+                int batch = Volatile.Read(ref _pendingChecks);
+                var next = await ReadBoundAsync().ConfigureAwait(false);
                 Trace($"notification={next.Kind}, changed={_field.DifferentId(next.Id)}");
                 if (next.Kind == FieldKind.Password) _password = true;
                 if (_armed && (_field.DifferentId(next.Id) || _password))
@@ -84,8 +87,28 @@ internal sealed partial class InputTarget
                     Movement = "editor";
                     _moved = true;
                 }
+                if (Interlocked.Add(ref _pendingChecks, -batch) == 0) return;
             }
-            finally { Volatile.Write(ref _checking, 0); }
+        }
+
+        // Re-rendering may temporarily expose the host again. Never change the
+        // original identity. Only retry metadata reads, never an input batch.
+        private async Task<DictationField> ReadBoundAsync(CancellationToken token = default)
+        {
+            var current = await ReadAsync().WaitAsync(token).ConfigureAwait(false);
+            if (!current.Pending || _field.Kind != FieldKind.Editable || _field.Id == null) return current;
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(150);
+            try
+            {
+                for (int i = 0; i < 3 && current.Pending; i++)
+                {
+                    await Task.Delay(20, budget.Token).ConfigureAwait(false);
+                    current = await ReadAsync().WaitAsync(budget.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            return current;
         }
 
         internal void ObserveFocus()
@@ -149,9 +172,9 @@ internal sealed partial class InputTarget
             Trace($"initial={_field.Kind}, id={_field.Id?.Length}, hwnd={_focus != 0}");
             if (_field.Pending)
                 _field = await ResolveContainerAsync(_field, token);
-            _armed = true;
             ObserveFocus();
-            return !LeftWindow && _field.AllowsSpeech;
+            _armed = !LeftWindow && _field.AllowsSpeech;
+            return _armed;
         }
 
         // Explicit, opt-in command only. Never copy the selection through the clipboard.
@@ -236,7 +259,9 @@ internal sealed partial class InputTarget
                 result = new(FieldKind.Opaque, id);
             }
             if (focused) return result with { Focus = FieldFocus.Focused };
-            if (result.Kind != FieldKind.ReadOnly &&
+            // A native caret or editable pattern is already positive evidence.
+            // A custom control need not implement UIA HasKeyboardFocus.
+            if (result.Kind == FieldKind.Opaque &&
                 (type == ControlType.Pane || type == ControlType.Group || type == ControlType.Document ||
                  type == ControlType.Custom || type == ControlType.Window))
                 return new(FieldKind.Opaque, id, FieldFocus.UnfocusedContainer);
@@ -291,14 +316,14 @@ internal sealed partial class InputTarget
         internal async Task<DeliveryResult> TryInsertAsync(string text, bool paste, CancellationToken token,
             Func<bool> canStillInsert)
         {
-            if (_attempted || !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
+            if (!_armed || _attempted || !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
             _attempted = true;
             if (_foregroundHook == 0 || _focusHook == 0) return DeliveryResult.CannotVerify;
             ObserveFocus();
             if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
-            var current = await ReadAsync();
+            var current = await ReadBoundAsync(token);
             Trace($"final={current.Kind}, id={current.Id?.Length}, changed={_field.DifferentId(current.Id)}");
             token.ThrowIfCancellationRequested();
             ObserveFocus();
