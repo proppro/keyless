@@ -60,7 +60,9 @@ internal static class Checks
                 input.Select(2, 8);
                 input.SelectedText = "Keyless";
                 var second = await Read(input, first);
-                if (!second.Matched || !second.Changed || !second.Located) { app.Shutdown(13); return; }
+                if (!second.Matched || !second.Changed || !second.Located || !second.Caret) { app.Shutdown(13); return; }
+                var edgeOffset = await Read(input, first, offset: 3);
+                if (!edgeOffset.Matched || !edgeOffset.Located || edgeOffset.Caret) { app.Shutdown(29); return; }
                 if ((await Read(other, first)).Matched) { app.Shutdown(14); return; }
                 if ((await Read(password)).Matched) { app.Shutdown(15); return; }
                 input.Text = "unrelated";

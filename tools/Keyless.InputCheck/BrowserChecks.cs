@@ -66,7 +66,8 @@ internal static class BrowserChecks
                     result = Probe.Read(target, plan, hwnd, prior, CancellationToken.None);
                     if (result.Matched) break;
                 }
-                Console.WriteLine($"{browser} {n}: {result?.Result} {result?.Details}");
+                using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+                output.WriteLine($"{browser} {n}: matched={result?.Matched} anchored={result?.Located} end={result?.Caret} tracked={result?.Tracked} {result?.Result} {result?.Details}");
                 if (result == null || !result.Matched || !result.Anchor || !result.Located || n == 1 && !result.Changed)
                     return 31 + n;
                 prior = result;

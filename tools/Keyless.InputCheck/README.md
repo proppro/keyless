@@ -1,34 +1,29 @@
-# Keyless 输入兼容性检查
+# Keyless InputCheck 0.1.2
 
-Windows x64 · .NET Framework 4.8 · 独立测试工具，不需要 Keyless、API Key 或麦克风。
+Windows x64 独立诊断工具，依赖 .NET Framework 4.8。解压到同一目录，运行 Keyless.InputCheck.exe。无需启动 Keyless、配置 API 或使用管理员权限。
 
-[下载最近一次成功构建](https://github.com/proppro/keyless/actions/workflows/input-check.yml) · 选择绿色通过的运行记录，从 Artifacts 下载 `Keyless-InputCheck-win-x64`。GitHub 可能要求登录，构建产物保留 30 天。解压后双击 `Keyless.InputCheck.exe`。程序未签名。
+## 测试方法
 
-## 每个应用单独测一轮
+1. 准备一个空白、可丢弃的草稿框，选择应用和样本。点击「复制样本并开始」会覆盖剪贴板。
+2. 在目标框粘贴一次，光标放到整段末尾，按界面提示的快捷键。优先 Ctrl + Alt + F9，被占用时自动尝试另外五组。
+3. 保持原窗口和输入框，只修改目标词，使全文与蓝色样本一致。每步将光标移到整段末尾，再按同一快捷键。不要发送。每轮限时 150 秒。
+4. 点击「复制本次报告」，保存结果后再开始下一轮。删除草稿。
 
-1. 先准备一个**空白草稿框**，建议先用记事本试一轮，再测 Codex、QQ、微信或 Edge 网页输入框。不要在真实对话、密码框、终端或有私人资料的文档中测试。
-2. 选择应用，点「复制样本并开始」。这会覆盖剪贴板。窗口临时置顶，可以拖开。90 秒内完成两次检查。默认 **Ctrl + Alt + F9**，冲突时依次试用 Ctrl + Alt 搭配 F10、F11，然后试用 Ctrl + Shift 搭配 F9、F10、F11。以工具显示的本轮快捷键为准。
-3. 切到空白框粘贴 `A[key less]B`，保持光标在末尾，按本轮快捷键。等工具显示「已读取」。
-4. 在原框内只改中间的词，把小写 k 改为大写 K，删掉空格，得到 `A[Keyless]B`。不要整段重贴。把光标移至 B 后，再按一次相同的快捷键。全程不用按回车或发送。
-5. 点击「复制本次报告」，保存结果。每次开始会重置上次报告。手动删除测试稿。若进程文件版本与软件「关于」不同，反馈时请同时注明客户端版本。
+| 样本 | 要检查的变化 |
+| --- | --- |
+| 英文纠错 | A[key less]B → A[Keyless]B，末尾偏移应为 12 → 11 |
+| 中文专名 | 吉米妮 → Gemini，保留中文引号和前后文 |
+| 连续增删 | Key → Keyless → Keyles → Keyless，四步分别检查 |
+| 已有前后文 | 只改「这次用」和「开发。」之间的 key less，前面的 Keyless 保持不变 |
 
-## 结果解读
+## 如何判断
 
-- 两次都匹配说明 UIA 在两次检查中能读到固定样本。光标是通过折叠选区推断的偏移，本例分别应为 12 和 11。
-- 定位表示能重新找出中间的词。原范围跟随要求第一次保存的 UIA 文本范围在修改后仍与重新定位的范围一致。修改通过但跟随未确认时，不能依赖该控件连续跟踪真实听写。
-- 如只提供 ValuePattern，工具只报告接口存在，不读取无长度限制的全文。密码标志不明确、不同进程托管、身份变化、只读或非标准控件也可能导致跳过。未确认不等于整个应用不支持。
-- 这是两次主动采样，不能证明期间焦点一直不变，不能判断消息是否发送，也不验证自动输入。实际表现取决于应用版本和输入框。请分别测试最新及前两个可用版本，记录每次结果。
-- 工具不联网、不保存报告、不模拟输入、不读取剪贴板。只有点击复制时才写入剪贴板。检查时从聚焦控件请求最多 32 个字符的样本以及短的范围片段，非匹配内容不输出。停止、超时或完成时释放跟踪状态。报告包含所选软件、程序文件版本、接口、测试状态与固定样本差异。
+- QQ、微信先选英文纠错。密码属性为 True 时跳过，未知时只检查结构。缺少 TextPattern 时记录 ValuePattern、父级类型和最多六个直属子控件的统计。若提示焦点可能在容器，直接点击样本文字处，重新开始。工具不会改读其他控件。
+- Codex、Edge、Chrome 建议再测已有前后文。「文字锚点」表示固定样本两侧标记唯一。「UIA 重定位」表示能用两侧标记重建目标范围。「原范围跟随」单独验证第一次的范围是否仍准确。光标不在末尾不会阻止检查锚点。
+- 23 个应用选项仅用于匹配前台进程。Antigravity、VS Code、Cursor 等应在实际聊天框测试。Gemini 网页 / PWA 适用于 Chrome、Edge、Firefox 和 Brave，不检查网址。Gemini 桌面仅匹配 gemini.exe。版本取自进程文件、产品和可用的包信息，可能与界面显示不同。
 
-## 从源代码构建
+仅在按快捷键时通过 Windows UI Automation 检查当前焦点。对符合条件的文本框，最多取开头 64 个字符与固定样本核对，勿在私人草稿或敏感页面使用。报告只含诊断信息和固定样本差异。工具不上传、不记录键盘、不保存规则。「模拟复用」仅在内存中演示固定词对替换。
 
-在装有 .NET 10 SDK 的 Windows x64 电脑上，进入此目录运行以下命令。
+## 构建与验证
 
-```powershell
-dotnet restore --locked-mode
-dotnet build -c Release --no-restore -warnaserror
-$test = Start-Process .\bin\Release\net48\Keyless.InputCheck.exe -ArgumentList '--self-test' -Wait -PassThru
-$test.ExitCode
-```
-
-返回 0 表示内置的 WPF 测试通过。自测仅用临时创建的文本框验证读取、定位、光标、修改和拒绝条件。真实第三方应用需单独测试。
+在仓库根目录按 global.json 安装 SDK，进入 tools/Keyless.InputCheck 执行 `dotnet restore --locked-mode` 和 `dotnet build -c Release --no-restore -warnaserror`。在 Windows 交互桌面使用 `--self-test` 检查 WPF 控件。[Windows 构建](https://github.com/proppro/keyless/actions/workflows/input-check.yml) 还在临时浏览器配置中检查本地测试页。具体应用和网站需分别实测。
