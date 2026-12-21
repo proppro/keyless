@@ -13,6 +13,14 @@ internal static class Checks
     // On a Windows desktop, exercise real UIA ranges on disposable, synthetic controls.
     internal static int Run(Application app)
     {
+        int attempts = 0;
+        if (Program.PickShortcut((m, v) => ++attempts == 1 && m == 0x4003 && v == 0x78)
+            != "Ctrl + Alt + F9") return 20;
+        if (Program.PickShortcut((m, v) => m == 0x4003 && v == 0x79) != "Ctrl + Alt + F10") return 21;
+        if (Program.PickShortcut((m, v) => m == 0x4006 && v == 0x78) != "Ctrl + Shift + F9") return 22;
+        attempts = 0;
+        if (Program.PickShortcut((_, _) => { attempts++; return false; }) != null || attempts != 6) return 23;
+
         var input = new TextBox { Text = Probe.Before };
         var other = new TextBox { Text = Probe.After };
         var password = new PasswordBox();

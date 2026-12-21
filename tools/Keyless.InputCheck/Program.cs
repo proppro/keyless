@@ -26,7 +26,29 @@ internal sealed class Program : Window
     bool busy;
     IntPtr handle;
     string log = "";
-    const string Hotkey = "Ctrl + Alt + F8";
+    readonly TextBlock firstHint = Label("", 14);
+    readonly TextBlock secondHint = Label("", 14);
+
+    internal static string? PickShortcut(Func<uint, uint, bool> register)
+    {
+        const uint ctrl = 2, alt = 1, shift = 4, noRepeat = 0x4000;
+        foreach (uint modifier in new[] { alt, shift })
+        {
+            for (uint fn = 9; fn <= 11; fn++)
+            {
+                // VK_F1 is 0x70. F12 is reserved for debuggers.
+                if (register(noRepeat | ctrl | modifier, 0x70 + fn - 1))
+                    return "Ctrl + " + (modifier == alt ? "Alt" : "Shift") + " + F" + fn;
+            }
+        }
+        return null;
+    }
+
+    void ShowShortcut(string key)
+    {
+        firstHint.Text = "      保持光标在末尾，按 " + key + "。";
+        secondHint.Text = "      光标移到末尾，再按一次 " + key + "。";
+    }
 
     [STAThread]
     static int Main(string[] args)
@@ -62,9 +84,10 @@ internal sealed class Program : Window
         foreach (var item in new Control[] { apps, start, cancel }) controls.Children.Add(item);
         root.Children.Add(controls);
         root.Children.Add(Label("1   在所选应用空白框粘贴   A[key less]B", 14, true));
-        root.Children.Add(Label("      保持光标在末尾，按 " + Hotkey + "。", 14));
+        ShowShortcut("本轮快捷键");
+        root.Children.Add(firstHint);
         root.Children.Add(Label("2   只改括号内的词，得到   A[Keyless]B", 14, true));
-        root.Children.Add(Label("      光标移到末尾，再按一次 " + Hotkey + "。", 14));
+        root.Children.Add(secondHint);
         status.Foreground = new SolidColorBrush(Color.FromRgb(7, 107, 91));
         var box = new StackPanel { Children = { status, report } };
         root.Children.Add(new Border { Child = box, Padding = new Thickness(14), Background = Brushes.White,
@@ -95,16 +118,23 @@ internal sealed class Program : Window
     void Start()
     {
         if (session != null || busy) return;
-        if (!RegisterHotKey(handle, 1, 0x4003, 0x77)) { status.Text = "快捷键被占用，请关闭冲突程序再试"; return; }
+        var key = PickShortcut((mods, vk) => RegisterHotKey(handle, 1, mods, vk));
+        if (key == null)
+        {
+            status.Text = "六组快捷键均不可用，请关闭冲突程序再试";
+            report.Text = "已尝试 Ctrl + Alt 或 Ctrl + Shift 搭配 F9、F10、F11。";
+            return;
+        }
         if (!Put(Probe.Before))
         {
             UnregisterHotKey(handle, 1);
             status.Text = "剪贴板忙，请重试"; return;
         }
+        ShowShortcut(key);
         session = new CancellationTokenSource();
-        log = $"Keyless InputCheck 0.1.0  /  {apps.SelectedItem}";
+        log = $"Keyless InputCheck 0.1.1  /  {apps.SelectedItem}  /  {key}";
         report.Text = "请切换到目标应用，粘贴样本后按快捷键。";
-        status.Text = "已复制样本 · 等待第一次检查";
+        status.Text = "已复制样本 · " + key;
         Topmost = cancel.IsEnabled = true;
         start.IsEnabled = copy.IsEnabled = apps.IsEnabled = false;
         timer.Start();
@@ -118,6 +148,7 @@ internal sealed class Program : Window
         session.Cancel(); session.Dispose(); session = null;
         prior = null;
         if (!IsVisible) return;
+        ShowShortcut("本轮快捷键");
         Topmost = cancel.IsEnabled = false;
         apps.IsEnabled = true; start.IsEnabled = !busy;
         copy.IsEnabled = true;
