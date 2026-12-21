@@ -21,8 +21,20 @@ internal static class Checks
         attempts = 0;
         if (Program.PickShortcut((_, _) => { attempts++; return false; }) != null || attempts != 6) return 23;
 
-        var input = new TextBox { Text = Probe.Before };
-        var other = new TextBox { Text = Probe.After };
+        var plan = Scenario.All[0];
+        if (plan.TryLocate("A[x]B A[y]B", out _) || plan.TryLocate("A[]B", out _) ||
+            plan.TryLocate("A[key less]", out _) || plan.TryLocate("]BA[test", out _)) return 24;
+        if (Probe.PasswordState(true) != "True" || Probe.PasswordState(false) != "False" ||
+            Probe.PasswordState(System.Windows.Automation.AutomationElement.NotSupported) != "未知") return 25;
+        foreach (var example in Scenario.All)
+        {
+            for (int n = 0; n < example.Words.Length; n++)
+            {
+                if (!example.TryLocate(example.Sample(n), out var word) || word != example.Words[n]) return 26;
+            }
+        }
+        var input = new TextBox { Text = plan.Sample(0) };
+        var other = new TextBox { Text = plan.Sample(1) };
         var password = new PasswordBox();
         var window = new Window
         {
@@ -34,13 +46,13 @@ internal static class Checks
             try
             {
                 var hwnd = new WindowInteropHelper(window).Handle;
-                async Task<Probe> Read(Control control, Probe? first = null, int index = -1)
+                async Task<Probe> Read(Control control, Probe? first = null, Target? target = null, int? offset = null)
                 {
                     window.Activate();
                     Keyboard.Focus(control);
-                    if (control is TextBox box) box.CaretIndex = box.Text.Length;
+                    if (control is TextBox box) box.CaretIndex = offset ?? box.Text.Length;
                     await Task.Delay(250);
-                    return await Task.Run(() => Probe.Read(index, hwnd, first, CancellationToken.None));
+                    return await Task.Run(() => Probe.Read(target, plan, hwnd, first, CancellationToken.None));
                 }
                 var first = await Read(input);
                 if (!first.Matched) { app.Shutdown(11); return; }
@@ -53,8 +65,23 @@ internal static class Checks
                 if ((await Read(password)).Matched) { app.Shutdown(15); return; }
                 input.Text = "unrelated";
                 if ((await Read(input)).Matched) { app.Shutdown(16); return; }
-                input.Text = Probe.Before;
-                if ((await Read(input, null, 0)).Matched) { app.Shutdown(17); return; }
+                input.Text = plan.Sample(0);
+                if ((await Read(input, null, Target.All[0])).Matched) { app.Shutdown(17); return; }
+                var middle = await Read(input, offset: 3);
+                if (!middle.Matched || middle.Caret) { app.Shutdown(27); return; }
+                foreach (var scenario in Scenario.All)
+                {
+                    plan = scenario;
+                    Probe? last = null;
+                    for (int n = 0; n < plan.Words.Length; n++)
+                    {
+                        input.Text = plan.Sample(n);
+                        last = await Read(input, last);
+                        if (!last.Matched || !last.Anchor || !last.Located || (n > 0 && !last.Changed))
+                        { app.Shutdown(28); return; }
+                    }
+                }
+                input.Text = plan.Sample(0);
                 input.IsReadOnly = true;
                 if ((await Read(input)).Matched) { app.Shutdown(18); return; }
                 var shell = new Program();

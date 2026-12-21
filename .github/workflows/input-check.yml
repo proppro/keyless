@@ -35,6 +35,12 @@ jobs:
           $test = Start-Process $exe -ArgumentList '--self-test' -PassThru
           if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'UIA test timed out' }
           if ($test.ExitCode) { throw "UIA check failed with code $($test.ExitCode)" }
+          foreach ($browser in 'Edge', 'Chrome') {
+            $check = Start-Process $exe -ArgumentList '--browser-test',$browser -PassThru -RedirectStandardOutput "$browser.log"
+            if (!$check.WaitForExit(45000)) { $check.Kill(); throw "$browser timed out" }
+            Get-Content "$browser.log"
+            if ($check.ExitCode) { throw "$browser anchor check failed with code $($check.ExitCode)" }
+          }
           mkdir package
           Copy-Item $exe, "$exe.config", 'README.md' package
           Get-FileHash $exe | Format-List

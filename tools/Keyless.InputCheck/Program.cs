@@ -14,21 +14,22 @@ internal sealed class Program : Window
 {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr w, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr w, int id);
-    readonly ComboBox apps = new() { ItemsSource = Probe.Apps, SelectedIndex = 0, Width = 105 };
+    readonly ComboBox apps = new() { ItemsSource = Target.All, SelectedIndex = 0, Width = 161, Padding = new Thickness(5) };
+    readonly ComboBox tests = new() { ItemsSource = Scenario.All, SelectedIndex = 0, Width = 145, Padding = new Thickness(5) };
+    Scenario Plan => (Scenario)tests.SelectedItem;
+    readonly TextBlock sample = Label("", 15, true);
+    readonly TextBlock next = Label("", 15, true);
     readonly Button start = ActionButton("复制样本并开始");
     readonly Button cancel = ActionButton("停止");
     readonly Button copy = ActionButton("复制本次报告");
     readonly TextBlock status = Label("准备就绪", 15, true);
     readonly TextBlock report = Label("检查期间窗口置顶，按快捷键时请保持测试框获得焦点。", 13);
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(90) };
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(150) };
     CancellationTokenSource? session;
     Probe? prior;
     bool busy;
     IntPtr handle;
-    string log = "";
-    readonly TextBlock firstHint = Label("", 14);
-    readonly TextBlock secondHint = Label("", 14);
-
+    string log = "", shortcut = "";
     internal static string? PickShortcut(Func<uint, uint, bool> register)
     {
         const uint ctrl = 2, alt = 1, shift = 4, noRepeat = 0x4000;
@@ -44,15 +45,17 @@ internal sealed class Program : Window
         return null;
     }
 
-    void ShowShortcut(string key)
+    void Instructions(int step)
     {
-        firstHint.Text = "      保持光标在末尾，按 " + key + "。";
-        secondHint.Text = "      光标移到末尾，再按一次 " + key + "。";
+        sample.Text = $"第 {step + 1} / {Plan.Words.Length} 步    " + (step == 0 ? "粘贴样本" : "只修改目标词");
+        next.Text = Plan.Sample(step);
     }
 
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--browser-test" && (args[1] == "Edge" || args[1] == "Chrome") && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            return Task.Run(() => BrowserChecks.Run(args[1])).GetAwaiter().GetResult();
         var app = new Application();
         if (args.Length == 1 && args[0] == "--self-test") return Checks.Run(app);
         return app.Run(new Program());
@@ -71,8 +74,8 @@ internal sealed class Program : Window
     };
     internal Program()
     {
-        Title = "Keyless · 输入兼容性检查";
-        Width = 454; Height = 608; MinWidth = 425; MinHeight = 380;
+        Title = "Keyless · 输入兼容性检查 0.1.2";
+        Width = 478; Height = 649; MinWidth = 452; MinHeight = 380;
         FontFamily = new FontFamily("Microsoft YaHei UI"); FontSize = 14;
         Background = new SolidColorBrush(Color.FromRgb(246, 248, 251));
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -80,22 +83,28 @@ internal sealed class Program : Window
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         root.Children.Add(Label("Keyless   /   输入兼容性检查", 19, true));
         root.Children.Add(Label("仅测试空白草稿框，不要发送。开始会覆盖剪贴板。", 13));
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 16) };
-        foreach (var item in new Control[] { apps, start, cancel }) controls.Children.Add(item);
+        var options = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 10) };
+        foreach (var item in new UIElement[] { Label("应用  ", 13), apps, Label("    样本  ", 13), tests })
+            options.Children.Add(item);
+        root.Children.Add(options);
+        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-7, 0, 0, 14) };
+        foreach (var item in new Control[] { start, cancel, copy }) controls.Children.Add(item);
         root.Children.Add(controls);
-        root.Children.Add(Label("1   在所选应用空白框粘贴   A[key less]B", 14, true));
-        ShowShortcut("本轮快捷键");
-        root.Children.Add(firstHint);
-        root.Children.Add(Label("2   只改括号内的词，得到   A[Keyless]B", 14, true));
-        root.Children.Add(secondHint);
+        tests.SelectionChanged += (_, _) => Instructions(0);
+        Instructions(0);
+        root.Children.Add(sample);
+        next.Foreground = new SolidColorBrush(Color.FromRgb(33, 81, 154));
+        root.Children.Add(next);
+        root.Children.Add(Label("每步都将光标移到末尾，再按本轮快捷键。不要发送。", 13));
         status.Foreground = new SolidColorBrush(Color.FromRgb(7, 107, 91));
-        var box = new StackPanel { Children = { status, report } };
+        var box = new StackPanel { Children = { status, new ScrollViewer { Content = report,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 208 } } };
         root.Children.Add(new Border { Child = box, Padding = new Thickness(14), Background = Brushes.White,
             CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 14, 0, 10) });
         copy.HorizontalAlignment = HorizontalAlignment.Left;
         copy.Margin = new Thickness(0, 0, 0, 8);
-        root.Children.Add(copy);
-        root.Children.Add(Label("每轮 90 秒，仅按快捷键时读取。报告不含实际输入框内容。可拖动本窗口以便观察。", 12));
+
+        root.Children.Add(Label("每轮 150 秒，仅按快捷键时读取。报告不含实际输入框内容。可拖动本窗口以便观察。", 12));
         copy.IsEnabled = cancel.IsEnabled = false;
         start.Click += (_, _) => Start();
         cancel.Click += (_, _) => Stop("已停止");
@@ -125,18 +134,19 @@ internal sealed class Program : Window
             report.Text = "已尝试 Ctrl + Alt 或 Ctrl + Shift 搭配 F9、F10、F11。";
             return;
         }
-        if (!Put(Probe.Before))
+        if (!Put(Plan.Sample(0)))
         {
             UnregisterHotKey(handle, 1);
             status.Text = "剪贴板忙，请重试"; return;
         }
-        ShowShortcut(key);
+        Instructions(0);
+        shortcut = key;
         session = new CancellationTokenSource();
-        log = $"Keyless InputCheck 0.1.1  /  {apps.SelectedItem}  /  {key}";
+        log = $"Keyless InputCheck 0.1.2  /  {apps.SelectedItem}  /  {Plan.Name}  /  {key}";
         report.Text = "请切换到目标应用，粘贴样本后按快捷键。";
         status.Text = "已复制样本 · " + key;
         Topmost = cancel.IsEnabled = true;
-        start.IsEnabled = copy.IsEnabled = apps.IsEnabled = false;
+        start.IsEnabled = copy.IsEnabled = apps.IsEnabled = tests.IsEnabled = false;
         timer.Start();
     }
 
@@ -148,9 +158,9 @@ internal sealed class Program : Window
         session.Cancel(); session.Dispose(); session = null;
         prior = null;
         if (!IsVisible) return;
-        ShowShortcut("本轮快捷键");
+
         Topmost = cancel.IsEnabled = false;
-        apps.IsEnabled = true; start.IsEnabled = !busy;
+        apps.IsEnabled = tests.IsEnabled = true; start.IsEnabled = !busy;
         copy.IsEnabled = true;
         status.Text = message;
         log += "\n" + message;
@@ -169,13 +179,14 @@ internal sealed class Program : Window
     async Task CheckAsync()
     {
         var hwnd = Probe.GetForegroundWindow();
-        int index = apps.SelectedIndex;
+        var target = (Target)apps.SelectedItem;
+        var plan = Plan;
         var first = prior;
         var current = session!;
         var token = current.Token;
         busy = true;
         status.Text = "正在检查…";
-        var task = Task.Run(() => Probe.Read(index, hwnd, first, token));
+        var task = Task.Run(() => Probe.Read(target, plan, hwnd, first, token));
         var done = await Task.WhenAny(task, Task.Delay(5000, token));
         if (done != task)
         {
@@ -186,13 +197,14 @@ internal sealed class Program : Window
         busy = false;
         if (session != current) { if (IsVisible) start.IsEnabled = true; return; }
         var p = await task;
-        log += "\n\n" + (first == null ? "第一次" : "第二次") + " · " + p.Result + "\n" + p.Details;
-        report.Text = first == null ? p.Details : first.Details + "\n\n" + p.Details;
-        if (!p.Matched || first != null) Stop(p.Result);
+        log += $"\n\n第 {p.Step + 1} 步 · {p.Result}\n{p.Details}";
+        report.Text = p.Details.TrimStart();
+        if (!p.Matched || p.Step + 1 == plan.Words.Length) Stop(p.Result);
         else
         {
             prior = p;
-            status.Text = "已读取 · 请改成 A[Keyless]B 后再按快捷键";
+            Instructions(p.Step + 1);
+            status.Text = "请修改为上方蓝色样本，再按 " + shortcut;
         }
     }
 }
