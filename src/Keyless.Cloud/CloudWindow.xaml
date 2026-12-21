@@ -378,33 +378,40 @@
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
 
-              <Border Background="{DynamicResource CardBrush}" CornerRadius="16" Padding="8,6" Margin="0,0,0,10">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="22"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                  </Grid.ColumnDefinitions>
+              <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="4,0,0,10">
+                  <CheckBox x:Name="AutoLearn" Style="{StaticResource AuraCheck}" Content="自动学习" Click="ToggleLearning"
+                            ToolTip="跨应用使用词汇。仅在支持的桌面编辑框短时核对本次听写，三次独立纠正后生效。聊天和浏览器不学习。"/>
+                  <CheckBox x:Name="ShareLearned" Style="{StaticResource AuraCheck}" Content="提供给千问" Click="ToggleLearning"
+                            Margin="16,0,0,0" ToolTip="按场景向千问提供最多 12 个已学习的标准写法，不提供误听原词。"/>
+                </StackPanel>
+                <Border Background="{DynamicResource CardBrush}" CornerRadius="16" Padding="8,6" Margin="0,0,0,10">
                   <Grid>
-                    <TextBox x:Name="HeardInput" Style="{StaticResource AuraInput}" Height="30" MaxLength="64"
-                             PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
-                    <TextBlock x:Name="HeardHint" Text="误听词" FontSize="12" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="22"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                      <TextBox x:Name="HeardInput" Style="{StaticResource AuraInput}" Height="30" MaxLength="64"
+                               PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
+                      <TextBlock x:Name="HeardHint" Text="误听词" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                 VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+                    </Grid>
+                    <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                    <Grid Grid.Column="2">
+                      <TextBox x:Name="WrittenInput" Style="{StaticResource AuraInput}" Height="30" MaxLength="128"
+                               PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
+                      <TextBlock x:Name="WrittenHint" Text="标准写法" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                 VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+                    </Grid>
+                    <Button Grid.Column="3" x:Name="AddWordBtn" Content="添加" Style="{StaticResource AuraPrimary}"
+                            Height="30" Padding="14,0" FontSize="12" Margin="8,0,0,0" Click="AddWordClick"/>
                   </Grid>
-                  <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center"
-                             Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
-                  <Grid Grid.Column="2">
-                    <TextBox x:Name="WrittenInput" Style="{StaticResource AuraInput}" Height="30" MaxLength="128"
-                             PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
-                    <TextBlock x:Name="WrittenHint" Text="标准写法" FontSize="12" Foreground="{DynamicResource MutedBrush}"
-                               VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
-                  </Grid>
-                  <Button Grid.Column="3" x:Name="AddWordBtn" Content="添加" Style="{StaticResource AuraPrimary}"
-                          Height="30" Padding="14,0" FontSize="12" Margin="8,0,0,0" Click="AddWordClick"/>
-                </Grid>
-              </Border>
-
+                </Border>
+              </StackPanel>
               <Border x:Name="MemoryEditBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource CardBrush}"
                       CornerRadius="14" Padding="10" Margin="0,0,0,10">
                 <StackPanel>

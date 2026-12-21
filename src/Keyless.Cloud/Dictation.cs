@@ -182,6 +182,7 @@ public partial class CloudWindow
     {
         if (Busy || _speech is not { } api) return;
         if (command && (_ai == null || !_prefs.VoiceCommands)) return;
+        _watch?.Cancel();
         var window = forceInApp != null ? 0 : (held || continuous ? InputTarget.GetForegroundWindow() : 0);
         bool external = forceInApp == null && (held || continuous) && window != 0 && !InputTarget.IsOwnWindow(window);
         if (!external && _activePage is "Settings" or "PlanAccount") return;
@@ -225,7 +226,15 @@ public partial class CloudWindow
                         Status.Text = part.Length > 24 ? "…" + part[^24..] : part;
                 });
             }
-            var speechOptions = new Preferences { SharedNames = _prefs.SharedNames };
+            var process = external ? InputTarget.ApplicationName(window) : "";
+            var context = AppContextInfo.For(process);
+            bool adaptive = external && !command && _vocabulary.Enabled && _prefs.Mode != DictationMode.Original;
+            bool correctNames = !command && _prefs.Mode != DictationMode.Original;
+            var speechOptions = new Preferences
+            {
+                SharedNames = _prefs.SharedNames,
+                SessionWeights = correctNames ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
+            };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token),
                 speechOptions, style, Partial, token), token);
@@ -233,11 +242,22 @@ public partial class CloudWindow
             if (_exiting) return;
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
-            var scene = external ? Preferences.SceneFor(InputTarget.ApplicationName(window)) : Scene.General;
+            var scene = adaptive ? context.Scene : Preferences.SceneFor(process);
             _scene = scene;
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
+            var notes = _ai?.Memory.Notes ?? [];
+            var now = DateTimeOffset.UtcNow;
+            var names = correctNames ? _vocabulary.ResolveNames(context, raw, now, _prefs.Words, notes)
+                : new NameCorrection(raw, [], null);
+            var rules = adaptive ? _vocabulary.Rules(context, names.Text, now, _prefs.Words, notes) : [];
+            var options = _prefs;
+            if (rules.Length > 0)
+            {
+                options = _prefs with { Words = _prefs.Words.Concat(rules).Take(Writing.MaxRules).ToArray() };
+                writer = new Writing(options.Words, technicalTerms: true);
+            }
             var draft = _prefs.Mode == DictationMode.Original ? raw :
-                _ai?.Memory.Apply(raw, scene, _prefs, writer) ?? _prefs.FinalizeDictation(writer, raw, scene);
+                _ai?.Memory.Apply(names.Text, scene, options, writer) ?? options.FinalizeDictation(writer, names.Text, scene);
             var local = AutomaticWriting.Apply(draft, _prefs);
             string text = selected ?? local;
             bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
@@ -255,10 +275,12 @@ public partial class CloudWindow
                 try
                 {
                     var action = command ? EditTask.Command : structured ? EditTask.Format : EditTask.Correct;
-                    string result = (await _ai.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null)).Trim();
+                    var spellings = command ? [] : names.ProtectedNames(local, rules);
+                    string result = (await _ai.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null,
+                        adaptive ? context.Preference : "", spellings, names.Review)).Trim();
                     deadline.Token.ThrowIfCancellationRequested();
                     if (command) text = result;
-                    else if (structured ? PersonalAI.SafeLayout(local, result) : PersonalAI.SafeToInsert(local, result))
+                    else if (names.Accept(local, result, structured, spellings))
                         text = _ai.Memory.Ending(result, scene, _prefs);
                     else alert = "改动较大，已采用本地整理";
                 }
@@ -294,6 +316,9 @@ public partial class CloudWindow
             target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
             if (delivery == DeliveryResult.Inserted)
             {
+                if (adaptive && context.CanLearn && !session.Cancel.IsCancellationRequested &&
+                    target?.Watch is { } watch && DictationChange.Eligible(raw))
+                    _ = WatchInsertion(watch, context, text);
                 if (alert != null) Overlay.ShowNotice(alert, 2800);
                 else Overlay.Dismiss();
                 return;

@@ -18,10 +18,10 @@
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 &nbsp;
-![Version](https://img.shields.io/badge/Version-v0.1.15-18181B?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v0.1.16-18181B?style=flat-square)
 
 <p align="center">
-  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.15</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.16</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://github.com/proppro/keyless/releases">更新日志</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -47,6 +47,7 @@
 - **一按即说，松开落字** — 在任意输入框按住右 `Ctrl` 说话，松开自动写入当前光标；双击右 `Ctrl` 进入连续听写，窗口最小化也能稳定唤起。
 - **自动整理与排版** — 支持「原文」「智能」「排版」三种模式，自动精简口语、归类步骤清单与长文分段；未登录 ChatGPT 时本地规则照常可用。
 - **四款悬浮录音胶囊** — 提供白 / 黑双色外观，以及「声纹」「丝带」「磨砂」「超薄」四种实时波形，轻巧停靠屏幕下方，不打断当前焦点。
+- **[跨应用学习与近音纠错](docs/shared-memory.md)** — 「智能」和「排版」会根据语境纠正专名。可在「记忆 → 词库记忆」开启「自动学习」，让常用写法在相似的应用和项目间复用。
 - **对话式个人记忆** — 像聊天一样告诉 Keyless 常用术语、纠错写法与标点偏好，支持随时编辑、撤销与加密备份，越用越顺手。
 
 <br />
@@ -61,7 +62,7 @@
 
 ## 快速开始
 
-1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.15.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
+1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.16.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
 2. **连接语音** — 在「设置 → 千问语音」中填入[阿里云百炼（北京地域）API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID，完成连接即可听写。
 3. **可选增强** — 在「设置 → ChatGPT」授权已有 ChatGPT 套餐，解锁智能纠错、深度排版与个人记忆（无需 OpenAI API Key）。
 
@@ -77,6 +78,7 @@
 ## 隐私与安全
 
 - **不存录音与历史** — 本机不保存录音文件、逐条听写记录或聊天存档。
+- **自主控制学习范围** — 自动学习默认关闭。开启后，仅在支持的桌面编辑框短时核对本次听写。聊天软件和浏览器不采集修改。「提供给千问」单独控制自动词条的热词共享。
 - **按需连接云端** — 语音实时发往你配置的阿里云百炼千问服务；仅在授权 ChatGPT 后，将整理所需的文本与相关记忆发往 OpenAI。
 - **本机加密与保护** — 凭据与个人记忆均使用当前 Windows 账户加密存储；自动拦截密码框，请勿在支付、密钥等敏感场景使用。
 
@@ -91,7 +93,7 @@
 ./scripts/Publish.ps1
 ```
 
-构建产物将输出至 `artifacts/cloud/Keyless v0.1.15.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
+构建产物将输出至 `artifacts/cloud/Keyless v0.1.16.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
 
 </details>
 

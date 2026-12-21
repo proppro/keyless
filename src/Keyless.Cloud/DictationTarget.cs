@@ -26,6 +26,8 @@ internal sealed partial class InputTarget
         internal bool Moved => _moved || LeftWindow;
         private volatile bool _password;
         internal bool Protected => _password || _field.Kind == FieldKind.Password;
+        internal DictationWatch? Watch => !Moved && !Protected &&
+            _field is { Kind: FieldKind.Editable, Id.Length: > 0 } ? new(_window, _focus, _process, _thread, _field.Id) : null;
         internal bool Opaque => _field.Kind == FieldKind.Opaque;
 
         private readonly Action<string>? _trace;

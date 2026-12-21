@@ -76,6 +76,14 @@ public sealed class QwenRealtime : ISpeechApi
             if (ValidName(name)) terms.TryAdd(name, 4);
             if (terms.Count >= Writing.MaxRules) break;
         }
+        if (prefs.SessionWeights != null)
+        {
+            foreach (var (name, weight) in prefs.SessionWeights)
+            {
+                if (terms.Count >= Writing.MaxRules) break;
+                if (ValidName(name)) terms.TryAdd(name, Math.Clamp(weight, 2, 4));
+            }
+        }
         if (ShareWords)
         {
             foreach (var rule in prefs.Words.Reverse())

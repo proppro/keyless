@@ -596,6 +596,7 @@ public partial class CloudWindow : Window
         else
         {
             _exiting = true;
+            _watch?.Cancel();
             _ambientTimer.Stop();
             _toastTimer.Stop();
             _timer.Stop();

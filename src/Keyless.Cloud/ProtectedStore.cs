@@ -49,10 +49,19 @@ internal sealed class PersonalSpace(string root)
         }
     }
 
+    private static string AccountId(PlanAccount active) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(active.ClientId + "\n" + active.Subject)));
+
+    internal ProtectedStore<SharedVocabulary> Vocabulary()
+    {
+        string id = Plan.Profiles.Active is { } active ? AccountId(active) : "local";
+        return new(Path.Combine(root, "memory", id + ".learned.dat"));
+    }
+
     public PersonalAI? Open()
     {
         if (Plan.Profiles.Active is not { Allowed: true } active) return null;
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(active.ClientId + "\n" + active.Subject)));
+        var id = AccountId(active);
         var file = new ProtectedStore<PersonalNote[]>(Path.Combine(root, "memory", id + ".dat"));
         return new PersonalAI(Plan, new MemoryBook(file.Read() ?? [], file.Save));
     }

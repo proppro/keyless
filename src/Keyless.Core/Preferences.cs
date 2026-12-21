@@ -27,6 +27,7 @@ public sealed record Preferences
     public bool SplitParagraphs { get; init; } = true;
     public bool VoiceCommands { get; init; }
     public bool UsePaste { get; init; }
+    [JsonIgnore] public IReadOnlyDictionary<string, int>? SessionWeights { get; init; }
     public string[] SharedNames { get; init; } = [];
     public bool OmitDictationPeriod { get; init; }
     public bool OmitChatPeriod { get; init; }

@@ -97,6 +97,29 @@ internal static class AdaptiveChecks
                 await Task.Delay(550);
                 Require(outcome == DeliveryResult.Inserted && editor.Text == "保留", $"Duplicate focus check: {outcome}, text length={editor.Text.Length}, focused={editor.IsKeyboardFocused}, window={destination.LeftWindow}, moved={destination.Moved}, cause={destination.Movement}");
             }
+            editor.Text = "Keyless，修改key less版本";
+            editor.CaretIndex = editor.Text.Length - 2;
+            using (var tracking = new InputTarget.DictationTarget(hwnd))
+            {
+                Require(await tracking.CanStartOnlineAsync(), "Unable to acquire test editor");
+                var watch = tracking.Watch ?? throw new Exception("Missing watch identity");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(9));
+                var seen = new List<string>();
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var observing = watch.WatchAsync("key less", s => { seen.Add(s); started.TrySetResult(); }, timeout.Token);
+                await started.Task.WaitAsync(timeout.Token);
+                editor.Text = "Keyless，修改Keyles版本";
+                editor.CaretIndex = editor.Text.Length - 2;
+                await Task.Delay(650);
+                editor.Text = "Keyless，修改Keyless版本";
+                editor.CaretIndex = editor.Text.Length - 2;
+                await observing;
+                Require(seen.SequenceEqual(["key less", "Keyless"]), "Expected just the inserted term and final correction");
+                await Focus(password);
+                await watch.WatchAsync("key less", _ => throw new Exception("Retargeted after focus loss"), timeout.Token);
+            }
+            editor.Text = "保留";
+            await Focus(editor);
             using (var changed = new InputTarget.DictationTarget(hwnd, Console.WriteLine))
             {
                 Require(await changed.CanStartOnlineAsync(), "Could not arm change check");

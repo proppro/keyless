@@ -31,6 +31,7 @@ public partial class CloudWindow
 
     private void LoadAI()
     {
+        LoadVocabulary();
         _ai = null;
         try { _ai = _space.Open(); }
         catch (Exception) { Notify("订阅或个人记忆无法读取，保留千问听写。"); }

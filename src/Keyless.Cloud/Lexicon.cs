@@ -70,7 +70,11 @@ public partial class CloudWindow
         PeriodCycleBtn.Content = _prefs.OmitDictationPeriod ? "全部去句号"
             : _prefs.OmitChatPeriod ? "聊天去句号" : "保留句号";
         SpaceToggleBtn.Content = _prefs.CompactMixedText ? "紧凑间距" : "标准间距";
-        int total = _prefs.Words.Length + (_ai?.Memory.Notes.Length ?? 0);
+        AutoLearn.IsEnabled = _vocabularyStore != null;
+        AutoLearn.IsChecked = _vocabulary.Enabled;
+        ShareLearned.Visibility = _vocabulary.Enabled ? Visibility.Visible : Visibility.Collapsed;
+        ShareLearned.IsChecked = _vocabulary.ShareHotwords;
+        int total = _prefs.Words.Length + (_ai?.Memory.Notes.Length ?? 0) + _vocabulary.Entries.DistinctBy(e => e.Written).Count();
         LexBookTab.Content = total > 0 ? $"词库记忆 · {total}" : "词库记忆";
     }
 
@@ -401,7 +405,7 @@ public partial class CloudWindow
     }
 
     // Preferences and MemoryBook replace these arrays on each edit, import or undo.
-    private (WordRule[] Words, string[] Shared, PersonalNote[] Notes)? _renderedBook;
+    private (WordRule[] Words, string[] Shared, PersonalNote[] Notes, VocabularyEntry[] Learned)? _renderedBook;
 
     private void RefreshLexiconList()
     {
@@ -410,7 +414,7 @@ public partial class CloudWindow
 
         var words = _prefs.Words;
         var notes = _ai?.Memory.Notes ?? [];
-        var book = (words, _prefs.SharedNames, notes);
+        var book = (words, _prefs.SharedNames, notes, _vocabulary.Entries);
         if (_renderedBook == book) return;
 
         // Drop outdated rows even when hidden (e.g. on account switch).
@@ -418,7 +422,7 @@ public partial class CloudWindow
         LexiconList.Children.Clear();
         if (_activePage != "Lexicon" || LexBookView.Visibility != Visibility.Visible) return;
         _renderedBook = book;
-        if (words.Length == 0 && notes.Length == 0)
+        if (words.Length == 0 && notes.Length == 0 && _vocabulary.Entries.Length == 0)
         {
             LexiconList.Children.Add(new TextBlock
             {
@@ -431,7 +435,17 @@ public partial class CloudWindow
             return;
         }
 
-        // Exact Scheme 02: clean hairline-divided rows (no boxy bordered cards)
+        foreach (var group in _vocabulary.Groups())
+        {
+            var row = CreateLexiconRow(group.Label, group.Title, null, null, () =>
+            {
+                _watch?.Cancel();
+                SaveVocabulary(_vocabulary with { Entries = _vocabulary.Entries.Where(e => e.Written != group.Items[0].Written).ToArray() });
+            });
+            row.ToolTip = group.Detail;
+            LexiconList.Children.Add(row);
+        }
+
         foreach (var word in words.Reverse())
         {
             bool isHot = _prefs.SharedNames.Contains(word.Written);
