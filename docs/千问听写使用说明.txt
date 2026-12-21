@@ -1,8 +1,10 @@
-Keyless v0.1.15  ·  Windows x64
+Keyless v0.1.15  ·  Windows x64  ·  Mini
 
 一、首次使用
 
-从托盘退出旧版。解压到新文件夹，运行 Keyless.exe（已内置运行环境，开箱即用）。本地构建默认未签名。
+本包复用系统的 Microsoft .NET 10 桌面运行时 x64。未安装时可直接下载内置运行环境的正式版。
+https://github.com/proppro/keyless/releases/tag/v0.1.15
+从托盘退出旧版。解压到新文件夹，运行 Keyless.exe。本地构建默认未签名。
 
 1. 语音转写
 沿用旧版 的连接和词典。首次使用请在阿里云百炼北京地域开通语音识别，输入 API Key 和同一业务空间 ID。

@@ -62,15 +62,14 @@ try {
         & $testExe --input
         if ($LASTEXITCODE) { throw 'Windows input checks failed.' }
     }
-    $kind = 'Portable'
-    $name = "Keyless v$version"
+    $kind = 'Mini'
+    $name = "Keyless v$version Mini"
     $stage = Join-Path $run $kind
     $flags = @('-p:DebugType=None', '-p:DebugSymbols=false', '-p:PublishSingleFile=true',
-        '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=false',
-        '-p:NuGetLockFilePath=obj/Portable.publish.lock.json')
+        '-p:NuGetLockFilePath=obj/Mini.publish.lock.json')
     # Let the ZIP handle compression. Keep assemblies file-backed for the runtime
     # so that startup does not allocate private copies of the WPF framework.
-    dotnet publish $app -r win-x64 --self-contained true -c Release --nologo -o $stage @flags
+    dotnet publish $app -r win-x64 --self-contained false -c Release --nologo -o $stage @flags
     if ($LASTEXITCODE) { throw "Publish failed for $kind" }
     $exe = Join-Path $stage 'Keyless.exe'
     if (@(Get-ChildItem $stage -Force).Count -ne 1 -or !(Test-Path $exe)) { throw 'Expected a single executable.' }
