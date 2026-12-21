@@ -1,0 +1,46 @@
+name: Keyless InputCheck
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/input-check]
+    paths:
+      - 'tools/Keyless.InputCheck/**'
+      - '.github/workflows/input-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: tools/Keyless.InputCheck
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Build and run Windows accessibility checks
+        shell: pwsh
+        run: |
+          dotnet restore --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build -c Release --no-restore -warnaserror
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path 'bin/Release/net48/Keyless.InputCheck.exe').Path
+          $test = Start-Process $exe -ArgumentList '--self-test' -PassThru
+          if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'UIA test timed out' }
+          if ($test.ExitCode) { throw "UIA check failed with code $($test.ExitCode)" }
+          mkdir package
+          Copy-Item $exe, "$exe.config", 'README.md' package
+          Get-FileHash $exe | Format-List
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Keyless-InputCheck-win-x64
+          path: tools/Keyless.InputCheck/package/
+          if-no-files-found: error
+          retention-days: 30
