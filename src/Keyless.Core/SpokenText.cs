@@ -16,8 +16,8 @@ internal static partial class SpokenText
 
     public static string Clean(string text)
     {
-        text = LeadingHesitation().Replace(text, "");
-        text = FalseStart().Replace(text, "$1");
+        if (text is ['嗯' or '呃', ..]) text = LeadingHesitation().Replace(text, "");
+        if (text.Contains("那个")) text = FalseStart().Replace(text, "$1");
         return Restart().Replace(text, m =>
         {
             // Do not collapse a comparison or a two-item enumeration ("这个，这个都要").

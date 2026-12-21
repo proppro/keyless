@@ -13,6 +13,13 @@ namespace Keyless.App;
 /// </summary>
 public sealed class CapsuleVisual : FrameworkElement
 {
+    private static readonly (double alpha, double freq, double speed, double ampScale, double thickness)[] Layers =
+    [
+        (0.22, 0.075, 1.15, 1.05, 1.35),
+        (0.48, 0.098, 1.65, 0.88, 1.50),
+        (0.92, 0.122, 2.15, 0.72, 1.75)
+    ];
+
     private readonly float[] _bars11 = new float[11];
     private readonly float[] _bars9 = new float[9];
     private float _peak, _energy;
@@ -33,6 +40,8 @@ public sealed class CapsuleVisual : FrameworkElement
         var clamped = Math.Clamp(level, 0f, 1f);
         // Gate tiny background noise so silence reliably returns to the clean idle state (dots or line).
         float active = clamped < 0.025f ? 0f : clamped;
+        if (active == 0 && _peak == 0 && _energy == 0 &&
+            !_bars11.AsSpan().ContainsAnyExcept(0f) && !_bars9.AsSpan().ContainsAnyExcept(0f)) return;
         _peak = Math.Max(active, _peak * 0.72f);
         if (_peak < 0.012f) _peak = 0f;
         _energy = _peak > _energy ? _energy + (_peak - _energy) * 0.45f : _energy * 0.80f;
@@ -133,16 +142,9 @@ public sealed class CapsuleVisual : FrameworkElement
         if (waveOpacity <= 0.02) return;
 
         double maxAmp = Math.Max(2, (h / 2) - 1.5) * Math.Min(1.0, 0.25 + _energy * 0.95);
-        (double alpha, double freq, double speed, double ampScale, double thickness)[] layers =
-        [
-            (0.22, 0.075, 1.15, 1.05, 1.35),
-            (0.48, 0.098, 1.65, 0.88, 1.50),
-            (0.92, 0.122, 2.15, 0.72, 1.75)
-        ];
-
-        for (int idx = 0; idx < layers.Length; idx++)
+        for (int idx = 0; idx < Layers.Length; idx++)
         {
-            var (alpha, freq, speed, ampScale, thickness) = layers[idx];
+            var (alpha, freq, speed, ampScale, thickness) = Layers[idx];
             var penBrush = new SolidColorBrush(Color.FromArgb((byte)(alpha * waveOpacity * 255), c.R, c.G, c.B));
             penBrush.Freeze();
             var pen = new Pen(penBrush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };

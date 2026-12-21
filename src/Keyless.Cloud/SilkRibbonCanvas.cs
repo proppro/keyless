@@ -9,6 +9,11 @@ namespace Keyless.App;
 /// </summary>
 public sealed class SilkRibbonCanvas : FrameworkElement
 {
+    private const int Steps = 96;
+    private static readonly double[] Envelope = Enumerable.Range(0, Steps + 1)
+        .Select(i => Math.Pow(Math.Sin(i / (double)Steps * Math.PI), 1.35)).ToArray();
+    private readonly record struct Layer(Pen Pen, double Frequency, double Speed, double Offset, double Scale);
+    private Layer[]? _layers;
     private double _phase;
     private double _level;
     private bool _recording;
@@ -16,12 +21,14 @@ public sealed class SilkRibbonCanvas : FrameworkElement
 
     public void SetTheme(bool dark)
     {
+        if (_dark != dark) _layers = null;
         _dark = dark;
         InvalidateVisual();
     }
 
     public void Update(float? level)
     {
+        if (_recording != level.HasValue) _layers = null;
         if (level == null)
         {
             _recording = false;
@@ -45,10 +52,15 @@ public sealed class SilkRibbonCanvas : FrameworkElement
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext dc)
+    private Layer[] CreateLayers()
     {
-        if (ActualWidth <= 4 || ActualHeight <= 4) return;
-        double w = ActualWidth, h = ActualHeight, cy = h / 2;
+        static Pen Stroke(Color color, double width)
+        {
+            var pen = new Pen(new SolidColorBrush(color), width)
+                { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            pen.Freeze();
+            return pen;
+        }
 
         Color c1, c2, c3;
         if (_recording)
@@ -64,30 +76,31 @@ public sealed class SilkRibbonCanvas : FrameworkElement
             c3 = _dark ? Color.FromArgb(72, 255, 255, 255) : Color.FromArgb(62, 14, 17, 23);
         }
 
-        double ampBase = _recording ? (20 + _level * 36) : 13.5;
-        (Color col, double freq, double spd, double phaseOff, double ampScale, double lw)[] layers =
+        return
         [
-            (c1, 0.015, 1.00, 0.0, 1.15, 1.45),
-            (c2, 0.020, 1.35, 1.2, 0.90, 1.75),
-            (c3, 0.025, 1.75, 2.4, 0.72, 1.40)
+            new(Stroke(c1, 1.45), 0.015, 1.00, 0.0, 1.15),
+            new(Stroke(c2, 1.75), 0.020, 1.35, 1.2, 0.90),
+            new(Stroke(c3, 1.40), 0.025, 1.75, 2.4, 0.72)
         ];
+    }
 
-        const int steps = 96;
-        foreach (var (col, freq, spd, phaseOff, ampScale, lw) in layers)
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (ActualWidth <= 4 || ActualHeight <= 4) return;
+        double w = ActualWidth, h = ActualHeight, cy = h / 2;
+
+        double ampBase = _recording ? (20 + _level * 36) : 13.5;
+        _layers ??= CreateLayers();
+        foreach (var (pen, freq, spd, phaseOff, ampScale) in _layers)
         {
-            var brush = new SolidColorBrush(col);
-            brush.Freeze();
-            var pen = new Pen(brush, lw) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            pen.Freeze();
-
             var geo = new StreamGeometry();
             using (var g = geo.Open())
             {
-                for (int s = 0; s <= steps; s++)
+                for (int s = 0; s <= Steps; s++)
                 {
-                    double nx = s / (double)steps;
+                    double nx = s / (double)Steps;
                     double x = nx * w;
-                    double env = Math.Pow(Math.Sin(nx * Math.PI), 1.35);
+                    double env = Envelope[s];
                     double y = cy + Math.Sin(x * freq + _phase * spd + phaseOff) * ampBase * ampScale * env;
                     var pt = new Point(x, y);
                     if (s == 0) g.BeginFigure(pt, false, false);

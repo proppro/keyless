@@ -104,7 +104,18 @@ try {
     Copy-Item -LiteralPath 'licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt' -Destination $licenses
     Copy-Item -LiteralPath 'docs/千问听写使用说明.txt' -Destination $stage
     $zip = Join-Path $run "$name.zip"
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
+    # Standard Deflate keeps Explorer compatibility and the EXE file-backed.
+    # 7-Zip is available on hosted Windows runners, optional on developer PCs.
+    $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+    if (Test-Path -LiteralPath $sevenZip -PathType Leaf) {
+        Push-Location $stage
+        try {
+            & $sevenZip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=3 -mcu=on -bso0 -bsp0 $zip '.\*'
+            if ($LASTEXITCODE) { throw 'ZIP compression failed.' }
+        } finally { Pop-Location }
+    } else {
+        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
+    }
     # Verify the ZIP exactly as a user receives it, including the Unicode instruction file.
     $copy = Join-Path $run "extracted-$kind"
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $copy)

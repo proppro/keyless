@@ -402,6 +402,7 @@ internal static class UiChecks
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
             Show(window);
 
+            Require(window.LexiconList.Children.Count == 0, "Hidden book built rows during startup");
             // Exercise unified Lexicon page (对话训练 + 词库记忆 + inline hotword) + in-app dictation into ChatInput
             window.SelectPage("Lexicon");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -428,6 +429,14 @@ internal static class UiChecks
             window.SetLexiconSub("Book");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(window, output, "09-lexicon-book");
+            Require(window.LexiconList.Children.Count == 3, "Book did not pick up the newly confirmed word");
+            var row = window.LexiconList.Children[0];
+            window.SetLexiconSub("Chat");
+            window.SetLexiconSub("Book");
+            Require(ReferenceEquals(row, window.LexiconList.Children[0]), "Unchanged book rebuilt rows");
+            window.ApplyTheme(AppTheme.Dark);
+            Require(!ReferenceEquals(row, window.LexiconList.Children[0]), "Book retained old theme");
+            window.ApplyTheme(AppTheme.Light);
             window.SelectPage("Dictate");
 
             var recording = window.BeginAsync(false);
@@ -483,6 +492,15 @@ internal static class UiChecks
             Require(smart.Editor.Text == "稍后再检查一次。", "Smart correction was not applied");
             await smart.EditAsync(EditTask.Format);
             Require(smart.Editor.Text.Contains("检查结果"), "Format preview did not update");
+            ai.Memory.Remember([new("专名", "Example", "Example")]);
+            smart.SelectPage("Lexicon");
+            smart.SetLexiconSub("Book");
+            Require(smart.LexiconList.Children.Count == 4, "Missing personal memory");
+            smart.SelectPage("Settings");
+            smart.Assistant = null;
+            Require(smart.LexiconList.Children.Count == 0, "Old account rows retained while hidden");
+            smart.SelectPage("Lexicon");
+            Require(smart.LexiconList.Children.Count == 3, "Wrong local words after switching account");
             smart.Close();
             Console.WriteLine("Aura Glass UI, Light/Dark theme, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
         }

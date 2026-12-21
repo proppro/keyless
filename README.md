@@ -18,10 +18,10 @@
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 &nbsp;
-![Version](https://img.shields.io/badge/Version-v0.1.14-18181B?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v0.1.15-18181B?style=flat-square)
 
 <p align="center">
-  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.14</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.15</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://github.com/proppro/keyless/releases">更新日志</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -61,7 +61,7 @@
 
 ## 快速开始
 
-1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.14.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
+1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.15.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
 2. **连接语音** — 在「设置 → 千问语音」中填入[阿里云百炼（北京地域）API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID，完成连接即可听写。
 3. **可选增强** — 在「设置 → ChatGPT」授权已有 ChatGPT 套餐，解锁智能纠错、深度排版与个人记忆（无需 OpenAI API Key）。
 
@@ -91,7 +91,7 @@
 ./scripts/Publish.ps1
 ```
 
-构建产物将输出至 `artifacts/cloud/Keyless v0.1.14.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
+构建产物将输出至 `artifacts/cloud/Keyless v0.1.15.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
 
 </details>
 

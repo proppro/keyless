@@ -12,11 +12,13 @@ public static class TextDelivery
         sent == 0 ? DeliveryResult.Blocked :
         sent == requested ? DeliveryResult.Inserted : DeliveryResult.Incomplete;
 
-    private static bool ValidPairs(string text)
+    private static bool ValidText(string text, bool multiline)
     {
         for (int i = 0; i < text.Length; i++)
         {
-            if (!char.IsSurrogate(text[i])) continue;
+            char c = text[i];
+            if (c is '\u2028' or '\u2029' || char.IsControl(c) && !(multiline && c is '\r' or '\n')) return false;
+            if (!char.IsSurrogate(c)) continue;
             if (!char.IsSurrogatePair(text, i)) return false;
             i++;
         }
@@ -25,9 +27,8 @@ public static class TextDelivery
 
     // CR and LF are data in a single clipboard payload, never individual key events.
     public static bool CanPaste(string text) => text.Length is > 0 and <= 16000 &&
-        !string.IsNullOrWhiteSpace(text) && ValidPairs(text) &&
-        !text.Any(c => char.IsControl(c) && c is not ('\r' or '\n') || c is '\u2028' or '\u2029');
+        !string.IsNullOrWhiteSpace(text) && ValidText(text, true);
 
     public static bool CanType(string text) => text.Length is > 0 and <= 2048
-        && !string.IsNullOrWhiteSpace(text) && ValidPairs(text) && !text.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
+        && !string.IsNullOrWhiteSpace(text) && ValidText(text, false);
 }

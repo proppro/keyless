@@ -63,6 +63,7 @@ public partial class CloudWindow : Window
         _toastTimer.Tick += (_, _) => Notify("");
         _timer.Tick += Tick;
         _capPrevTimer.Tick += CapPreviewTick;
+        Home.IsVisibleChanged += (_, _) => SyncAmbientTimer();
         _ambientTimer.Tick += (_, _) =>
         {
             if (IsVisible && WindowState != WindowState.Minimized && _activePage == "Dictate" && Home.IsVisible && _run == null && SystemParameters.ClientAreaAnimation)
@@ -95,7 +96,7 @@ public partial class CloudWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         ApplyWindowChromeAttributes(handle, _prefs.Theme == AppTheme.Dark);
-        if (_shell) _ambientTimer.Start();
+        SyncAmbientTimer();
         if (!_shell) return;
         _hotkeys = new Hotkeys(handle);
         _hotkeys.Cancel += () => End(true);
@@ -137,9 +138,13 @@ public partial class CloudWindow : Window
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("右 Ctrl 不可用，请点击 Ctrl 键试说。");
     }
 
+    private void SyncAmbientTimer() =>
+        _ambientTimer.IsEnabled = _shell && !_exiting && Home.IsVisible && WindowState != WindowState.Minimized;
+
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        SyncAmbientTimer();
         if (WindowState == WindowState.Minimized)
         {
             CloseModelDropdown();
@@ -173,6 +178,7 @@ public partial class CloudWindow : Window
         var hwnd = new WindowInteropHelper(this).Handle;
         ApplyWindowChromeAttributes(hwnd, dark);
         RefreshCapsuleCards();
+        _renderedBook = null; // Rows use brushes from the current theme.
         RefreshLexiconList();
         SyncPlanUI();
         SyncConnectionBadge();
@@ -210,7 +216,6 @@ public partial class CloudWindow : Window
         if (page == "Lexicon")
         {
             RefreshLexiconList();
-            SyncLexiconStyleChips();
         }
         else if (page is "Settings" or "PlanAccount")
         {

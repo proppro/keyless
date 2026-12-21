@@ -23,6 +23,8 @@ public partial class CloudWindow
         internal CancellationTokenSource Cancel { get; } = new();
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
         internal Stopwatch Stopped { get; } = new();
+        internal int DisplaySecond { get; set; } = -1;
+        internal string DisplayTime { get; set; } = "";
         internal bool Editing { get; set; }
         internal string? Fault { get; set; }
     }
@@ -130,14 +132,19 @@ public partial class CloudWindow
         if (run.Fault != null) { End(true); return; }
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
-        string elapsed = run.Clock.Elapsed.ToString(@"mm\:ss");
+        var elapsed = run.Clock.Elapsed;
+        if ((int)elapsed.TotalSeconds != run.DisplaySecond)
+        {
+            run.DisplaySecond = (int)elapsed.TotalSeconds;
+            run.DisplayTime = elapsed.ToString(@"mm\:ss");
+            if (!run.UsesOverlay) KeyTimer.Text = run.DisplayTime;
+        }
         if (run.UsesOverlay)
         {
-            Overlay.UpdateLevel(run.Input.Level, elapsed);
+            Overlay.UpdateLevel(run.Input.Level, run.DisplayTime);
         }
         else
         {
-            KeyTimer.Text = elapsed;
             if (IsVisible && WindowState != WindowState.Minimized) SilkWave.Update(run.Input.Level);
         }
     }
@@ -209,11 +216,15 @@ public partial class CloudWindow
                     : (inAppTarget?.SelectedText ?? Editor.SelectedText);
                 if (string.IsNullOrWhiteSpace(selected)) { Feedback("请先在可编辑框中选中文字"); return; }
             }
-            void Partial(string part) => Dispatcher.InvokeAsync(() =>
+            void Partial(string part)
             {
-                if (_run == session && !session.Stopped.IsRunning && !session.UsesOverlay)
-                    Status.Text = part.Length > 24 ? "…" + part[^24..] : part;
-            });
+                if (session.UsesOverlay) return;
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_run == session && !session.Stopped.IsRunning)
+                        Status.Text = part.Length > 24 ? "…" + part[^24..] : part;
+                });
+            }
             var speechOptions = new Preferences { SharedNames = _prefs.SharedNames };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(session, token),
@@ -231,7 +242,7 @@ public partial class CloudWindow
             string text = selected ?? local;
             bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
             string? alert = null;
-            bool edit = _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
+            bool edit = _ai != null && !command && _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
                 PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
             var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
             if (_ai != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)

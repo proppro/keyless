@@ -16,10 +16,15 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
-    internal static bool Sensitive(string value) => PrivateData().IsMatch(value);
+    internal static bool Sensitive(string value) => PrivateData().IsMatch(value) || value.Contains('@') && Email().IsMatch(value);
 
-    [GeneratedRegex(@"(?i)sk-[a-z0-9_-]{6,}|bearer\s+\S+|password\s*[:=]|密码|验证码|密钥|银行卡|身份证|(?:\d[ -]?){11,}|[\w.+-]+@[\w.-]+\.\w+")]
+    [GeneratedRegex(@"(?i)sk-[a-z0-9_-]{6,}|bearer\s+\S+|password\s*[:=]|密码|验证码|密钥|银行卡|身份证|(?:\d[ -]?){11,}")]
     private static partial Regex PrivateData();
+
+    // Only existence matters: the character immediately before @ is sufficient
+    // to establish a non-empty local part. Avoid scanning every possible prefix.
+    [GeneratedRegex(@"(?i)[\w.+-]@[\w.-]+\.\w+")]
+    private static partial Regex Email();
 
     public void Reset() => _turns.Clear();
 
@@ -68,32 +73,119 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
     public static bool ShouldCorrect(string text) => text.Length is > 3 and <= 2048 && !Sensitive(text)
         && text is not ("知道了。" or "我知道了。" or "没问题。" or "收到了。" or "谢谢你。");
 
-    [GeneratedRegex(@"https?://\S+|[\w.+-]+@[\w.-]+|[+-]?\d+(?:[.:/-]\d+)*%?|[零〇一二两三四五六七八九十百千万亿]+(?:点|元|万|亿|月|号|日|年|分|秒|天|次|个|块|周)?|不|没|无|否|别|未|禁止|取消|可以|必须|明天|今天|后天|昨天|上午|下午|晚上|周末|[A-Za-z]+[A-Za-z0-9_.+#-]*")]
+    private const string Url = @"https?://\S+|";
+    private const string Han = @"[零〇一二两三四五六七八九十百千万亿]+(?:点|元|万|亿|月|号|日|年|分|秒|天|次|个|块|周)?|不|没|无|否|别|未|禁止|取消|可以|必须|明天|今天|后天|昨天|上午|下午|晚上|周末";
+    private const string Terms = @"[+-]?\d+(?:[.:/-]\d+)*%?|" + Han + @"|[A-Za-z]+[A-Za-z0-9_.+#-]*";
+
+    [GeneratedRegex(Url + Terms)]
     private static partial Regex ProtectedTerms();
+
+    // Preserve the full original token order when an address is possible.
+    [GeneratedRegex(Url + @"[\w.+-]+@[\w.-]+|" + Terms)]
+    private static partial Regex ProtectedTermsWithEmail();
+
+    [GeneratedRegex(Han)]
+    private static partial Regex ProtectedHan();
+
+    private static Regex TermPattern(ReadOnlySpan<char> text)
+    {
+        if (text.Contains('@')) return ProtectedTermsWithEmail();
+        // A URL or identifier must contain an ASCII letter, a signed number a digit.
+        foreach (char c in text)
+            if (char.IsAsciiLetter(c) || char.IsDigit(c)) return ProtectedTerms();
+        return ProtectedHan();
+    }
+
+    private static bool SameTerms(ReadOnlySpan<char> original, ReadOnlySpan<char> next)
+    {
+        var left = TermPattern(original).EnumerateMatches(original);
+        var right = TermPattern(next).EnumerateMatches(next);
+        while (left.MoveNext())
+        {
+            if (!right.MoveNext()) return false;
+            var a = left.Current;
+            var b = right.Current;
+            if (!original.Slice(a.Index, a.Length).TrimEnd('.').Equals(
+                next.Slice(b.Index, b.Length).TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return !right.MoveNext();
+    }
+
+    private static int Normalize(string input, Span<char> buffer)
+    {
+        int length = 0;
+        foreach (char c in input)
+        {
+            // Unified ideographs are uncased letters. Keep the Unicode fallback
+            // for all other scripts, punctuation and digits.
+            bool han = c is >= '\u4e00' and <= '\u9fff';
+            if (!han && !char.IsLetterOrDigit(c)) continue;
+            if (length == buffer.Length) return 0;
+            buffer[length++] = han ? c : char.ToLowerInvariant(c);
+        }
+        return length;
+    }
 
     public static bool SafeToInsert(string original, string next)
     {
         if (!TextDelivery.CanType(next) || next.Length > original.Length * 1.35 + 3 ||
-            next.Length < original.Length * .62 || next.Any(c => char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format))
-            return false;
-        static IEnumerable<string> Terms(string t) => ProtectedTerms().Matches(t).Select(m => m.Value.TrimEnd('.'));
-        if (!Terms(original).SequenceEqual(Terms(next), StringComparer.OrdinalIgnoreCase)) return false;
-        var a = original.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray();
-        var b = next.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray();
-        if (a.Length == 0 || b.Length == 0 || Math.Max(a.Length, b.Length) > 2048) return false;
-        int[] row = Enumerable.Range(0, b.Length + 1).ToArray();
+            next.Length < original.Length * .62) return false;
+        foreach (char c in next)
+            if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format) return false;
+        if (!SameTerms(original, next)) return false;
+
+        Span<char> a = stackalloc char[Math.Min(2048, original.Length)];
+        Span<char> b = stackalloc char[next.Length];
+        int m = Normalize(original, a), n = Normalize(next, b);
+        if (m == 0 || n == 0) return false;
+        return WithinDistance(a[..m], b[..n], (int)Math.Floor(m * .22));
+    }
+
+    private static bool WithinDistance(ReadOnlySpan<char> a, ReadOnlySpan<char> b, int limit)
+    {
+        if (Math.Abs(a.Length - b.Length) > limit) return false;
+
+        // The original validator always takes the diagonal for equal trailing
+        // characters. A common prefix is NOT removable for unequal lengths:
+        // only the initial row charges for insertions (see the recurrence below).
+        while (!a.IsEmpty && !b.IsEmpty && a[^1] == b[^1])
+        {
+            a = a[..^1];
+            b = b[..^1];
+        }
+        if (Math.Max(a.Length, b.Length) <= limit) return true;
+
+        // Substitutions alone can prove acceptance, but never rejection (shifts).
+        if (a.Length == b.Length)
+        {
+            int changes = 0;
+            for (int i = a.CommonPrefixLength(b); i < a.Length; i++)
+                if (a[i] != b[i] && ++changes > limit) break;
+            if (changes <= limit) return true;
+        }
+
+        // An edit path costing <= limit must stay inside this diagonal band.
+        Span<int> row = stackalloc int[b.Length + 1];
+        for (int j = 0; j < row.Length; j++) row[j] = j;
         for (int i = 1; i <= a.Length; i++)
         {
-            int diagonal = row[0];
-            row[0] = i;
-            for (int j = 1; j <= b.Length; j++)
+            int from = Math.Max(1, i - limit);
+            int to = Math.Min(b.Length, i + limit);
+            int diagonal = row[from - 1];
+            row[from - 1] = from == 1 ? i : limit + 1;
+            int best = limit + 1;
+            for (int j = from; j <= to; j++)
             {
                 int old = row[j];
-                row[j] = a[i - 1] == b[j - 1] ? diagonal : 1 + Math.Min(diagonal, Math.Min(row[j], old));
+                // Preserve v0.1.14: only the diagonal and the previous row at
+                // j are candidates. Adding row[j-1] would relax the guard.
+                row[j] = a[i - 1] == b[j - 1] ? diagonal : 1 + Math.Min(diagonal, old);
+                best = Math.Min(best, row[j]);
                 diagonal = old;
             }
+            if (best > limit) return false;
         }
-        return row[^1] <= Math.Floor(a.Length * .22);
+        return row[^1] <= limit;
     }
 
     // Formatting can introduce line breaks but never unreviewed control characters.

@@ -38,13 +38,13 @@ public static partial class AutomaticWriting
         if (text.AsSpan().ContainsAny("\r\n`“”「」\"") || text.Contains("://")) return text;
         if (prefs.SimplifySpeech)
         {
-            var clean = Hesitation().Replace(text, "$1");
+            var clean = text.AsSpan().ContainsAny('嗯', '呃') ? Hesitation().Replace(text, "$1") : text;
             if (clean.Any(char.IsLetterOrDigit)) text = DictationPunctuation.Repair(SpokenText.Clean(clean));
         }
         if (prefs.GroupLists)
         {
             var sections = Section().Matches(text);
-            if (sections.Count >= 2 && sections.Select(m => m.Groups[1].Value).Distinct().Count() >= 2)
+            if (sections.Count >= 2 && sections.Select(m => m.Groups[1].Value).Distinct().Skip(1).Any())
             {
                 var parts = new List<string>();
                 var intro = text[..sections[0].Index].Trim();
@@ -65,19 +65,23 @@ public static partial class AutomaticWriting
         int width = prefs.Mode == DictationMode.Structured ? 48 : 86;
         if (text.Length < width) return text;
 
-        var output = new StringBuilder();
-        int size = 0;
-        foreach (var line in Sentence().Split(text))
+        // Emit entire slices only where a paragraph actually breaks.
+        StringBuilder? output = null;
+        int start = 0;
+        var boundaries = Sentence().EnumerateMatches(text);
+        int line = 0;
+        while (line < text.Length)
         {
-            if (size > 0 && size + line.Length > width && size >= width / 3)
+            int end = boundaries.MoveNext() ? boundaries.Current.Index : text.Length;
+            if (end - start > width && line - start >= width / 3)
             {
-                output.Append("\n\n");
-                size = 0;
+                output ??= new StringBuilder(text.Length + 32);
+                output.Append(text, start, line - start).Append("\n\n");
+                start = line;
             }
-            output.Append(line);
-            size += line.Length;
+            line = end;
         }
-        return output.ToString();
+        return output == null ? text : output.Append(text.AsSpan(start)).ToString();
     }
 
     private static string Body(string text, MatchCollection markers, int i)
@@ -89,6 +93,7 @@ public static partial class AutomaticWriting
 
     private static string? Numbered(string text)
     {
+        if (!text.Contains('第')) return null;
         var markers = Ordinal().Matches(text);
         if (markers.Count < 2) return null;
         return RenderSteps(text, markers, false);
@@ -120,6 +125,7 @@ public static partial class AutomaticWriting
 
     private static string? OrderedSteps(string text)
     {
+        if (!text.Contains("首先") || !text.Contains("最后")) return null;
         var steps = Step().Matches(text);
         if (steps.Count < 2 || steps[0].Groups[1].Value != "首先" ||
             steps[^1].Groups[1].Value != "最后") return null;
@@ -131,17 +137,19 @@ public static partial class AutomaticWriting
         var intro = ListIntro().Match(text);
         int offset = intro.Success ? intro.Index + intro.Length : 0;
         var parts = new List<string>();
-        foreach (Match match in Boundary().Matches(text, offset))
+        var boundaries = Boundary().EnumerateMatches(text, offset);
+        while (offset < text.Length)
         {
-            var item = text[offset..match.Index].Trim();
-            if (item.Length == 0) return null;
-            if (match.Value is "。" or "！" or "？") item += match.Value;
+            int end = boundaries.MoveNext() ? boundaries.Current.Index : text.Length;
+            var body = text.AsSpan(offset, end - offset).Trim();
+            if (body.Length is 0 or > 80) return null;
+            string item = end < text.Length && text[end] is '。' or '！' or '？'
+                ? string.Concat(body, text.AsSpan(end, 1)) : body.ToString();
+            if (item.Length > 80 || !intro.Success && !ActionItem().IsMatch(item)) return null;
             parts.Add(item);
-            offset = match.Index + match.Length;
+            offset = end + 1;
         }
-        if (offset < text.Length) parts.Add(text[offset..].Trim());
-        if (parts.Count < (intro.Success ? 2 : 3) || parts.Any(x => x.Length is 0 or > 80)) return null;
-        if (!intro.Success && !parts.All(x => ActionItem().IsMatch(x))) return null;
+        if (parts.Count < (intro.Success ? 2 : 3)) return null;
         string prefix = intro.Success ? text[..(intro.Index + intro.Length)].TrimEnd('，', ',', '：', ':', ' ') + "：\n" : "";
         return prefix + string.Join("\n", parts.Select(x => "• " + x));
     }

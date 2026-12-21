@@ -22,6 +22,9 @@ public sealed class MemoryBook
 {
     private readonly Action<PersonalNote[]> _save;
     private PersonalNote[]? _previous;
+    // Retain only one compiled rule set per book. Never cache the user's utterance.
+    private sealed record Compiled(WordRule[] Words, PersonalNote[] Matches, Writing Writer);
+    private Compiled? _last;
     public PersonalNote[] Notes { get; private set; }
     public MemoryBook(PersonalNote[] notes, Action<PersonalNote[]> save)
     {
@@ -51,6 +54,7 @@ public sealed class MemoryBook
     {
         Validate(items);
         _save(items);
+        _last = null;
         _previous = Notes;
         Notes = items;
     }
@@ -59,6 +63,7 @@ public sealed class MemoryBook
     {
         if (_previous == null) return false;
         _save(_previous);
+        _last = null;
         Notes = _previous;
         _previous = null;
         return true;
@@ -76,21 +81,43 @@ public sealed class MemoryBook
         {
             if (!chat && note.Scope != "全部" && note.Scope != scope) return 0;
             if (input.Contains(note.Name, StringComparison.OrdinalIgnoreCase) ||
-                input.Contains(note.Value, StringComparison.OrdinalIgnoreCase)) return 10;
+                note.Name != note.Value && input.Contains(note.Value, StringComparison.OrdinalIgnoreCase)) return 10;
             if (note.Kind is "风格" or "偏好") return note.Scope == scope ? 6 : 4;
             if (note.Kind == "项目" && (chat || scene == Scene.Editor)) return 3;
             if (note.Kind == "专名" && (chat || note.Scope == scope)) return 2;
             return 0;
         }
-        return Notes.Select(n => (Note: n, Rank: Rank(n))).Where(x => x.Rank > 0)
-            .OrderByDescending(x => x.Rank).Take(12).Select(x => x.Note).ToArray();
+        // Bounded, stable top twelve. Earlier notes win ties, as with OrderByDescending.
+        Span<(int Index, int Rank)> best = stackalloc (int, int)[12];
+        int count = 0;
+        for (int i = 0; i < Notes.Length; i++)
+        {
+            int rank = Rank(Notes[i]);
+            if (rank == 0 || count == best.Length && best[^1].Rank >= rank) continue;
+            int pos = Math.Min(count, best.Length - 1);
+            while (pos > 0 && best[pos - 1].Rank < rank)
+            {
+                best[pos] = best[pos - 1];
+                pos--;
+            }
+            best[pos] = (i, rank);
+            if (count < best.Length) count++;
+        }
+        var result = new PersonalNote[count];
+        for (int i = 0; i < count; i++) result[i] = Notes[best[i].Index];
+        return result;
     }
 
     public string Ending(string text, Scene scene, Preferences prefs)
     {
         var scope = Scope(scene);
-        var preference = Notes.Where(n => n is { Kind: "偏好", Name: "句尾" } && (n.Scope == "全部" || n.Scope == scope))
-            .OrderByDescending(n => n.Scope == scope).FirstOrDefault();
+        PersonalNote? preference = null;
+        foreach (var note in Notes)
+        {
+            if (note is not { Kind: "偏好", Name: "句尾" }) continue;
+            if (note.Scope == scope) { preference = note; break; }
+            if (note.Scope == "全部") preference ??= note;
+        }
         bool omit = preference?.Value switch
         {
             "省略句号" => true,
@@ -103,13 +130,43 @@ public sealed class MemoryBook
     public string Apply(string raw, Scene scene, Preferences prefs, Writing baseline)
     {
         string scope = Scope(scene);
-        var rules = Notes.Where(n => n.Kind is "专名" or "纠错" && (n.Scope == "全部" || n.Scope == scope))
-            .OrderByDescending(n => n.Scope == scope)
-            .Where(n => raw.Contains(n.Name, StringComparison.OrdinalIgnoreCase))
-            .Select(n => new WordRule(n.Name, n.Value)).ToArray();
-        if (rules.Length == 0) return Ending(baseline.ApplyDictionary(raw, prefs.CompactMixedText), scene, prefs);
-        var combined = prefs.Words.Concat(rules).DistinctBy(w => w.Heard, StringComparer.OrdinalIgnoreCase)
-            .Take(Writing.MaxRules);
-        return Ending(new Writing(combined, true).ApplyDictionary(raw, prefs.CompactMixedText), scene, prefs);
+        // Match first. Building all rules up front would change alias generation,
+        // scene priority and which entries survive the dictionary size limit.
+        Span<int> hits = stackalloc int[Notes.Length];
+        int count = 0;
+        for (int i = 0; i < Notes.Length; i++)
+        {
+            var note = Notes[i];
+            if (note.Kind is "专名" or "纠错" && (note.Scope == "全部" || note.Scope == scope)
+                && raw.Contains(note.Name, StringComparison.OrdinalIgnoreCase)) hits[count++] = i;
+        }
+        var writer = count == 0 ? baseline : Compile(hits[..count], scope, prefs.Words);
+        return Ending(writer.ApplyDictionary(raw, prefs.CompactMixedText), scene, prefs);
+    }
+
+    private Writing Compile(ReadOnlySpan<int> hits, string scope, WordRule[] words)
+    {
+        var last = _last;
+        bool reuse = last != null && last.Matches.Length == hits.Length &&
+            last.Words.AsSpan().SequenceEqual(words);
+        int index = 0;
+        Span<int> ordered = stackalloc int[hits.Length];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            foreach (int hit in hits)
+            {
+                if ((Notes[hit].Scope == scope) != (pass == 0)) continue;
+                if (reuse && last!.Matches[index] != Notes[hit]) reuse = false;
+                ordered[index++] = hit;
+            }
+        }
+        if (reuse) return last!.Writer;
+        var matches = new PersonalNote[index];
+        for (int i = 0; i < index; i++) matches[i] = Notes[ordered[i]];
+        var combined = words.Concat(matches.Select(n => new WordRule(n.Name, n.Value)))
+            .DistinctBy(w => w.Heard, StringComparer.OrdinalIgnoreCase).Take(Writing.MaxRules);
+        var writer = new Writing(combined, true);
+        _last = new((WordRule[])words.Clone(), matches, writer);
+        return writer;
     }
 }

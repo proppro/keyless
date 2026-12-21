@@ -17,7 +17,6 @@ public partial class CloudWindow
     private void InitLexicon()
     {
         _localCoach = new TeachingSession(_prefs, SavePreferences);
-        SyncLexiconStyleChips();
         RefreshLexiconList();
         EnsureChatGreeting();
     }
@@ -401,14 +400,24 @@ public partial class CloudWindow
         catch (ArgumentException ex) { Notify(ex.Message); }
     }
 
+    // Preferences and MemoryBook replace these arrays on each edit, import or undo.
+    private (WordRule[] Words, string[] Shared, PersonalNote[] Notes)? _renderedBook;
+
     private void RefreshLexiconList()
     {
         if (LexiconList == null) return;
-        LexiconList.Children.Clear();
         SyncLexiconStyleChips();
 
         var words = _prefs.Words;
         var notes = _ai?.Memory.Notes ?? [];
+        var book = (words, _prefs.SharedNames, notes);
+        if (_renderedBook == book) return;
+
+        // Drop outdated rows even when hidden (e.g. on account switch).
+        _renderedBook = null;
+        LexiconList.Children.Clear();
+        if (_activePage != "Lexicon" || LexBookView.Visibility != Visibility.Visible) return;
+        _renderedBook = book;
         if (words.Length == 0 && notes.Length == 0)
         {
             LexiconList.Children.Add(new TextBlock
