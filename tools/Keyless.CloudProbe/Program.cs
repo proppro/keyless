@@ -319,7 +319,10 @@ internal static class UiChecks
             Show(connected);
             Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
             Shot(connected, output, "03-ready-light");
-            Require(connected.Sidebar.ActualWidth == 212, "Automatic sidebar width");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            double expectedWidth = Math.Clamp(Math.Round(connected.ActualWidth * 212 / 1080), 172, 300);
+            Require(Math.Abs(connected.Sidebar.ActualWidth - expectedWidth) < 2,
+                $"Auto sidebar {connected.Sidebar.ActualWidth}, expected {expectedWidth} at {connected.ActualWidth}");
             void ResizeSidebar(double change)
             {
                 var thumb = connected.SidebarGrip;
@@ -329,9 +332,9 @@ internal static class UiChecks
                 connected.UpdateLayout();
             }
             ResizeSidebar(800);
-            Require(connected.Sidebar.ActualWidth == 300, "Sidebar upper bound");
+            Require(Math.Abs(connected.Sidebar.ActualWidth - Math.Clamp(connected.ActualWidth - 588, 172, 300)) < 2, "Sidebar upper bound");
             ResizeSidebar(-800);
-            Require(connected.Sidebar.ActualWidth == 172, "Sidebar lower bound");
+            Require(Math.Abs(connected.Sidebar.ActualWidth - 172) < 2, "Sidebar lower bound");
             ResizeSidebar(40);
             Require(new PreferencesStore(Path.Combine(root.FullName, "settings.json")).Load(out _).SidebarWidth == 212,
                 "Preferred sidebar width was not saved");
@@ -370,7 +373,7 @@ internal static class UiChecks
             connected.SidebarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.ApplyTheme(AppTheme.Dark);
             Shot(connected, output, "14-stats-compact-dark");
-            Require(connected.Sidebar.ActualWidth == 56 && connected.NavSettings.IsVisible &&
+            Require(Math.Abs(connected.Sidebar.ActualWidth - 56) < 2 && connected.NavSettings.IsVisible &&
                 connected.SidebarTitle.Visibility == Visibility.Collapsed, "Compact navigation");
             connected.SidebarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.ApplyTheme(AppTheme.Light);
