@@ -27,6 +27,10 @@ public sealed record Preferences
     public bool GroupLists { get; init; } = true;
     public bool SplitParagraphs { get; init; } = true;
     public DictationKey CloudKey { get; init; }
+    public bool CollectStats { get; init; } = true;
+    // Zero follows the window size. Dragging the divider saves a preferred width in DIPs.
+    public int SidebarWidth { get; init; }
+    public bool CompactSidebar { get; init; }
     public bool ReduceMotion { get; init; }
     public bool StartExpanded { get; init; }
     public bool VoiceCommands { get; init; }

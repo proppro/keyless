@@ -57,8 +57,6 @@ public partial class CloudWindow
         CommandHint.Text = TriggerName.Text + " + 空格";
     }
 
-    private void DeviceClosed(object sender, RoutedEventArgs e) => StopTest();
-
     private void TestMicClick(object sender, RoutedEventArgs e)
     {
         if (_testInput != null) { StopTest(); return; }

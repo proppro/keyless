@@ -140,8 +140,7 @@ public partial class OverlayWindow : Window
     {
         _demo.Stop();
         _targetWindow = targetWindow;
-        OnlineLabel.Text = label;
-        OnlineBadge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetReady(label);
         _paste = null;
         CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
@@ -153,6 +152,13 @@ public partial class OverlayWindow : Window
         DoneStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Collapsed;
         Present();
+    }
+
+    public void SetReady(string label)
+    {
+        OnlineLabel.Text = label;
+        OnlineBadge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LiveDot.Opacity = 1;
     }
 
     public void UpdateLevel(float value, string time)
@@ -254,18 +260,22 @@ public partial class OverlayWindow : Window
 
     private void StopPulse() => _pulse?.Stop(this);
 
+    internal static ScreenRect? WorkArea(nint anchor)
+    {
+        var monitor = MonitorFromWindow(anchor, 2);
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        return GetMonitorInfo(monitor, ref info) ? info.Work : null;
+    }
+
     private void Present()
     {
         var anchor = _targetWindow != 0 ? _targetWindow : InputTarget.GetForegroundWindow();
-        var monitor = MonitorFromWindow(anchor, 2);
-        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(monitor, ref info))
+        if (WorkArea(anchor) is not { } area)
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             if (!IsVisible) Show();
             return;
         }
-        var area = info.Work;
         var window = new WindowInteropHelper(this).EnsureHandle();
         Position();
         if (!IsVisible) Show();
@@ -299,7 +309,7 @@ public partial class OverlayWindow : Window
     private void OpenClick(object sender, RoutedEventArgs e) => Open?.Invoke();
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct ScreenRect { public int Left, Top, Right, Bottom; }
+    internal struct ScreenRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo { public uint Size; public ScreenRect Monitor, Work; public uint Flags; }
 

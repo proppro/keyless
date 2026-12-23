@@ -53,23 +53,10 @@ public partial class CloudWindow
         (RawMode.IsChecked == true ? RawMode : FormatMode.IsChecked == true ? FormatMode : SmartMode).Focus();
     }
 
-    private void MaximizeApp(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void CapsuleClick(object sender, RoutedEventArgs e)
+    private void MaximizeApp(object sender, RoutedEventArgs e)
     {
-        if (!Busy) SelectPage("Capsule");
-    }
-
-    private void ReturnSettings(object sender, RoutedEventArgs e) => SelectPage("Settings");
-
-    private void SectionExpanded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Expander chosen || e.OriginalSource != chosen) return;
-        foreach (var section in new[] { SpeechSection, PlanSection, InputSection, PrivacySection, DeviceSection })
-            if (section != chosen) section.IsExpanded = false;
-        if (chosen == DeviceSection) RefreshDevices(null, EventArgs.Empty);
-        chosen.BringIntoView();
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
     }
 
     private void ChooseTheme(object sender, RoutedEventArgs e)
@@ -87,22 +74,35 @@ public partial class CloudWindow
             SplitParagraphs = SplitOption.IsChecked == true
         }) ?? "");
 
+    private void ToggleSidebar(object sender, RoutedEventArgs e)
+    {
+        if (!Busy) Notify(SavePreferences(_prefs with { CompactSidebar = !_prefs.CompactSidebar }) ?? "");
+    }
+
+    private void ToggleStats(object sender, RoutedEventArgs e) =>
+        Notify(SavePreferences(_prefs with { CollectStats = StatsOption.IsChecked == true }) ?? "");
+
+    private void ShowStatistics() =>
+        StatsPane.Refresh(_statistics.Load(DateOnly.FromDateTime(DateTime.Now)), _prefs.CollectStats);
+
     private void SyncDeskOptions()
     {
+        StatsOption.IsChecked = _prefs.CollectStats;
+        bool compact = _prefs.CompactSidebar;
+        SizeSidebar();
+        SidebarGlyph.Data = Geometry.Parse("M3,1 H14 Q16,1 16,3 V12 Q16,14 14,14 H3 Q1,14 1,12 V3 Q1,1 3,1 Z M6,1 V14 " +
+            (compact ? "M9.5,5 L12,7.5 L9.5,10" : "M12,5 L9.5,7.5 L12,10"));
+        SidebarTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        SidebarButton.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        string action = compact ? "展开侧栏" : "收起侧栏";
+        SidebarButton.ToolTip = action + "  Ctrl+B";
+        AutomationProperties.SetName(SidebarButton, action);
         CompactMotion.IsChecked = _prefs.ReduceMotion;
         StartWithNote.IsChecked = _prefs.StartExpanded;
         SyncAmbientTimer();
         SyncTrigger();
         Day.IsChecked = _prefs.Theme == AppTheme.Light;
         Night.IsChecked = !Day.IsChecked;
-        InputSummary.Text = _prefs.InsertAtCursor ? "直接输入" : "仅预览";
-        CapsuleSummary.Text = _prefs.Capsule switch
-        {
-            CapsuleStyle.Ribbon02 => "丝带",
-            CapsuleStyle.Frosted06 => "磨砂",
-            CapsuleStyle.Slim08 => "超薄",
-            _ => "声纹"
-        };
         ModeLabel.Text = _prefs.Mode switch
         {
             DictationMode.Original => "原文",

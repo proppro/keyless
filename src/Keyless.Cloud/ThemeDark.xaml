@@ -20,6 +20,7 @@
   <SolidColorBrush x:Key="MutedBrush" Color="#B1B2B8"/>
   <SolidColorBrush x:Key="PrimaryBrush" Color="#F3F3F5"/>
   <SolidColorBrush x:Key="PrimaryFgBrush" Color="#0E1016"/>
+  <SolidColorBrush x:Key="StatsAccent" Color="#5AA9FF"/>
   <SolidColorBrush x:Key="RecBrush" Color="#F45B69"/>
   <SolidColorBrush x:Key="RecSoftBrush" Color="#24F45B69"/>
   <SolidColorBrush x:Key="OkBrush" Color="#34D399"/>

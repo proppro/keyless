@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Deterministic>true</Deterministic>
-    <Version>0.1.17</Version>
+    <Version>0.1.18</Version>
     <Authors>proppro</Authors>
     <RepositoryUrl>https://github.com/proppro/keyless</RepositoryUrl>
   </PropertyGroup>

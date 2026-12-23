@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -38,6 +39,7 @@ internal static class UiChecks
                     await AdaptiveChecks.Exercise();
                     await MultilineDelivery();
                 }
+                else if (args is ["--window"]) await WindowTransitions();
                 else if (args is ["--idle"]) await MeasureIdle();
                 else if (args is ["--ptt"]) await CheckPushToTalk();
                 else if (args is ["--input"])
@@ -61,6 +63,42 @@ internal static class UiChecks
     public static void Require(bool value, string message)
     {
         if (!value) throw new InvalidOperationException(message);
+    }
+
+    private static async Task WindowTransitions()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var window = new CloudWindow(directory.FullName, false);
+        try
+        {
+            Show(window);
+            window.Editor.Text = "窗口状态回归";
+            window.ExpandBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            async Task Check(Button button, WindowState state)
+            {
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i = 0; i < 80 && window.WindowState != state; i++) await Task.Delay(25);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Require(window.WindowState == state && window.Editor.Text == "窗口状态回归", $"Transition to {state} failed");
+                window.UpdateLayout();
+                Console.WriteLine($"Window {state}, content {window.WindowBody.ActualWidth} x {window.WindowBody.ActualHeight}, inset {window.WindowBody.Margin}");
+                if (state == WindowState.Maximized)
+                {
+                    var work = OverlayWindow.WorkArea(new System.Windows.Interop.WindowInteropHelper(window).Handle)!.Value;
+                    var origin = window.WindowBody.PointToScreen(default);
+                    var end = window.WindowBody.PointToScreen(new Point(window.WindowBody.ActualWidth, window.WindowBody.ActualHeight));
+                    Require(origin.X >= work.Left - 1 && origin.Y >= work.Top - 1 &&
+                            end.X <= work.Right + 1 && end.Y <= work.Bottom + 1, "Maximized window clipped");
+                }
+            }
+            await Check(window.MaximizeButton, WindowState.Maximized);
+            await Check(window.MaximizeButton, WindowState.Normal);
+            await Check(window.MinimizeButton, WindowState.Minimized);
+            SystemCommands.RestoreWindow(window);
+            await Task.Delay(400);
+            Require(window.WindowState == WindowState.Normal && window.IsVisible, "Restore after minimize");
+        }
+        finally { window.Close(); directory.Delete(true); }
     }
 
     private static async Task MeasureIdle()
@@ -113,6 +151,7 @@ internal static class UiChecks
                 var job = shell.BeginAsync(true);
                 await Task.WhenAny(speech.Started.Task, job).WaitAsync(TimeSpan.FromSeconds(4));
                 Require(speech.Started.Task.IsCompleted, "Speech did not start: " + shell.Notice.Text);
+                await WaitForCapture(shell);
                 shell.End(false);
                 await job.WaitAsync(TimeSpan.FromSeconds(6));
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
@@ -165,7 +204,7 @@ internal static class UiChecks
             for (int i = 0; i < 40 && !shell.Result.IsVisible; i++) await Task.Delay(50);
             Require(captures == 1 && shell.Result.IsVisible && shell.Editor.Text == speech.Source,
                 "Right Ctrl did not deliver exactly one preview to the app");
-            Require(!root.EnumerateFiles().Any(), "Unexpected local recording, history or connection");
+            Require(root.EnumerateFiles().All(file => file.Name == "dictation-days.json"), "Unexpected local recording, history or connection");
             Console.WriteLine("Right Ctrl to app preview passed with synthetic audio and transcript.");
             speech.Source = "明天检查github。";
             Require(new Writing([], true).ApplyDictionary(speech.Source) == Phrase, "Fixture does not match the dictionary");
@@ -185,7 +224,7 @@ internal static class UiChecks
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
                     $"Unexpected external delivery or retention. Captures {captures}, childExit={child.ExitCode}, editor={shell.Editor.Text}. {shell.Notice.Text}");
-                Require(!root.EnumerateFiles().Any(), "External dictation wrote a file");
+                Require(root.EnumerateFiles().All(file => file.Name == "dictation-days.json"), "External dictation wrote a file");
                 Console.WriteLine("Right Ctrl to external caret passed with fake audio and service, no history.");
             }
             finally { if (!child.HasExited) child.Kill(); }
@@ -280,6 +319,75 @@ internal static class UiChecks
             Show(connected);
             Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
             Shot(connected, output, "03-ready-light");
+            Require(connected.Sidebar.ActualWidth == 212, "Automatic sidebar width");
+            void ResizeSidebar(double change)
+            {
+                var thumb = connected.SidebarGrip;
+                thumb.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                thumb.RaiseEvent(new DragDeltaEventArgs(change, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+                thumb.RaiseEvent(new DragCompletedEventArgs(change, 0, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                connected.UpdateLayout();
+            }
+            ResizeSidebar(800);
+            Require(connected.Sidebar.ActualWidth == 300, "Sidebar upper bound");
+            ResizeSidebar(-800);
+            Require(connected.Sidebar.ActualWidth == 172, "Sidebar lower bound");
+            ResizeSidebar(40);
+            Require(new PreferencesStore(Path.Combine(root.FullName, "settings.json")).Load(out _).SidebarWidth == 212,
+                "Preferred sidebar width was not saved");
+            connected.NavStats.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "12-stats-empty");
+            Require(connected.StatsPane.IsVisible && connected.StatsPane.Empty.IsVisible, $"Stats must start empty {connected.StatsPane.Visibility} {connected.StatsPane.Empty.Visibility} {connected.StatsPane.Message.Text}");
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var statsFile = Path.Combine(root.FullName, "dictation-days.json");
+            var days = new Dictionary<DateOnly, DictationDay>();
+            var random = new Random(42);
+            for (int i = 0; i < 365; i++)
+            {
+                if (i > 5 && (i == 6 || random.Next(100) < 27)) continue;
+                int chars = random.Next(60, 1950);
+                days[today.AddDays(-i)] = new(chars, chars * random.Next(260, 430), 1 + chars / 80);
+            }
+            File.WriteAllBytes(statsFile, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(days));
+            connected.SelectPage("Stats");
+            var stats = connected.StatsPane;
+            Require(stats.Bars.Children.Count == 30 && stats.Calendar.Children.Count == 371, "Stats chart layout");
+            Shot(connected, output, "13-stats-light");
+            connected.NavSettings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.SettingsNav.IsVisible && !connected.TopNav.IsVisible && connected.InputSection.IsVisible, "Settings navigation");
+            connected.SettingsSearch.Text = "F8";
+            Require(!connected.TabInput.IsVisible && connected.TabDevice.IsVisible, "Settings search failed");
+            connected.TabDevice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.DeviceSection.IsVisible && !connected.InputSection.IsVisible, "Settings panel switch");
+            connected.SettingsBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.StatsPane.IsVisible && connected.SettingsSearch.Text.Length == 0, "Settings did not return to stats");
+            stats.Week.IsChecked = true;
+            stats.Week.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(stats.Bars.Children.Count == 7 && stats.Characters.Text == days.Values.Take(6).Sum(d => d.Characters).ToString("N0"), "Weekly total");
+            connected.SidebarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.ApplyTheme(AppTheme.Dark);
+            Shot(connected, output, "14-stats-compact-dark");
+            Require(connected.Sidebar.ActualWidth == 56 && connected.NavSettings.IsVisible &&
+                connected.SidebarTitle.Visibility == Visibility.Collapsed, "Compact navigation");
+            connected.SidebarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.ApplyTheme(AppTheme.Light);
+            stats.Quarter.IsChecked = true;
+            stats.Quarter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(stats.Characters.Text == days.Where(p => p.Key > today.AddDays(-90)).Sum(p => p.Value.Characters).ToString("N0"), "Quarter total");
+            connected.Width = 800;
+            connected.Height = 520;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "15-stats-small");
+            Require(stats.Scroll.ScrollableHeight > 0 && stats.Scroll.ScrollableWidth == 0, "Small window stats scroll");
+            connected.Width = 1080;
+            connected.Height = 720;
+            File.Delete(statsFile);
+            connected.NavDictate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
             Require(Math.Abs(connected.Composer.ActualWidth - 672) < 2 && Math.Abs(connected.Composer.ActualHeight - 96) < 2,
                 "Unexpected desktop composer proportions");
@@ -330,14 +438,14 @@ internal static class UiChecks
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(connected, output, "07a-settings-overview");
-            connected.InputSection.IsExpanded = true;
+            connected.OpenSettings("Input");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Settings controls missing");
             Require(!connected.QwenStateText.IsVisible && connected.QwenStateText.Text.Length == 0, "Connected Qwen should hide redundant status text");
             Shot(connected, output, "07-settings-light");
             connected.CleanOption.IsChecked = false;
             connected.CleanOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            connected.DeviceSection.IsExpanded = true;
+            connected.OpenSettings("Device");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.Devices.IsVisible && connected.Devices.Items.Count > 0, "No system default microphone option");
             connected.Bind1.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -347,7 +455,7 @@ internal static class UiChecks
             connected.Bind0.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.CleanOption.IsChecked = true;
             connected.CleanOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            connected.PlanSection.IsExpanded = true;
+            connected.OpenSettings("Plan");
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(!connected.PlanStateLabel.IsVisible, "Connected ChatGPT should hide redundant status text");
@@ -384,7 +492,7 @@ internal static class UiChecks
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(connected, output, "07b-settings-dark");
-            connected.PlanSection.IsExpanded = true;
+            connected.OpenSettings("Plan");
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             connected.ModelDropdownToggle.IsChecked = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -432,6 +540,7 @@ internal static class UiChecks
             prefs.Save(new Preferences { Words = words, Style = WritingStyle.Verbatim });
             File.WriteAllText(prefs.LibraryPath, "ignored-history-fixture");
 
+            await CheckSlowMicrophone(root.FullName);
             var speech = new SyntheticSpeech { Source = "无建支持中英文输入。" };
             TestCapture? microphone = null;
             var window = new CloudWindow(root.FullName, false, () => microphone = new TestCapture(), speech);
@@ -455,6 +564,7 @@ internal static class UiChecks
             window.ChatInput.CaretIndex = window.ChatInput.Text.Length;
             speech.Source = "无建支持中英文输入。";
             var inApp = window.BeginAsync(true, forceInApp: window.ChatInput);
+            await WaitForCapture(window);
             window.End(false);
             await inApp.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.LexiconPane.IsVisible && window.ChatInput.Text == "请记住：无键支持中英文输入。",
@@ -479,6 +589,7 @@ internal static class UiChecks
             Require(!window.IsVisible && window.RecordingCapsuleVisible && !window.TopNav.IsEnabled, "Trial must show only the recording capsule");
             await Task.Delay(240);
             Shot(window.RecordingOverlay!, output, "10-listening-light");
+            await WaitForCapture(window);
             window.End(false);
             await recording.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Result.IsVisible && window.Editor.Text == "无键支持中英文输入。", "User dictionary lost");
@@ -486,17 +597,20 @@ internal static class UiChecks
 
             speech.Source = "让吉米妮检查anti gravity。";
             var learned = window.BeginAsync(false);
+            await WaitForCapture(window);
             window.End(false);
             await learned.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text == "让 Gemini 检查 Antigravity。", "A new window did not use learned preferences");
             speech.Source = "用 codex 看一下 github 上的 api 文档。";
             var example = window.BeginAsync(false);
+            await WaitForCapture(window);
             window.End(false);
             await example.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text.Contains("GitHub") && window.Editor.Text.Contains("Codex"), "Missing technical terms");
             Shot(window, output, "11-result-light");
             speech.Source = "今天有三件事，第一，修复输入问题，第二，优化设置页面，第三，更新使用说明。";
             var automatic = window.BeginAsync(false);
+            await WaitForCapture(window);
             window.End(false);
             await automatic.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text.Contains("\n2. 优化设置页面"), "Automatic grouping not applied");
@@ -508,11 +622,23 @@ internal static class UiChecks
 
             speech.Fail = true;
             var error = window.BeginAsync(false);
+            await WaitForCapture(window);
             window.End(false);
             await error.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text == "保留手改" && window.Notice.Text.Contains("失败") &&
                 File.ReadAllText(prefs.LibraryPath) == "ignored-history-fixture",
                 "Failure changed draft or history");
+            var captured = new DictationStatsStore(statsFile).Load(DateOnly.FromDateTime(DateTime.Now));
+            Require(captured?.Total(7).Sessions == 5, "Only successful dictations count");
+            window.StatsOption.IsChecked = false;
+            window.StatsOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            speech.Fail = false;
+            var disabled = window.BeginAsync(false);
+            await WaitForCapture(window);
+            window.End(false);
+            await disabled.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(new DictationStatsStore(statsFile).Load(DateOnly.FromDateTime(DateTime.Now))?.Total(7).Sessions == 5,
+                "Statistics opt-out failed");
             window.Close();
 
             var path = Path.Combine(root.FullName, "notes.dat");
@@ -522,6 +648,7 @@ internal static class UiChecks
                 new SyntheticSpeech { Source = "稍后在检查一次。" }) { Assistant = ai };
             Show(smart);
             var correction = smart.BeginAsync(false);
+            await WaitForCapture(smart);
             smart.End(false);
             await correction.WaitAsync(TimeSpan.FromSeconds(5));
             Require(smart.Editor.Text == "稍后再检查一次。", "Smart correction was not applied");
@@ -550,6 +677,57 @@ internal static class UiChecks
         window.Left = window.Top = -20000;
         window.Show();
         window.UpdateLayout();
+    }
+
+    private static async Task CheckSlowMicrophone(string root)
+    {
+        using var gate = new ManualResetEventSlim();
+        var driverStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var speech = new SyntheticSpeech { Source = "连续听写。" };
+        var capture = new TestCapture();
+        var window = new CloudWindow(root, false, () =>
+        {
+            driverStarted.TrySetResult();
+            if (!gate.Wait(TimeSpan.FromSeconds(4))) throw new TimeoutException();
+            return capture;
+        }, speech);
+        Show(window);
+        try
+        {
+            var watch = Stopwatch.StartNew();
+            var pending = window.BeginAsync(true, forceInApp: window.Editor);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(window.IsVisible && window.RecordingCapsuleVisible && !window.CaptureReady, "Capsule blocked behind driver");
+            Console.WriteLine($"Capsule visible after {watch.ElapsedMilliseconds} ms from BeginAsync, before blocked microphone");
+            await driverStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await Task.Delay(1200);
+            window.End(false);
+            await pending.WaitAsync(TimeSpan.FromSeconds(1));
+            gate.Set();
+            for (int i = 0; i < 100 && !capture.Disposed; i++) await Task.Delay(10);
+            Require(capture.Disposed && speech.Calls == 0 && window.IsVisible, "Late start leaked audio or hid the workspace");
+        }
+        finally { gate.Set(); window.Close(); }
+
+        var continuous = new CloudWindow(root, false, () => new TestCapture(), speech);
+        Show(continuous);
+        try
+        {
+            var pending = continuous.BeginAsync(false, continuous: true, forceInApp: continuous.Editor);
+            await WaitForCapture(continuous);
+            Require(continuous.IsVisible && continuous.RecordingCapsuleVisible &&
+                continuous.RecordingOverlay!.OnlineLabel.Text == "连续听写", "Continuous shortcut hid the workspace");
+            continuous.End(true);
+            await pending.WaitAsync(TimeSpan.FromSeconds(2));
+            Require(continuous.IsVisible && !continuous.RecordingCapsuleVisible, "Continuous stop lost the workspace");
+        }
+        finally { continuous.Close(); }
+    }
+
+    private static async Task WaitForCapture(CloudWindow window)
+    {
+        for (int i = 0; i < 150 && !window.CaptureReady; i++) await Task.Delay(10);
+        Require(window.CaptureReady, "Audio did not start");
     }
 
     private static void Shot(Window window, string path, string name)

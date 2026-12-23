@@ -438,8 +438,7 @@ public partial class CloudWindow
     private void CloseAccountPageClick(object sender, RoutedEventArgs e)
     {
         if (_planBusy != null) return;
-        SelectPage("Settings");
-        PlanSection.IsExpanded = true;
+        OpenSettings("Plan");
     }
 
     private async Task LoginAccountAsync(PlanAccount? previous)
@@ -497,8 +496,7 @@ public partial class CloudWindow
     private bool RequirePlan()
     {
         if (_ai != null) return true;
-        SelectPage("Settings");
-        PlanSection.IsExpanded = true;
+        OpenSettings("Plan");
         Notify("请先连接 ChatGPT 订阅");
         return false;
     }

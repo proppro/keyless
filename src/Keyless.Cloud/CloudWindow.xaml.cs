@@ -18,6 +18,7 @@ public partial class CloudWindow : Window
 {
     private readonly bool _shell;
     private readonly ConnectionStore _connections;
+    private readonly DictationStatsStore _statistics;
     private readonly PreferencesStore _preferences;
     private readonly Func<IAudioInput> _input;
     private readonly Func<QwenRealtime, CancellationToken, Task> _verify;
@@ -35,6 +36,7 @@ public partial class CloudWindow : Window
     private Hotkeys? _hotkeys;
     private TrayIcon? _tray;
     private OverlayWindow? _overlay;
+    private bool _warmingOverlay;
     private string _activePage = "Dictate";
     private bool Busy => _run != null || _checking != null || _editing != null || _planBusy != null || _chatBusy != null || _exiting;
 
@@ -49,11 +51,22 @@ public partial class CloudWindow : Window
             Width = Math.Min(Width, SystemParameters.WorkArea.Width);
             Height = Math.Min(Height, SystemParameters.WorkArea.Height);
         }
-        DictatePane.SizeChanged += (_, _) => { if (_expanded) SetExpanded(true, false); };
+        SizeChanged += (_, e) =>
+        {
+            if (WindowState == WindowState.Maximized) FitWorkArea();
+            if (e.WidthChanged) SizeSidebar();
+        };
+        DictatePane.SizeChanged += (_, e) =>
+        {
+            if (!_expanded || !e.HeightChanged || e.NewSize.Height <= 0) return;
+            Composer.BeginAnimation(HeightProperty, null);
+            Composer.Height = Math.Max(180, e.NewSize.Height - 48);
+        };
         BuildLabel.Text = "Keyless v" + typeof(CloudWindow).Assembly.GetName().Version?.ToString(3);
         _space = new PersonalSpace(root);
         LoadAI();
         _verify = verify ?? ((service, token) => service.VerifyAsync(token));
+        _statistics = new DictationStatsStore(Path.Combine(root, "dictation-days.json"));
         _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
         _prefs = _preferences.Load(out _preferencesLocked);
         _input = input ?? (() => new Microphone(_prefs.Device, 250));
@@ -107,9 +120,11 @@ public partial class CloudWindow : Window
         Arm();
     }
 
-    private static void ApplyWindowChromeAttributes(nint hwnd, bool dark)
+    private void ApplyWindowChromeAttributes(nint hwnd, bool dark)
     {
         if (hwnd == 0) return;
+        if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } surface && FindResource("BgSolidBrush") is SolidColorBrush fill)
+            surface.BackgroundColor = fill.Color;
         try
         {
             int corner = 2; // DWMWCP_ROUND
@@ -138,6 +153,16 @@ public partial class CloudWindow : Window
     private void Arm()
     {
         if (!_shell || _hotkeys == null || _exiting || _speech == null) return;
+        if (_overlay == null && !_warmingOverlay)
+        {
+            _warmingOverlay = true;
+            Dispatcher.InvokeAsync(() =>
+            {
+                _warmingOverlay = false;
+                if (!_exiting && _speech != null && _overlay == null)
+                    new WindowInteropHelper(Overlay).EnsureHandle();
+            }, DispatcherPriority.ContextIdle);
+        }
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击声纹试说。");
     }
@@ -145,9 +170,36 @@ public partial class CloudWindow : Window
     private void SyncAmbientTimer() =>
         _ambientTimer.IsEnabled = _shell && !_prefs.ReduceMotion && SystemParameters.ClientAreaAnimation && !_exiting && Home.IsVisible && WindowState != WindowState.Minimized;
 
+    // WindowChrome extends the maximized client into Windows' off-screen resize frame.
+    // Inset only the part that is actually clipped, including on secondary monitors.
+    private void FitWorkArea()
+    {
+        if (WindowState != WindowState.Maximized)
+        {
+            WindowBody.Margin = default;
+            return;
+        }
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0 || OverlayWindow.WorkArea(handle) is not { } work) return;
+        var origin = PointToScreen(default);
+        var corner = PointToScreen(new Point(ActualWidth, ActualHeight));
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double Edge(double pixels) => Math.Clamp(pixels / scale, 0, 24);
+        WindowBody.Margin = new Thickness(Edge(work.Left - origin.X), Edge(work.Top - origin.Y),
+            Edge(corner.X - work.Right), Edge(corner.Y - work.Bottom));
+    }
+
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
+        FitWorkArea();
+        bool maximized = WindowState == WindowState.Maximized;
+        WindowGlyph.Data = Geometry.Parse(maximized
+            ? "M1.5,3.5 H9.5 V11.5 H1.5 Z M3.5,3.5 V1.5 H11.5 V9.5 H9.5"
+            : "M1.5,1.5 H11.5 V11.5 H1.5 Z");
+        string action = maximized ? "还原" : "最大化";
+        MaximizeButton.ToolTip = action;
+        AutomationProperties.SetName(MaximizeButton, action);
         SyncAmbientTimer();
         if (WindowState == WindowState.Minimized)
         {
@@ -204,12 +256,19 @@ public partial class CloudWindow : Window
         if (page is "Book" or "Lexicon") SetLexiconSub(page == "Book" ? "Book" : "Chat");
     }
 
-    internal void SelectPage(string page)
+    internal void SelectPage(string page, string section = "Input")
     {
         if (_run != null) return;
         StopTest();
         ModeList.IsOpen = false;
+        if (!InSettings) _returnPage = _activePage;
         _activePage = page;
+        TopNav.Visibility = InSettings ? Visibility.Collapsed : Visibility.Visible;
+        SettingsNav.Visibility = InSettings ? Visibility.Visible : Visibility.Collapsed;
+        if (!InSettings) SettingsSearch.Clear();
+        SizeSidebar();
+        StatsPane.Visibility = page == "Stats" ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Stats") ShowStatistics();
         DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         LexiconPane.Visibility = page == "Lexicon" ? Visibility.Visible : Visibility.Collapsed;
         CapsulePane.Visibility = page == "Capsule" ? Visibility.Visible : Visibility.Collapsed;
@@ -219,6 +278,8 @@ public partial class CloudWindow : Window
         CloseModelDropdown();
         SyncNavRadios();
 
+        if (page == "Settings") DisplaySection(section);
+        else if (InSettings) SelectCurrentTab();
         if (page == "Capsule") StartCapsulePreview();
         else StopCapsulePreview();
 
@@ -242,6 +303,7 @@ public partial class CloudWindow : Window
 
     private void SyncNavRadios()
     {
+        NavStats.IsChecked = _activePage == "Stats";
         NavDictate.IsChecked = _activePage == "Dictate";
         NavLexicon.IsChecked = _activePage == "Lexicon" && LexChatView.Visibility == Visibility.Visible;
         NavBook.IsChecked = _activePage == "Lexicon" && LexBookView.Visibility == Visibility.Visible;
@@ -251,8 +313,7 @@ public partial class CloudWindow : Window
     private void StatusBadgeClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        SelectPage("Settings");
-        SpeechSection.IsExpanded = true;
+        OpenSettings("Speech");
         QwenEditorPanel.Visibility = Visibility.Visible;
         if (_speech == null) SpeechKey.Focus();
     }
@@ -352,8 +413,7 @@ public partial class CloudWindow : Window
     internal void ShowSetup()
     {
         if (Busy) return;
-        SelectPage("Settings");
-        SpeechSection.IsExpanded = true;
+        OpenSettings("Speech");
         QwenEditorPanel.Visibility = Visibility.Visible;
         SpeechKey.Clear();
         Workspace.Text = _connection?.Workspace ?? "";
@@ -540,7 +600,7 @@ public partial class CloudWindow : Window
     internal void Restore()
     {
         if (_exiting) return;
-        _overlay?.Dismiss();
+        if (_run == null) _overlay?.Dismiss();
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -548,19 +608,36 @@ public partial class CloudWindow : Window
 
     private void KeyPressed(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control && !Busy)
+        {
+            if (!InSettings) SelectPage("Settings");
+            SettingsSearch.Focus();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control && !InSettings && !Busy && !e.IsRepeat)
+        {
+            ToggleSidebar(SidebarButton, e);
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Escape) return;
         e.Handled = true;
         if (ModeList.IsOpen) { ModeList.IsOpen = false; return; }
         if (ModelDropdownPopup.IsOpen) { CloseModelDropdown(); return; }
         if (_editing != null) _editing.Cancel();
+        else if (_checking != null) _checking.Cancel();
+        else if (_planBusy != null) return;
         else if (_run != null) End(true);
-        else if (_activePage is "PlanAccount" or "Capsule") SelectPage("Settings");
+        else if (InSettings && SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
+        else if (_activePage == "PlanAccount") OpenSettings("Plan");
+        else if (InSettings) SelectPage(_returnPage);
         else if (_activePage != "Dictate") SelectPage("Dictate");
         else if (_expanded) SetExpanded(false);
         else if (_shell) Close();
     }
 
-    private void MinimizeApp(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void MinimizeApp(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void HideApp(object sender, RoutedEventArgs e) => Close();
     private void Quit()
     {
