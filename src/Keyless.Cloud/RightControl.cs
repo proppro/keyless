@@ -22,7 +22,22 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
     private Point _firstPt, _lastPt;
     private long _pressed, _released;
     private bool _tap, _command;
-    internal static bool Down => Hotkeys.IsDown(0xA3);
+    private int _trigger = 0xA3;
+
+    public void SetTrigger(DictationKey key)
+    {
+        int next = key switch
+        {
+            DictationKey.F8 => 0x77,
+            DictationKey.Mouse4 => 0x05,
+            DictationKey.Mouse5 => 0x06,
+            _ => 0xA3
+        };
+        if (_trigger == next) return;
+        _trigger = next;
+        Reset();
+        _previous = Hotkeys.IsDown(next);
+    }
 
     // Compare timestamps only. A new mouse/keyboard action during initial
     // focus resolution invalidates the right to bind a newly exposed editor.
@@ -66,7 +81,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
     {
         if (message != 0x0113 || (nuint)wParam != TimerId || _source == null) return 0;
         handled = true;
-        var down = Down;
+        var down = Hotkeys.IsDown(_trigger);
         long now = Environment.TickCount64;
         if (down && !_previous) { _pressed = now; _tap = true; }
         var chord = false;
@@ -102,7 +117,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
             }
         }
         if (down)
-            chord |= Hotkeys.IsDown(0xA2) || Hotkeys.IsDown(0x10) || Hotkeys.IsDown(0x12)
+            chord |= (_trigger != 0xA3 && Hotkeys.IsDown(0xA3)) || Hotkeys.IsDown(0xA2) || Hotkeys.IsDown(0x10) || Hotkeys.IsDown(0x12)
                   || Hotkeys.IsDown(0x5B) || Hotkeys.IsDown(0x5C);
         // RegisterHotKey(Escape) may not fire while Ctrl is held. Cover both
         // the recording samples and the release edge before permitting upload.
@@ -111,7 +126,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
             SetTimer(hwnd, TimerId, down ? HeldMs : IdleMs, 0);
         if (down && !_active && !_command && Hotkeys.IsDown(0x20) && allowCommand?.Invoke() == true
             && now - _pressed < RightControlGesture.HoldMilliseconds &&
-            !Hotkeys.IsDown(0xA2) && !Hotkeys.IsDown(0x10) && !Hotkeys.IsDown(0x12) &&
+            (_trigger == 0xA3 || !Hotkeys.IsDown(0xA3)) && !Hotkeys.IsDown(0xA2) && !Hotkeys.IsDown(0x10) && !Hotkeys.IsDown(0x12) &&
             !Hotkeys.IsDown(0x5B) && !Hotkeys.IsDown(0x5C))
         {
             _command = true;

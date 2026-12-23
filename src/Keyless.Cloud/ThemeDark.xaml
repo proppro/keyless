@@ -5,20 +5,20 @@
     <GradientStop Color="#12141B" Offset="0"/>
     <GradientStop Color="#0E1016" Offset="1"/>
   </LinearGradientBrush>
-  <SolidColorBrush x:Key="BgSolidBrush" Color="#11131A"/>
-  <SolidColorBrush x:Key="SurfaceBrush" Color="#202430"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#191C25"/>
+  <SolidColorBrush x:Key="BgSolidBrush" Color="#1D1E21"/>
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#27282A"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#18191B"/>
   <SolidColorBrush x:Key="CardHoverBrush" Color="#232734"/>
   <SolidColorBrush x:Key="DockBrush" Color="#E81C1F2A"/>
-  <SolidColorBrush x:Key="WellBrush" Color="#0C0E13"/>
+  <SolidColorBrush x:Key="WellBrush" Color="#333437"/>
   <SolidColorBrush x:Key="HoverBrush" Color="#14FFFFFF"/>
   <SolidColorBrush x:Key="PressedBrush" Color="#22FFFFFF"/>
   <SolidColorBrush x:Key="BorderBrush" Color="#242836"/>
-  <SolidColorBrush x:Key="BorderStrongBrush" Color="#353B4E"/>
-  <SolidColorBrush x:Key="InkBrush" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Ink2Brush" Color="#C4CBD8"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#7F879B"/>
-  <SolidColorBrush x:Key="PrimaryBrush" Color="#F5F7FA"/>
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#434347"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#F3F3F5"/>
+  <SolidColorBrush x:Key="Ink2Brush" Color="#CFD0D5"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#B1B2B8"/>
+  <SolidColorBrush x:Key="PrimaryBrush" Color="#F3F3F5"/>
   <SolidColorBrush x:Key="PrimaryFgBrush" Color="#0E1016"/>
   <SolidColorBrush x:Key="RecBrush" Color="#F45B69"/>
   <SolidColorBrush x:Key="RecSoftBrush" Color="#24F45B69"/>

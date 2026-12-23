@@ -46,6 +46,7 @@ public partial class CloudWindow
 
         // Clean header: green dot only when connected (no redundant "已连接" text); email on hover
         PlanDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
+        PlanSummary.Text = connected ? "已连接" : active?.Access.Length > 0 ? "需重新授权" : "连接";
         PlanStateLabel.Foreground = (Brush)FindResource("MutedBrush");
         PlanStateLabel.Text = connected ? "" : active?.Access.Length > 0 ? "需重新授权" : "未连接";
         PlanStateLabel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
@@ -339,6 +340,7 @@ public partial class CloudWindow
     internal void PreviewModelDropdown(string[] models, string activeModel)
     {
         PlanDot.Fill = (Brush)FindResource("OkBrush");
+        PlanSummary.Text = "已连接";
         PlanStateLabel.Text = "";
         PlanStateLabel.Visibility = Visibility.Collapsed;
         PlanAccountBtn.Visibility = Visibility.Visible;
@@ -437,6 +439,7 @@ public partial class CloudWindow
     {
         if (_planBusy != null) return;
         SelectPage("Settings");
+        PlanSection.IsExpanded = true;
     }
 
     private async Task LoginAccountAsync(PlanAccount? previous)
@@ -495,6 +498,7 @@ public partial class CloudWindow
     {
         if (_ai != null) return true;
         SelectPage("Settings");
+        PlanSection.IsExpanded = true;
         Notify("请先连接 ChatGPT 订阅");
         return false;
     }
@@ -521,6 +525,7 @@ public partial class CloudWindow
     private void SetMode(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
+        ModeList.IsOpen = false;
         var mode = Enum.Parse<DictationMode>((string)((RadioButton)sender).Tag);
         Notify(SavePreferences(_prefs with { Mode = mode }) ?? "");
     }
@@ -550,7 +555,7 @@ public partial class CloudWindow
         string before = Editor.Text;
         using var edit = _editing = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         _control.Dispose();
-        TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = false;
+        Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = Modes.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = false;
         foreach (UIElement child in ArrangeStrip.Children)
             if (child != ArrangeCancelBtn) child.IsEnabled = false;
         ArrangeCancelBtn.Visibility = Visibility.Visible;
@@ -570,7 +575,7 @@ public partial class CloudWindow
         finally
         {
             _editing = null;
-            TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = true;
+            Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = Modes.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = true;
             foreach (UIElement child in ArrangeStrip.Children)
                 if (child != ArrangeCancelBtn) child.IsEnabled = true;
             ArrangeCancelBtn.Visibility = Visibility.Collapsed;

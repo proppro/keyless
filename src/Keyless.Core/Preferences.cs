@@ -7,6 +7,7 @@ public enum Shortcut { CtrlAltSpace, CtrlAltV, CtrlShiftSpace, F8, F9 }
 public enum ActivationMode { Toggle, Hold }
 public enum SpeechLanguage { Mandarin, Auto }
 
+public enum DictationKey { RightControl, F8, Mouse4, Mouse5 }
 public enum DictationMode { Smart, Original, Structured }
 public enum Scene { General, Chat, Document, Editor }
 public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
@@ -25,6 +26,9 @@ public sealed record Preferences
     public bool SimplifySpeech { get; init; } = true;
     public bool GroupLists { get; init; } = true;
     public bool SplitParagraphs { get; init; } = true;
+    public DictationKey CloudKey { get; init; }
+    public bool ReduceMotion { get; init; }
+    public bool StartExpanded { get; init; }
     public bool VoiceCommands { get; init; }
     public bool UsePaste { get; init; }
     [JsonIgnore] public IReadOnlyDictionary<string, int>? SessionWeights { get; init; }
@@ -107,7 +111,7 @@ public sealed record Preferences
 
     public void Validate()
     {
-        if (!Enum.IsDefined(Mode) || !Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
+        if (!Enum.IsDefined(CloudKey) || !Enum.IsDefined(Mode) || !Enum.IsDefined(Style) || !Enum.IsDefined(Shortcut) || !Enum.IsDefined(Trigger)
             || !Enum.IsDefined(Language) || Device is null || Device.Length > 256 || Words is null)
             throw new ArgumentException("设置格式无效。");
         if (!Enum.IsDefined(GeneralEnd) || !Enum.IsDefined(ChatEnd) ||

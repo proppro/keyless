@@ -48,19 +48,14 @@ public partial class CloudWindow
         ChatInput.Focus();
     }
 
-    private void LexSubClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is RadioButton { Tag: string sub }) SetLexiconSub(sub);
-    }
-
     internal void SetLexiconSub(string sub)
     {
         bool book = sub == "Book";
-        LexChatTab.IsChecked = !book;
-        LexBookTab.IsChecked = book;
+        LibraryTitle.Text = book ? "词典" : "记忆";
         LexChatView.Visibility = book ? Visibility.Collapsed : Visibility.Visible;
         LexBookView.Visibility = book ? Visibility.Visible : Visibility.Collapsed;
         MemoryEditBar.Visibility = Visibility.Collapsed;
+        SyncNavRadios();
         if (book) RefreshLexiconList();
         else ChatInput.Focus();
     }
@@ -74,8 +69,6 @@ public partial class CloudWindow
         AutoLearn.IsChecked = _vocabulary.Enabled;
         ShareLearned.Visibility = _vocabulary.Enabled ? Visibility.Visible : Visibility.Collapsed;
         ShareLearned.IsChecked = _vocabulary.ShareHotwords;
-        int total = _prefs.Words.Length + (_ai?.Memory.Notes.Length ?? 0) + _vocabulary.Entries.DistinctBy(e => e.Written).Count();
-        LexBookTab.Content = total > 0 ? $"词库记忆 · {total}" : "词库记忆";
     }
 
     private void CyclePeriodClick(object sender, RoutedEventArgs e)
@@ -326,7 +319,7 @@ public partial class CloudWindow
         AddChatBubble(input, true);
         ChatInput.Clear();
         using var cancel = _chatBusy = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        ImportSampleBtn.IsEnabled = LexBookTab.IsEnabled = TopNav.IsEnabled = false;
+        ImportSampleBtn.IsEnabled = TopNav.IsEnabled = false;
         ChatInput.IsReadOnly = true;
         ChatSendGlyph.Data = Geometry.Parse("M1,1 H10 V10 H1 Z");
         try
@@ -345,7 +338,7 @@ public partial class CloudWindow
         finally
         {
             _chatBusy = null;
-            ImportSampleBtn.IsEnabled = LexBookTab.IsEnabled = TopNav.IsEnabled = true;
+            ImportSampleBtn.IsEnabled = TopNav.IsEnabled = true;
             ChatInput.IsReadOnly = false;
             ChatSendGlyph.Data = Geometry.Parse("M1,6 L6,1 L11,6 M6,1 V12");
             if (!_exiting && LexChatView.IsVisible) ChatInput.Focus();

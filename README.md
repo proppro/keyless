@@ -18,10 +18,10 @@
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 &nbsp;
-![Version](https://img.shields.io/badge/Version-v0.1.16-18181B?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v0.1.17-18181B?style=flat-square)
 
 <p align="center">
-  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.16</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/latest"><strong>下载 Keyless v0.1.17</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://github.com/proppro/keyless/releases">更新日志</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -36,7 +36,7 @@
   <img src="docs/images/preview-dark.png" width="350" alt="Keyless 黑夜主题" />
 </p>
 
-<sub>白天 / 黑夜双主题 · 3D 机械键帽与流体丝带声波</sub>
+<sub>白天 / 黑夜双主题 · 动态声纹与可展开文稿框</sub>
 
 </div>
 
@@ -47,7 +47,7 @@
 - **一按即说，松开落字** — 在任意输入框按住右 `Ctrl` 说话，松开自动写入当前光标；双击右 `Ctrl` 进入连续听写，窗口最小化也能稳定唤起。
 - **自动整理与排版** — 支持「原文」「智能」「排版」三种模式，自动精简口语、归类步骤清单与长文分段；未登录 ChatGPT 时本地规则照常可用。
 - **四款悬浮录音胶囊** — 提供白 / 黑双色外观，以及「声纹」「丝带」「磨砂」「超薄」四种实时波形，轻巧停靠屏幕下方，不打断当前焦点。
-- **[跨应用学习与近音纠错](docs/shared-memory.md)** — 「智能」和「排版」会根据语境纠正专名。可在「记忆 → 词库记忆」开启「自动学习」，让常用写法在相似的应用和项目间复用。
+- **[跨应用学习与近音纠错](docs/shared-memory.md)** — 「智能」和「排版」会根据语境纠正专名。可在「词典」开启「自动学习」，让常用写法在相似的应用和项目间复用。
 - **对话式个人记忆** — 像聊天一样告诉 Keyless 常用术语、纠错写法与标点偏好，支持随时编辑、撤销与加密备份，越用越顺手。
 
 <br />
@@ -62,11 +62,13 @@
 
 ## 快速开始
 
-1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.16.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
+1. **下载解压** — 前往 [Releases](https://github.com/proppro/keyless/releases/latest) 下载 `Keyless v0.1.17.zip`，解压后双击 `Keyless.exe`（已内置运行环境，开箱即用）。
 2. **连接语音** — 在「设置 → 千问语音」中填入[阿里云百炼（北京地域）API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID，完成连接即可听写。
 3. **可选增强** — 在「设置 → ChatGPT」授权已有 ChatGPT 套餐，解锁智能纠错、深度排版与个人记忆（无需 OpenAI API Key）。
 
-## 常用快捷键
+在「设置 → 麦克风与快捷键」可以选择输入设备、本机试音或更换默认按键。F8 和鼠标侧键也可能触发其他应用的操作。点声纹试说，点击胶囊结束并返回文稿。
+
+## 默认快捷键
 
 | 操作 | 说明 |
 | :--- | :--- |
@@ -93,7 +95,7 @@
 ./scripts/Publish.ps1
 ```
 
-构建产物将输出至 `artifacts/cloud/Keyless v0.1.16.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
+构建产物将输出至 `artifacts/cloud/Keyless v0.1.17.zip`。详细说明见 [随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
 
 </details>
 

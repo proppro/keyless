@@ -245,7 +245,7 @@ internal static class UiChecks
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             // First run opens directly into Dictate main view with red "未连接" status badge and Moon icon (Light theme)
             Require(start.Home.IsVisible && !start.Result.IsVisible && start.StatusBadgeText.Text == "未连接" &&
-                start.MoonIcon.IsVisible && !start.SunIcon.IsVisible, "First launch did not open Dictate with unconnected badge");
+                start.MoonIcon.Visibility == Visibility.Visible && start.SunIcon.Visibility != Visibility.Visible, "First launch did not open Dictate with unconnected badge");
             Shot(start, output, "01-first-launch-light");
 
             // Navigate to Settings for Qwen verification tests
@@ -281,14 +281,32 @@ internal static class UiChecks
             Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
             Shot(connected, output, "03-ready-light");
 
+            Require(Math.Abs(connected.Composer.ActualWidth - 672) < 2 && Math.Abs(connected.Composer.ActualHeight - 96) < 2,
+                "Unexpected desktop composer proportions");
+            Require(connected.SilkWave.ActualHeight > 190 && connected.Mic.ActualHeight >= 200, "Voiceprint is clipped");
+            connected.Editor.Text = "待确认的手稿";
+            connected.ExpandBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.UpdateLayout();
+            Require(!connected.Home.IsVisible && connected.Composer.ActualHeight > 420 && connected.Copy.IsVisible,
+                "Expanded composer did not expose the editable draft");
+            connected.ExpandBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.Home.IsVisible && connected.Editor.Text == "待确认的手稿", "Collapsing lost the draft");
+            connected.Clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.Editor.Text.Length == 0 && !connected.Result.IsVisible, "Draft was not cleared");
+            connected.NavBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.LexBookView.IsVisible && !connected.LexChatView.IsVisible, "Dictionary navigation failed");
+            connected.NavLexicon.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.LexChatView.IsVisible && !connected.LexBookView.IsVisible, "Memory navigation failed");
+            connected.SelectPage("Dictate");
+
             // Verify Light <-> Dark theme toggle swaps Moon -> Sun icon and persists
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(!connected.MoonIcon.IsVisible && connected.SunIcon.IsVisible, "Theme toggle did not switch to Sun icon in Dark mode");
+            Require(connected.MoonIcon.Visibility != Visibility.Visible && connected.SunIcon.Visibility == Visibility.Visible, "Theme toggle did not switch to Sun icon in Dark mode");
             Shot(connected, output, "04-ready-dark");
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.MoonIcon.IsVisible && !connected.SunIcon.IsVisible, "Theme toggle did not switch back to Moon icon in Light mode");
+            Require(connected.MoonIcon.Visibility == Visibility.Visible && connected.SunIcon.Visibility != Visibility.Visible, "Theme toggle did not switch back to Moon icon in Light mode");
 
             var saved = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
             connected.FormatMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -311,9 +329,25 @@ internal static class UiChecks
             // Verify Settings page (Light & Dark) + Compact OpenAI-Icon Model Dropdown + Account Sub-Page
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Shot(connected, output, "07a-settings-overview");
+            connected.InputSection.IsExpanded = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Settings controls missing");
             Require(!connected.QwenStateText.IsVisible && connected.QwenStateText.Text.Length == 0, "Connected Qwen should hide redundant status text");
             Shot(connected, output, "07-settings-light");
+            connected.CleanOption.IsChecked = false;
+            connected.CleanOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.DeviceSection.IsExpanded = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(connected.Devices.IsVisible && connected.Devices.Items.Count > 0, "No system default microphone option");
+            connected.Bind1.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var configured = saved.Load(out _);
+            Require(configured.CloudKey == DictationKey.F8 && !configured.SimplifySpeech && connected.TriggerName.Text == "F8",
+                "Device settings or disabled rule not preserved");
+            connected.Bind0.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.CleanOption.IsChecked = true;
+            connected.CleanOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.PlanSection.IsExpanded = true;
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(!connected.PlanStateLabel.IsVisible, "Connected ChatGPT should hide redundant status text");
@@ -350,6 +384,7 @@ internal static class UiChecks
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(connected, output, "07b-settings-dark");
+            connected.PlanSection.IsExpanded = true;
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             connected.ModelDropdownToggle.IsChecked = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -441,9 +476,9 @@ internal static class UiChecks
 
             var recording = window.BeginAsync(false);
             await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Require(window.StopIcon.IsVisible && !window.TopNav.IsEnabled, "Recording UI not visible");
+            Require(!window.IsVisible && window.RecordingCapsuleVisible && !window.TopNav.IsEnabled, "Trial must show only the recording capsule");
             await Task.Delay(240);
-            Shot(window, output, "10-listening-light");
+            Shot(window.RecordingOverlay!, output, "10-listening-light");
             window.End(false);
             await recording.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Result.IsVisible && window.Editor.Text == "无键支持中英文输入。", "User dictionary lost");
@@ -502,7 +537,7 @@ internal static class UiChecks
             smart.SelectPage("Lexicon");
             Require(smart.LexiconList.Children.Count == 3, "Wrong local words after switching account");
             smart.Close();
-            Console.WriteLine("Aura Glass UI, Light/Dark theme, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
+            Console.WriteLine("Desktop composer, shortcuts, rule persistence, capsule-only dictation, Light/Dark theme, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
         }
         finally { root.Delete(true); }
     }
