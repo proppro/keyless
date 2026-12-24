@@ -84,6 +84,7 @@ public sealed class CapsuleVisual : FrameworkElement
         if (ActualWidth <= 2 || ActualHeight <= 2) return;
         switch (StyleKind)
         {
+            case CapsuleStyle.Companion:
             case CapsuleStyle.Porcelain01:
                 DrawPorcelainBars(dc);
                 break;
@@ -106,12 +107,14 @@ public sealed class CapsuleVisual : FrameworkElement
         brush.Freeze();
         int count = _bars11.Length;
         double step = ActualWidth / count;
-        double width = Math.Clamp(step * 0.44, 2.2, 3.0);
+        double width = StyleKind == CapsuleStyle.Companion ? 4.4 : Math.Clamp(step * 0.44, 2.2, 3.0);
         double minHeight = width; // Exact circular dots when silent!
         for (int i = 0; i < count; i++)
         {
             double env = 0.42 + 0.58 * Math.Sin(Math.PI * (i + 0.5) / count);
             double height = minHeight + _bars11[i] * env * Math.Max(0, ActualHeight - minHeight);
+            if (StyleKind == CapsuleStyle.Companion)
+                height = Math.Min(ActualHeight, height * (1 + .22 * Math.Cos(i * 2.4 + _phase)));
             dc.DrawRoundedRectangle(brush, null,
                 new Rect((i + 0.5) * step - width / 2, (ActualHeight - height) / 2, width, height),
                 width / 2, width / 2);

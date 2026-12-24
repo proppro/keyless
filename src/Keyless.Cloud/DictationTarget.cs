@@ -334,14 +334,12 @@ internal sealed partial class InputTarget
             using var clipboard = useClipboard ? new PasteText() : null;
             if (clipboard != null && !clipboard.Put(text))
             {
-                // No key has been sent. Prefer a single line over losing a rich clipboard.
-                var inline = text.ReplaceLineEndings(" ").Trim();
-                if (paste || !_field.CanDeliver(current, false) || !TextDelivery.CanType(inline))
+                // Never flatten completed paragraphs if the user's rich clipboard cannot be restored.
+                if (paste || !_field.CanDeliver(current, false) || !TextDelivery.CanType(text))
                 {
                     Movement = "clipboard unavailable";
                     return DeliveryResult.ManualOnly;
                 }
-                text = inline;
                 useClipboard = false;
             }
             if (!useClipboard && !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;

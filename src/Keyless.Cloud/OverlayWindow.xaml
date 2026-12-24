@@ -42,6 +42,7 @@
               </ControlTemplate>
             </Button.Template>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Rectangle x:Name="Friend" Width="43" Height="43" Margin="-7,0,11,0" Visibility="Collapsed"/>
               <Ellipse x:Name="LiveDot" Fill="#E54533" Width="7.5" Height="7.5" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Border x:Name="OnlineBadge" Visibility="Collapsed" CornerRadius="8" Padding="6,1" Margin="0,0,8,0" Background="#14121210">
                 <TextBlock x:Name="OnlineLabel" Foreground="#141412" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>

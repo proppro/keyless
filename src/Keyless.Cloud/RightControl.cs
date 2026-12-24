@@ -8,12 +8,12 @@ namespace Keyless.App;
 /// <summary>Use the last-input timestamp to reject chords without reading text input.
 /// No keyboard hook, key translation or idle polling while disconnected.</summary>
 internal sealed class RightControl(Action start, Action<bool> finish, Action? toggle = null,
-    Func<bool>? allowCommand = null, Action? command = null) : IDisposable
+    Func<bool>? allowCommand = null, Action? command = null, Action? press = null, Action? abandon = null, Func<int, bool>? triggerDown = null) : IDisposable
 {
     private readonly RightControlGesture _gesture = new();
     // Reuse the existing HWND. Avoid a managed dispatcher operation and timer allocation on every idle sample.
     private const nuint TimerId = 0x4B31;
-    private const uint IdleMs = 36, HeldMs = 14;
+    private const uint IdleMs = 15, HeldMs = 12;
     private HwndSource? _source;
     private bool _previous;
     private bool _active;
@@ -71,6 +71,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
 
     public void Reset()
     {
+        abandon?.Invoke();
         _active = _tap = _command = false;
         _released = 0;
         _hasFirstPt = false;
@@ -81,11 +82,13 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
     {
         if (message != 0x0113 || (nuint)wParam != TimerId || _source == null) return 0;
         handled = true;
-        var down = Hotkeys.IsDown(_trigger);
+        // The timing probe supplies its own input stream. Other desktop activity must
+        // not turn a simulated hold into a Ctrl shortcut.
+        var down = triggerDown?.Invoke(_trigger) ?? Hotkeys.IsDown(_trigger);
         long now = Environment.TickCount64;
         if (down && !_previous) { _pressed = now; _tap = true; }
         var chord = false;
-        if (down && !_active)
+        if (down && !_active && triggerDown == null)
         {
             var last = new LastInput { Size = 8 };
             if (!GetLastInputInfo(ref last)) chord = true;
@@ -122,6 +125,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
         // RegisterHotKey(Escape) may not fire while Ctrl is held. Cover both
         // the recording samples and the release edge before permitting upload.
         if (_active) chord |= Hotkeys.IsDown(0x1B);
+        if (down && !_previous && !chord) press?.Invoke();
         if (down != _previous)
             SetTimer(hwnd, TimerId, down ? HeldMs : IdleMs, 0);
         if (down && !_active && !_command && Hotkeys.IsDown(0x20) && allowCommand?.Invoke() == true
@@ -152,6 +156,7 @@ internal sealed class RightControl(Action start, Action<bool> finish, Action? to
             }
             else _released = now;
         }
+        if (up || chord) abandon?.Invoke();
         switch (_gesture.Update(down, chord, true, Environment.TickCount64))
         {
             case HoldAction.Start: _active = true; start(); break;

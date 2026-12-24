@@ -21,6 +21,7 @@ public partial class CloudWindow : Window
     private readonly DictationStatsStore _statistics;
     private readonly PreferencesStore _preferences;
     private readonly Func<IAudioInput> _input;
+    private readonly bool _useDevice;
     private readonly Func<QwenRealtime, CancellationToken, Task> _verify;
     private readonly RightControl _control;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4) };
@@ -44,6 +45,9 @@ public partial class CloudWindow : Window
         Func<QwenRealtime, CancellationToken, Task>? verify = null)
     {
         InitializeComponent();
+        WindowBody.Children.Remove(DialogSurface);
+        WindowBody.SizeChanged += (_, _) => CenterSettings();
+        LocationChanged += (_, _) => CenterSettings();
         _shell = shell;
         _editorReady = true;
         if (shell)
@@ -69,12 +73,15 @@ public partial class CloudWindow : Window
         _statistics = new DictationStatsStore(Path.Combine(root, "dictation-days.json"));
         _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
         _prefs = _preferences.Load(out _preferencesLocked);
+        if (!File.Exists(Path.Combine(root, "settings.json"))) _prefs = _prefs with { Capsule = CapsuleStyle.Companion };
+        LoadProfile(root);
+        _useDevice = input == null;
         _input = input ?? (() => new Microphone(_prefs.Device, 250));
         _meterTimer.Tick += MeterTick;
         _control = new RightControl(() => _ = BeginAsync(true), cancel =>
         {
             if (_run?.Held == true) End(cancel);
-        }, ToggleContinuous, () => _prefs.VoiceCommands && _ai != null, () => _ = BeginAsync(true, command: true));
+        }, ToggleContinuous, () => _prefs.VoiceCommands && EditorAI != null, () => _ = BeginAsync(true, command: true), StartPending, CancelPending);
         _connections = new ConnectionStore(Path.Combine(root, "qwen.dat"));
         _toastTimer.Tick += (_, _) => Notify("");
         _timer.Tick += Tick;
@@ -83,7 +90,7 @@ public partial class CloudWindow : Window
         _ambientTimer.Tick += (_, _) =>
         {
             if (IsVisible && WindowState != WindowState.Minimized && _activePage == "Dictate" && Home.IsVisible && _run == null && SystemParameters.ClientAreaAnimation)
-                SilkWave.AdvanceIdle();
+                PetFloat.Y = 2.5 * Math.Sin(Environment.TickCount64 / 670d);
         };
 
         ApplyTheme(_prefs.Theme);
@@ -98,7 +105,8 @@ public partial class CloudWindow : Window
             Warn("无法读取保存的密钥，请重新连接。");
         }
 
-        QwenEditorPanel.Visibility = _speech == null ? Visibility.Visible : Visibility.Collapsed;
+        InitProviders(root);
+        QwenEditorPanel.Visibility = _connection == null ? Visibility.Visible : Visibility.Collapsed;
         InitLexicon();
         InitCapsulePage();
         SyncOptions();
@@ -115,6 +123,7 @@ public partial class CloudWindow : Window
         ApplyWindowChromeAttributes(handle, _prefs.Theme == AppTheme.Dark);
         SyncAmbientTimer();
         if (!_shell) return;
+        HwndSource.FromHwnd(handle)?.AddHook(AudioDeviceChanged);
         _hotkeys = new Hotkeys(handle);
         _hotkeys.Cancel += () => End(true);
         Arm();
@@ -141,6 +150,7 @@ public partial class CloudWindow : Window
         {
             if (_overlay != null) return _overlay;
             _overlay = new OverlayWindow();
+            _overlay.Friend.Fill = FriendArt;
             _overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
             _overlay.Cancel += () => End(true);
             _overlay.Finish += () => End(false);
@@ -150,9 +160,21 @@ public partial class CloudWindow : Window
         }
     }
 
+    private nint AudioDeviceChanged(nint hwnd, int message, nint code, nint data, ref bool handled)
+    {
+        // Device arrival/removal or resume can invalidate a previously opened default endpoint.
+        if ((message == 0x0219 && code == 7 || message == 0x0218 && code == 18) && _prepared != null)
+        {
+            ReleasePrepared();
+            PrepareCapture();
+        }
+        return 0;
+    }
+
     private void Arm()
     {
         if (!_shell || _hotkeys == null || _exiting || _speech == null) return;
+        PrepareCapture();
         if (_overlay == null && !_warmingOverlay)
         {
             _warmingOverlay = true;
@@ -164,11 +186,11 @@ public partial class CloudWindow : Window
             }, DispatcherPriority.ContextIdle);
         }
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
-        if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击声纹试说。");
+        if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击伙伴试说。");
     }
 
     private void SyncAmbientTimer() =>
-        _ambientTimer.IsEnabled = _shell && !_prefs.ReduceMotion && SystemParameters.ClientAreaAnimation && !_exiting && Home.IsVisible && WindowState != WindowState.Minimized;
+        _ambientTimer.IsEnabled = _shell && !InSettings && !_prefs.ReduceMotion && SystemParameters.ClientAreaAnimation && !_exiting && Home.IsVisible && WindowState != WindowState.Minimized;
 
     // WindowChrome extends the maximized client into Windows' off-screen resize frame.
     // Inset only the part that is actually clipped, including on secondary monitors.
@@ -231,7 +253,6 @@ public partial class CloudWindow : Window
         MoonIcon.Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
         SunIcon.Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
         ThemeButton.ToolTip = dark ? "切换白天模式" : "切换黑夜模式";
-        SilkWave.SetTheme(dark);
         var hwnd = new WindowInteropHelper(this).Handle;
         ApplyWindowChromeAttributes(hwnd, dark);
         RefreshCapsuleCards();
@@ -259,46 +280,23 @@ public partial class CloudWindow : Window
     internal void SelectPage(string page, string section = "Input")
     {
         if (_run != null) return;
-        StopTest();
         ModeList.IsOpen = false;
-        if (!InSettings) _returnPage = _activePage;
+        if (page is "Settings" or "Capsule" or "PlanAccount")
+        {
+            PresentSettings(page, section);
+            return;
+        }
         _activePage = page;
-        TopNav.Visibility = InSettings ? Visibility.Collapsed : Visibility.Visible;
-        SettingsNav.Visibility = InSettings ? Visibility.Visible : Visibility.Collapsed;
-        if (!InSettings) SettingsSearch.Clear();
-        SizeSidebar();
         StatsPane.Visibility = page == "Stats" ? Visibility.Visible : Visibility.Collapsed;
         if (page == "Stats") ShowStatistics();
         DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         LexiconPane.Visibility = page == "Lexicon" ? Visibility.Visible : Visibility.Collapsed;
-        CapsulePane.Visibility = page == "Capsule" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPane.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
-        PlanAccountPane.Visibility = page == "PlanAccount" ? Visibility.Visible : Visibility.Collapsed;
         Modes.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         CloseModelDropdown();
         SyncNavRadios();
 
-        if (page == "Settings") DisplaySection(section);
-        else if (InSettings) SelectCurrentTab();
-        if (page == "Capsule") StartCapsulePreview();
-        else StopCapsulePreview();
-
-        if (page == "Lexicon")
-        {
-            RefreshLexiconList();
-        }
-        else if (page is "Settings" or "PlanAccount")
-        {
-            _overlay?.Dismiss();
-            SyncQwenSettingsPanel();
-            SyncPlanUI();
-            SyncOptions();
-            Arm();
-        }
-        else
-        {
-            Arm();
-        }
+        if (page == "Lexicon") RefreshLexiconList();
+        else Arm();
     }
 
     private void SyncNavRadios()
@@ -307,15 +305,12 @@ public partial class CloudWindow : Window
         NavDictate.IsChecked = _activePage == "Dictate";
         NavLexicon.IsChecked = _activePage == "Lexicon" && LexChatView.Visibility == Visibility.Visible;
         NavBook.IsChecked = _activePage == "Lexicon" && LexBookView.Visibility == Visibility.Visible;
-        NavSettings.IsChecked = _activePage is "Settings" or "PlanAccount" or "Capsule";
     }
 
     private void StatusBadgeClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        OpenSettings("Speech");
-        QwenEditorPanel.Visibility = Visibility.Visible;
-        if (_speech == null) SpeechKey.Focus();
+        OpenSettings("Doubao");
     }
 
     private void Idle()
@@ -324,7 +319,7 @@ public partial class CloudWindow : Window
         SyncConnectionBadge();
         TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = true;
         Result.Visibility = _hasResult ? Visibility.Visible : Visibility.Collapsed;
-        Mic.ToolTip = _speech == null ? "请先在设置中连接千问语音" : "点击试说，或按住设定的听写键说话";
+        Mic.ToolTip = _speech == null ? "请先连接豆包或千问语音" : "点击试说，或按住设定的听写键说话";
         AutomationProperties.SetName(Mic, "开始听写");
         CloseButton.ToolTip = _speech == null ? "退出" : "收至托盘";
         AutomationProperties.SetName(CloseButton, (string)CloseButton.ToolTip);
@@ -333,6 +328,7 @@ public partial class CloudWindow : Window
 
     private void SyncConnectionBadge()
     {
+        RefreshPool();
         bool qwenReady = _speech != null;
         StatusBadge.Visibility = !qwenReady && _run == null ? Visibility.Visible : Visibility.Collapsed;
         StatusBadgeText.Text = qwenReady ? "已连接" : "未连接";
@@ -341,7 +337,7 @@ public partial class CloudWindow : Window
 
     private void SyncQwenSettingsPanel()
     {
-        bool connected = _speech != null;
+        bool connected = _connection != null;
         QwenDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
         QwenStateText.Foreground = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
         QwenStateText.Text = connected ? "" : "未连接";
@@ -389,8 +385,10 @@ public partial class CloudWindow : Window
     private void Notify(string information)
     {
         _toastTimer.Stop();
+        SettingsNotice.Text = information;
+        SettingsToast.Visibility = information.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Notice.Text = information;
-        Toast.Visibility = information.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Toast.Visibility = information.Length == 0 || InSettings ? Visibility.Collapsed : Visibility.Visible;
         if (information.Length > 0) _toastTimer.Start();
     }
 
@@ -463,11 +461,12 @@ public partial class CloudWindow : Window
             _connections.Write(next);
             _connection = next;
             _speech = service;
+            if (_providers.Speech.Length > 0) SaveProviders(_providers with { PreferQwen = true });
             SpeechKey.Clear();
             if (_prefs.StartExpanded) SetExpanded(true, false);
             QwenEditorPanel.Visibility = Visibility.Collapsed;
+            HideSettings();
             Notify("千问语音已连接");
-            SelectPage("Dictate");
             Idle();
         }
         catch (OperationCanceledException) { }
@@ -503,6 +502,7 @@ public partial class CloudWindow : Window
         try
         {
             _connections.Write(null);
+            ReleasePrepared();
             InputTarget.StopFocusNotifications();
             _connection = null;
             _speech = null;
@@ -513,6 +513,7 @@ public partial class CloudWindow : Window
             Workspace.Clear();
             DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
             SyncConnectionBadge();
+            if (_providers.Speech.Length > 0) SaveProviders(_providers with { PreferQwen = false });
             Notify("已断开千问并清除本机密钥");
         }
         catch (Exception ex) when (ConnectionStore.StorageError(ex)) { Notify("无法删除密钥，请检查账户权限。"); }
@@ -524,7 +525,9 @@ public partial class CloudWindow : Window
         try
         {
             _preferences.Save(next);
+            bool changedDevice = _prefs.Device != next.Device || _prefs.PrepareInput != next.PrepareInput;
             _prefs = next;
+            if (changedDevice) { ReleasePrepared(); PrepareCapture(); }
             _writing = null;
             return null;
         }
@@ -608,14 +611,21 @@ public partial class CloudWindow : Window
 
     private void KeyPressed(object sender, KeyEventArgs e)
     {
+        if (InSettings)
+        {
+            if (e.Key == Key.Escape) HideSettings();
+            else SettingsHost!.Activate();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control && !Busy)
         {
-            if (!InSettings) SelectPage("Settings");
+            SelectPage("Settings");
             SettingsSearch.Focus();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control && !InSettings && !Busy && !e.IsRepeat)
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control && !Busy && !e.IsRepeat)
         {
             ToggleSidebar(SidebarButton, e);
             e.Handled = true;
@@ -629,9 +639,6 @@ public partial class CloudWindow : Window
         else if (_checking != null) _checking.Cancel();
         else if (_planBusy != null) return;
         else if (_run != null) End(true);
-        else if (InSettings && SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
-        else if (_activePage == "PlanAccount") OpenSettings("Plan");
-        else if (InSettings) SelectPage(_returnPage);
         else if (_activePage != "Dictate") SelectPage("Dictate");
         else if (_expanded) SetExpanded(false);
         else if (_shell) Close();
@@ -667,7 +674,9 @@ public partial class CloudWindow : Window
         else
         {
             _exiting = true;
+            ReleasePrepared();
             _watch?.Cancel();
+            StopUsageSync();
             _ambientTimer.Stop();
             _toastTimer.Stop();
             _timer.Stop();
@@ -678,6 +687,7 @@ public partial class CloudWindow : Window
             _overlay?.Close();
             _tray?.Dispose();
         }
+        if (e.Cancel) HideSettings();
         base.OnClosing(e);
     }
 

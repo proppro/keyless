@@ -53,6 +53,7 @@ public sealed class ChatPlan : IPlanText
     private readonly Action<PlanProfiles> _save;
     private readonly SemaphoreSlim _gate = new(1);
     public PlanProfiles Profiles { get; private set; }
+    public event Action<string, long, double?>? UsageReceived;
     public bool Ready => Profiles.Active is { Allowed: true, Model.Length: > 0 };
     private const string Token = PlanLogin.Issuer + "/api/accounts/oauth/token";
     private static readonly HttpClient Transport = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
@@ -266,12 +267,16 @@ public sealed class ChatPlan : IPlanText
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             Check(response);
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
-            return await ReadStreamAsync(reader, ct);
+            double? left = null;
+            if (response.Headers.TryGetValues("x-codex-primary-used-percent", out var values) &&
+                double.TryParse(values.FirstOrDefault(), System.Globalization.CultureInfo.InvariantCulture, out var used) &&
+                used is >= 0 and <= 100) left = 100 - used;
+            return await ReadStreamAsync(reader, ct, tokens => UsageReceived?.Invoke(account.ClientId, tokens, left));
         }
         finally { _gate.Release(); }
     }
 
-    internal static async Task<string> ReadStreamAsync(TextReader reader, CancellationToken ct)
+    internal static async Task<string> ReadStreamAsync(TextReader reader, CancellationToken ct, Action<long>? observe = null)
     {
         var delta = new StringBuilder();
         int total = 0;
@@ -290,6 +295,11 @@ public sealed class ChatPlan : IPlanText
                 case "response.completed":
                     var result = evt.GetProperty("response");
                     if (result.GetProperty("status").GetString() != "completed") throw new InvalidDataException();
+                    long tokens = 0;
+                    if (result.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
+                        usage.TryGetProperty("total_tokens", out var count) && count.ValueKind == JsonValueKind.Number)
+                        count.TryGetInt64(out tokens);
+                    observe?.Invoke(Math.Max(0, tokens));
                     var final = new StringBuilder();
                     if (result.TryGetProperty("output", out var output))
                         foreach (var item in output.EnumerateArray())

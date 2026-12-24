@@ -4,7 +4,7 @@
     <ResourceDictionary Source="/Keyless;component/Theme.xaml"/>
   </ResourceDictionary.MergedDictionaries>
 
-  <FontFamily x:Key="UiFace">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
+  <FontFamily x:Key="UiFace">Segoe UI Variable Text, Segoe UI, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
   <FontFamily x:Key="MonoFace">Cascadia Mono, Consolas, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
 
   <!-- Aura Glass 02 Window Base -->
@@ -15,8 +15,8 @@
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
     <Setter Property="SnapsToDevicePixels" Value="True"/>
-    <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
-    <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
+    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+    <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale"/>
     <Setter Property="WindowStyle" Value="None"/>
     <Setter Property="Icon" Value="/Keyless;component/Assets/Keyless.ico"/>
   </Style>
@@ -294,9 +294,9 @@
           <Grid Background="Transparent" MinHeight="38">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
             <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
-            <Border x:Name="Track" Grid.Column="1" Width="38" Height="22" HorizontalAlignment="Right"
+            <Border x:Name="Track" Grid.Column="1" Width="33" Height="19" HorizontalAlignment="Right"
                     CornerRadius="11" Background="{DynamicResource SwitchTrackOffBrush}" Padding="2">
-              <Ellipse x:Name="Thumb" Fill="{DynamicResource SwitchThumbOffBrush}" Width="18" Height="18" HorizontalAlignment="Left"/>
+              <Ellipse x:Name="Thumb" Fill="{DynamicResource SwitchThumbOffBrush}" Width="15" Height="15" HorizontalAlignment="Left"/>
             </Border>
           </Grid>
           <ControlTemplate.Triggers>

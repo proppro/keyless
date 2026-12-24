@@ -57,6 +57,9 @@ public partial class CloudWindow
         CommandHint.Text = TriggerName.Text + " + 空格";
     }
 
+    private void PrepareClick(object sender, RoutedEventArgs e) =>
+        Notify(SavePreferences(_prefs with { PrepareInput = PrepareOption.IsChecked == true }) ?? "");
+
     private void TestMicClick(object sender, RoutedEventArgs e)
     {
         if (_testInput != null) { StopTest(); return; }

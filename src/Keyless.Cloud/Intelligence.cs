@@ -41,6 +41,7 @@ public partial class CloudWindow
     {
         var plan = _space.Plan;
         var accounts = plan.Profiles.Accounts;
+        RefreshPool();
         var active = plan.Profiles.Active;
         bool connected = active?.Allowed == true;
 
@@ -511,10 +512,11 @@ public partial class CloudWindow
 
     private void ToggleCommand(object sender, RoutedEventArgs e)
     {
-        if (CommandMode.IsChecked == true && _ai == null)
+        if (CommandMode.IsChecked == true && EditorAI == null)
         {
             CommandMode.IsChecked = false;
-            RequirePlan();
+            OpenSettings("Ark");
+            Notify("语音改写需要先启用在线整理模型");
             return;
         }
         Notify(SavePreferences(_prefs with { VoiceCommands = CommandMode.IsChecked == true }) ?? "");
@@ -543,13 +545,14 @@ public partial class CloudWindow
 
     private async void EditClick(object sender, RoutedEventArgs e)
     {
-        if (Busy || !RequirePlan()) return;
+        if (Busy) return;
+        if (EditorAI == null) { OpenSettings("Ark"); Notify("请先选择豆包或 ChatGPT 整理文字"); return; }
         await EditAsync(Enum.Parse<EditTask>((string)((Button)sender).Tag));
     }
 
     internal async Task EditAsync(EditTask task)
     {
-        if (Busy || _ai == null) return;
+        if (Busy || EditorAI is not { } editorAI) return;
         string before = Editor.Text;
         using var edit = _editing = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         _control.Dispose();
@@ -558,10 +561,10 @@ public partial class CloudWindow
             if (child != ArrangeCancelBtn) child.IsEnabled = false;
         ArrangeCancelBtn.Visibility = Visibility.Visible;
         Editor.IsReadOnly = true;
-        Notify("正在使用 ChatGPT 整理…");
+        Notify("正在使用" + (_seedEditor != null ? "豆包" : " ChatGPT ") + "整理…");
         try
         {
-            var next = await _ai.EditAsync(before, _scene, task, edit.Token);
+            var next = await editorAI.EditAsync(before, _scene, task, edit.Token);
             edit.Token.ThrowIfCancellationRequested();
             if (_exiting || Editor.Text != before || string.IsNullOrWhiteSpace(next)) return;
             Display(next);
@@ -569,7 +572,7 @@ public partial class CloudWindow
             RevertBtn.Visibility = Visibility.Visible;
             Notify("已整理，可点击「还原」恢复");
         }
-        catch (Exception ex) { Notify(PlanException.Explain(ex)); }
+        catch (Exception ex) { Notify(EditFailure(ex)); }
         finally
         {
             _editing = null;

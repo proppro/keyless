@@ -2,6 +2,10 @@ name: Verify Windows dictation
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -9,6 +13,9 @@ permissions:
 jobs:
   qwen:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@v6
@@ -17,9 +24,45 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Test and package Qwen dictation
+      - name: Verify or stage for signing
+        id: build
         shell: pwsh
-        run: ./scripts/Publish.ps1
+        env:
+          RELEASE: ${{ inputs.release }}
+          SUBJECT: ${{ vars.KEYLESS_PUBLISHER_SUBJECT }}
+        run: |
+          if ($env:RELEASE -eq 'true') {
+            if (!$env:SUBJECT) { throw 'Configure a trusted signing identity before releasing Keyless.' }
+            ./scripts/Publish.ps1 -PrepareForSigning
+          } else {
+            ./scripts/Publish.ps1 -VerifyOnly
+          }
+      - name: Authenticate for release signing
+        if: inputs.release
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Keyless with Microsoft Artifact Signing
+        if: inputs.release
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.KEYLESS_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.KEYLESS_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.KEYLESS_SIGNING_PROFILE }}
+          files-folder: ${{ steps.build.outputs.stage }}
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify signature and package
+        if: inputs.release
+        shell: pwsh
+        env:
+          STAGE: ${{ steps.build.outputs.stage }}
+          SUBJECT: ${{ vars.KEYLESS_PUBLISHER_SUBJECT }}
+        run: ./scripts/Complete-Package.ps1 -Stage $env:STAGE -PublisherSubject $env:SUBJECT
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -27,6 +70,7 @@ jobs:
           path: artifacts/cloud/screens/*.png
           retention-days: 7
       - uses: actions/upload-artifact@v6
+        if: inputs.release
         with:
           name: Keyless-Package
           path: 'artifacts/cloud/Keyless v*.zip*'

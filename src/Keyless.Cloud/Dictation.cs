@@ -17,6 +17,7 @@ public partial class CloudWindow
     {
         internal IAudioInput? Input { get; set; }
         internal bool Held { get; } = held;
+        internal bool Trial { get; init; }
         internal InputTarget.DictationTarget? Target { get; } = target;
         internal TextBox? InAppTarget { get; } = inAppTarget;
         internal CancellationTokenSource Cancel { get; } = new();
@@ -25,6 +26,7 @@ public partial class CloudWindow
         internal Stopwatch Stopped { get; } = new();
         internal int DisplaySecond { get; set; } = -1;
         internal string DisplayTime { get; set; } = "";
+        internal bool SlowDevice { get; set; }
         internal bool Editing { get; set; }
         internal string? Fault { get; set; }
     }
@@ -38,8 +40,7 @@ public partial class CloudWindow
         if (_run != null) End(_run.Stopped.IsRunning);
         else if (_speech == null)
         {
-            Notify("请先连接千问语音");
-            ShowSetup();
+            OpenSettings("Doubao");
         }
         else _ = BeginAsync(false);
     }
@@ -58,21 +59,72 @@ public partial class CloudWindow
 
     internal bool CaptureReady => _run?.Input != null;
 
+    private Task<IAudioInput?>? _prepared;
+    internal bool DevicePrepared => _prepared?.IsCompletedSuccessfully == true && _prepared.Result != null;
+    private Task<IAudioInput>? _pending;
+
+    internal void PrepareCapture(Func<IAudioInput>? factory = null)
+    {
+        if (factory == null && (!_shell || !_useDevice)) return;
+        if (_exiting || _speech == null || !_prefs.PrepareInput || _prepared != null || _pending != null || _run != null) return;
+        string device = _prefs.Device;
+        _prepared = Task.Run<IAudioInput?>(() =>
+        {
+            try { return factory?.Invoke() ?? new PreparedInput(device); }
+            catch { return null; } // Driver may not support pre-opening. Fall back on demand.
+        });
+    }
+
+    private void ReleasePrepared()
+    {
+        CancelPending();
+        if (_prepared is { } task)
+        {
+            _prepared = null;
+            _ = Task.Run(async () => (await task)?.Dispose());
+        }
+    }
+
+    private Task<IAudioInput> StartCapture()
+    {
+        var prepared = _prepared;
+        _prepared = null;
+        return Task.Run(async () =>
+        {
+            var input = prepared == null ? null : await prepared;
+            if (input != null)
+            {
+                try { input.Start(); return input; }
+                catch { input.Dispose(); }
+            }
+            input = _input();
+            try { input.Start(); return input; }
+            catch { input.Dispose(); throw; }
+        });
+    }
+
+    // Keep the initial frames locally during gesture disambiguation. Only a confirmed
+    // gesture with an eligible target reaches TranscribeAsync.
+    internal void StartPending()
+    {
+        if (Busy || _testInput != null || InSettings || _speech == null || _pending != null || !DevicePrepared) return;
+        _pending = StartCapture();
+    }
+
+    internal void CancelPending()
+    {
+        if (_pending is not { } pending) return;
+        _pending = null;
+        _ = Task.Run(() => DisposeLateCaptureAsync(pending));
+        PrepareCapture();
+    }
+
     // WaveIn construction and driver startup may block. The UI must still paint and process key-up.
     private async Task<IAudioInput> OpenCaptureAsync(CancellationToken token)
     {
-        var open = Task.Run(() =>
-        {
-            token.ThrowIfCancellationRequested();
-            var input = _input();
-            try
-            {
-                token.ThrowIfCancellationRequested();
-                input.Start();
-                return input;
-            }
-            catch { input.Dispose(); throw; }
-        }, token);
+        token.ThrowIfCancellationRequested();
+        var open = _pending ?? StartCapture();
+        _pending = null;
         try { return await open.WaitAsync(token); }
         catch (OperationCanceledException)
         {
@@ -88,16 +140,34 @@ public partial class CloudWindow
         catch (Exception) { /* Failed/cancelled opens own their cleanup. */ }
     }
 
-    private void BeginDisplay(nint targetWindow)
+    private void BeginDisplay(Session run, nint targetWindow)
     {
         Notify("");
         ModeList.IsOpen = false;
         TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
         _hotkeys?.SetCancel(true);
-        Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
-        Overlay.Begin("准备中", targetWindow);
-        Overlay.LiveDot.Opacity = 0.35;
         _timer.Start();
+        if (run.Trial)
+        {
+            _overlay?.Dismiss();
+            ShortcutHint.Visibility = Visibility.Hidden;
+            DraftHint.Visibility = Visibility.Collapsed;
+            TrialPreview.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TrialStatus.Text = "正在准备麦克风…";
+            TrialTime.Text = "00:00";
+            TrialMeter.Configure(CapsuleStyle.Porcelain01, _prefs.Theme == AppTheme.Dark ? CapsuleColor.Black : CapsuleColor.White);
+            TrialMeter.Reset();
+            TrialBar.Visibility = Visibility.Visible;
+            DraftControls.Visibility = Visibility.Collapsed;
+            Editor.IsReadOnly = true;
+            TrialStop.IsEnabled = false;
+            Mic.ToolTip = "结束试说";
+            AutomationProperties.SetName(Mic, "结束试说");
+            return;
+        }
+        Overlay.ApplyAppearance(_prefs.Capsule, _prefs.CapsuleTone);
+        Overlay.Begin("", targetWindow);
+        Overlay.LiveDot.Opacity = 0.35;
     }
 
     internal void End(bool cancel)
@@ -106,7 +176,7 @@ public partial class CloudWindow
         if (cancel || run.Input == null) run.Cancel.Cancel();
         if (run.Input == null)
         {
-            if (!_exiting) Overlay.Dismiss();
+            if (!_exiting && !run.Trial) Overlay.Dismiss();
             return;
         }
         if (run.Stopped.IsRunning) return;
@@ -114,7 +184,13 @@ public partial class CloudWindow
         run.Stopped.Start();
         run.Input.Stop();
         if (_exiting) return;
-        Overlay.ShowProcessing();
+        if (run.Trial)
+        {
+            TrialStatus.Text = "正在整理…";
+            TrialStop.IsEnabled = false;
+            TrialMeter.Reset();
+        }
+        else Overlay.ShowProcessing();
     }
 
     private void Tick(object? sender, EventArgs e)
@@ -134,6 +210,11 @@ public partial class CloudWindow
         }
         if (run.Input == null)
         {
+            if (run.Opening.ElapsedMilliseconds > 650 && !run.SlowDevice && !run.Trial)
+            {
+                run.SlowDevice = true;
+                Overlay.SetReady("等待麦克风");
+            }
             if (run.Opening.Elapsed.TotalSeconds > 8) { run.Fault = "麦克风启动超时"; End(true); }
             return;
         }
@@ -153,7 +234,13 @@ public partial class CloudWindow
             run.DisplaySecond = (int)elapsed.TotalSeconds;
             run.DisplayTime = elapsed.ToString(@"mm\:ss");
         }
-        Overlay.UpdateLevel(run.Input.Level, run.DisplayTime);
+        if (run.Trial)
+        {
+            TrialTime.Text = run.DisplayTime;
+            TrialMeter.Push(run.Input.Level);
+        PetFloat.Y = 0;
+        }
+        else Overlay.UpdateLevel(run.Input.Level, run.DisplayTime);
     }
 
     private static async IAsyncEnumerable<float[]> Frames(IAudioInput input,
@@ -188,27 +275,14 @@ public partial class CloudWindow
     internal async Task BeginAsync(bool held, bool continuous = false, bool command = false, TextBox? forceInApp = null)
     {
         if (Busy || _speech is not { } api) return;
-        if (command && (_ai == null || !_prefs.VoiceCommands)) return;
+        var editorAI = EditorAI; // Freeze the route for this utterance.
+        if (command && (editorAI == null || !_prefs.VoiceCommands)) return;
         StopTest();
         _watch?.Cancel();
         var window = forceInApp != null ? 0 : (held || continuous ? InputTarget.GetForegroundWindow() : 0);
         bool external = forceInApp == null && (held || continuous) && window != 0 && !InputTarget.IsOwnWindow(window);
-        if (!external && _activePage is "Settings" or "PlanAccount" or "Capsule" or "Stats") return;
+        if (!external && (_activePage == "Stats" || InSettings)) { CancelPending(); return; }
         var inAppTarget = forceInApp ?? (!external && (held || continuous) ? FocusedInAppTextBox() : null);
-        bool hidden = false;
-        void ShowWorkspace()
-        {
-            if (!hidden || _exiting) return;
-            hidden = false;
-            bool activate = ShowActivated;
-            try
-            {
-                // Return a previously open window without taking focus from the recipient.
-                ShowActivated = false;
-                Show();
-            }
-            finally { ShowActivated = activate; }
-        }
         int characters = 0;
         using var target = external ? new InputTarget.DictationTarget(window, InputTrace) : null;
         void Feedback(string message)
@@ -219,19 +293,21 @@ public partial class CloudWindow
         }
         try
         {
-            var session = _run = new Session(held, target, inAppTarget);
+            var session = _run = new Session(held, target, inAppTarget) { Trial = !held && !continuous && forceInApp == null };
             var token = session.Cancel.Token;
-            BeginDisplay(external ? window : 0);
+            var opening = OpenCaptureAsync(token);
+            try { BeginDisplay(session, external ? window : 0); }
+            catch { session.Cancel.Cancel(); _ = DisposeLateCaptureAsync(opening); throw; }
             string overlayLabel = command ? "语音指令" : continuous ? "连续听写" : "";
-            if (!held && !continuous && forceInApp == null && IsVisible && WindowState != WindowState.Minimized)
-            {
-                hidden = true;
-                Hide();
-            }
-            var capture = session.Input = await OpenCaptureAsync(token);
+            var capture = session.Input = await opening;
             token.ThrowIfCancellationRequested();
             session.Clock.Start();
-            Overlay.SetReady(overlayLabel);
+            if (session.Trial)
+            {
+                TrialStatus.Text = "正在听";
+                TrialStop.IsEnabled = true;
+            }
+            else Overlay.SetReady(overlayLabel);
             if (target != null && !await target.CanStartOnlineAsync(token))
             {
                 token.ThrowIfCancellationRequested();
@@ -257,8 +333,17 @@ public partial class CloudWindow
                 SessionWeights = correctNames ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
+            void Preview(string text)
+            {
+                if (!session.Trial || token.IsCancellationRequested) return;
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (_run == session && !session.Stopped.IsRunning && !token.IsCancellationRequested)
+                        TrialPreview.Text = text;
+                });
+            }
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
-                speechOptions, style, _ => { }, token), token);
+                speechOptions, style, Preview, token), token);
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             session.Clock.Stop();
@@ -267,7 +352,7 @@ public partial class CloudWindow
             var scene = adaptive ? context.Scene : Preferences.SceneFor(process);
             _scene = scene;
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
-            var notes = _ai?.Memory.Notes ?? [];
+            var notes = _seedEditor == null ? _ai?.Memory.Notes ?? [] : [];
             var now = DateTimeOffset.UtcNow;
             var names = correctNames ? _vocabulary.ResolveNames(context, raw, now, _prefs.Words, notes)
                 : new NameCorrection(raw, [], null);
@@ -279,15 +364,15 @@ public partial class CloudWindow
                 writer = new Writing(options.Words, technicalTerms: true);
             }
             var draft = _prefs.Mode == DictationMode.Original ? raw :
-                _ai?.Memory.Apply(names.Text, scene, options, writer) ?? options.FinalizeDictation(writer, names.Text, scene);
+                editorAI?.Memory.Apply(names.Text, scene, options, writer) ?? options.FinalizeDictation(writer, names.Text, scene);
             var local = AutomaticWriting.Apply(draft, _prefs);
             string text = selected ?? local;
             bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
             string? alert = null;
-            bool edit = _ai != null && !command && _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
+            bool edit = editorAI != null && !command && _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
                 PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
             var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
-            if (_ai != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
+            if (editorAI != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
             {
                 session.Editing = true;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -297,17 +382,17 @@ public partial class CloudWindow
                 {
                     var action = command ? EditTask.Command : structured ? EditTask.Format : EditTask.Correct;
                     var spellings = command ? [] : names.ProtectedNames(local, rules);
-                    string result = (await _ai.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null,
-                        adaptive ? context.Preference : "", spellings, names.Review)).Trim();
+                    string result = (await editorAI.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null,
+                        adaptive && _seedEditor == null ? context.Preference : "", spellings, _seedEditor == null ? names.Review : null)).Trim();
                     deadline.Token.ThrowIfCancellationRequested();
                     if (command) text = result;
                     else if (names.Accept(local, result, structured, spellings))
-                        text = _ai.Memory.Ending(result, scene, _prefs);
+                        text = AutomaticWriting.Apply(editorAI.Memory.Ending(result, scene, _prefs), _prefs);
                     else alert = "改动较大，已采用本地整理";
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    alert = command ? PlanException.Explain(ex) : "ChatGPT 暂不可用，已采用本地整理";
+                    alert = command ? EditFailure(ex) : "在线整理暂不可用，已采用本地排版";
                 }
             }
             else if (command) alert = "已保留原稿，请检查账户或焦点";
@@ -318,7 +403,6 @@ public partial class CloudWindow
             // In-app editable TextBox (e.g. 对话训练 ChatInput / 词库记忆 / Editor) writes directly at the caret
             if (inAppTarget != null)
             {
-                ShowWorkspace();
                 if (InsertIntoInAppTextBox(inAppTarget, text))
                 {
                     characters = count;
@@ -382,18 +466,28 @@ public partial class CloudWindow
             if (run != null)
             {
                 run.Cancel.Dispose();
-                try { run.Input?.Dispose(); }
+                try { if (run.Input is PreparedInput ready) _ = Task.Run(ready.Dispose); else run.Input?.Dispose(); }
                 catch (Exception) { Feedback("麦克风未正常关闭，请重启"); }
             }
             _control.Reset();
             if (!_exiting)
             {
-                if (!external && inAppTarget == null) _overlay?.Dismiss();
-                ShowWorkspace();
+                if (run?.Trial == true)
+                {
+                    ShortcutHint.Visibility = Visibility.Visible;
+                    TrialPreview.Text = "";
+                    TrialPreview.Visibility = Visibility.Collapsed;
+                    DraftHint.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                    TrialBar.Visibility = Visibility.Collapsed;
+                    DraftControls.Visibility = Visibility.Visible;
+                    Editor.IsReadOnly = false;
+                }
+                else if (!external && inAppTarget == null) _overlay?.Dismiss();
                 Idle();
                 if (characters > 0 && run != null)
                 {
                     _statistics.Record(DateOnly.FromDateTime(DateTime.Now), characters, run.Clock.Elapsed);
+                    RefreshPool();
                     if (_activePage == "Stats") ShowStatistics();
                 }
             }

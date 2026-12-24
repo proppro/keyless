@@ -51,15 +51,18 @@ public partial class OverlayWindow : Window
         bool frosted = style == CapsuleStyle.Frosted06;
         bool slim = style == CapsuleStyle.Slim08;
 
-        double h = slim ? 28 : 38;
+        bool companion = style == CapsuleStyle.Companion;
+        Friend.Visibility = companion ? Visibility.Visible : Visibility.Collapsed;
+        LiveDot.Visibility = companion ? Visibility.Collapsed : Visibility.Visible;
+        double h = companion ? 50 : slim ? 28 : 38;
         Capsule.Height = h;
         Capsule.CornerRadius = new CornerRadius(h / 2);
         InnerRim.CornerRadius = new CornerRadius(Math.Max(4, h / 2 - 1));
         FinishButton.Height = h - 2;
         Notice.Height = h - 2;
         LiveDot.Width = LiveDot.Height = slim ? 6.5 : 7.5;
-        Meter.Width = style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
-        Meter.Height = slim ? 14 : 18;
+        Meter.Width = companion ? 96 : style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
+        Meter.Height = companion ? 28 : slim ? 14 : 18;
 
         Color bg = (white, frosted) switch
         {

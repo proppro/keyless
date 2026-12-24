@@ -12,7 +12,7 @@ public enum DictationMode { Smart, Original, Structured }
 public enum Scene { General, Chat, Document, Editor }
 public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
 public enum AppTheme { Light, Dark }
-public enum CapsuleStyle { Porcelain01, Ribbon02, Frosted06, Slim08 }
+public enum CapsuleStyle { Porcelain01, Ribbon02, Frosted06, Slim08, Companion }
 public enum CapsuleColor { White, Black }
 
 public sealed record Preferences
@@ -40,6 +40,7 @@ public sealed record Preferences
     public bool OmitDictationPeriod { get; init; }
     public bool OmitChatPeriod { get; init; }
     public bool CompactMixedText { get; init; }
+    public bool PrepareInput { get; init; } = true;
     public string Device { get; init; } = "";
     public bool TechnicalTerms { get; init; } = true;
     public bool CleanSpeech { get; init; } = true;

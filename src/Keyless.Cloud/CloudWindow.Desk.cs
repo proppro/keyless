@@ -76,7 +76,11 @@ public partial class CloudWindow
 
     private void ToggleSidebar(object sender, RoutedEventArgs e)
     {
-        if (!Busy) Notify(SavePreferences(_prefs with { CompactSidebar = !_prefs.CompactSidebar }) ?? "");
+        if (Busy) return;
+        bool expand = Sidebar.Width == 56;
+        int width = _prefs.SidebarWidth;
+        if (expand && width is > 0 and <= 172) width = 0;
+        Notify(SavePreferences(_prefs with { CompactSidebar = !expand, SidebarWidth = width }) ?? "");
     }
 
     private void ToggleStats(object sender, RoutedEventArgs e) =>
@@ -87,16 +91,9 @@ public partial class CloudWindow
 
     private void SyncDeskOptions()
     {
+        PrepareOption.IsChecked = _prefs.PrepareInput;
         StatsOption.IsChecked = _prefs.CollectStats;
-        bool compact = _prefs.CompactSidebar;
         SizeSidebar();
-        SidebarGlyph.Data = Geometry.Parse("M3,1 H14 Q16,1 16,3 V12 Q16,14 14,14 H3 Q1,14 1,12 V3 Q1,1 3,1 Z M6,1 V14 " +
-            (compact ? "M9.5,5 L12,7.5 L9.5,10" : "M12,5 L9.5,7.5 L12,10"));
-        SidebarTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        SidebarButton.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-        string action = compact ? "展开侧栏" : "收起侧栏";
-        SidebarButton.ToolTip = action + "  Ctrl+B";
-        AutomationProperties.SetName(SidebarButton, action);
         CompactMotion.IsChecked = _prefs.ReduceMotion;
         StartWithNote.IsChecked = _prefs.StartExpanded;
         SyncAmbientTimer();

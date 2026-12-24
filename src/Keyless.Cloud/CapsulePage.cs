@@ -85,13 +85,16 @@ public partial class CloudWindow
         bool frosted = style == CapsuleStyle.Frosted06;
         bool slim = style == CapsuleStyle.Slim08;
 
-        double h = slim ? 28 : 38;
+        bool companion = style == CapsuleStyle.Companion;
+        PreviewFriend.Visibility = companion ? Visibility.Visible : Visibility.Collapsed;
+        PreviewCapDot.Visibility = companion ? Visibility.Collapsed : Visibility.Visible;
+        double h = companion ? 50 : slim ? 28 : 38;
         PreviewCapShell.Height = h;
         PreviewCapShell.CornerRadius = new CornerRadius(h / 2);
         PreviewCapRim.CornerRadius = new CornerRadius(Math.Max(4, h / 2 - 1));
         PreviewCapDot.Width = PreviewCapDot.Height = slim ? 6.5 : 7.5;
-        PreviewCapVisual.Width = style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
-        PreviewCapVisual.Height = slim ? 14 : 18;
+        PreviewCapVisual.Width = companion ? 96 : style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
+        PreviewCapVisual.Height = companion ? 28 : slim ? 14 : 18;
 
         Color bg = (white, frosted) switch
         {
@@ -127,6 +130,7 @@ public partial class CloudWindow
         if (CapColorWhiteBtn == null) return;
         StyleSwatch(CapColorWhiteBtn, _prefs.CapsuleTone == CapsuleColor.White);
         StyleSwatch(CapColorBlackBtn, _prefs.CapsuleTone == CapsuleColor.Black);
+        CapFriend.IsChecked = _prefs.Capsule == CapsuleStyle.Companion;
         CapStyle01Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Porcelain01;
         CapStyle02Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Ribbon02;
         CapStyle06Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Frosted06;

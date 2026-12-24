@@ -1,29 +1,33 @@
-﻿[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Local')]
 param(
-    [ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
-    [uri]$TimestampUrl,
+    [Parameter(ParameterSetName='Test', Mandatory)][switch]$VerifyOnly,
+    [Parameter(ParameterSetName='Cloud', Mandatory)][switch]$PrepareForSigning,
+    [Parameter(ParameterSetName='Local')][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
+    [Parameter(ParameterSetName='Local')][uri]$TimestampUrl,
     [string]$SignTool = 'signtool.exe'
 )
 $ErrorActionPreference = 'Stop'
+if ($PrepareForSigning -and ($env:GITHUB_ACTIONS -ne 'true' -or !$env:GITHUB_OUTPUT)) {
+    throw 'Cloud signing preparation requires the GitHub release workflow.'
+}
 if ($SigningThumbprint) {
     if (!$TimestampUrl -or !$TimestampUrl.IsAbsoluteUri -or $TimestampUrl.Scheme -notin 'http','https') {
         throw 'Signing requires an RFC 3161 timestamp URL.'
     }
     $certificate = Get-ChildItem -LiteralPath 'Cert:\CurrentUser\My' -CodeSigningCert |
         Where-Object { $_.Thumbprint -eq $SigningThumbprint }
-    if (!$certificate.HasPrivateKey -or $certificate.NotAfter -lt (Get-Date)) {
+    if (!$certificate -or $certificate.Subject -eq $certificate.Issuer -or !$certificate.HasPrivateKey -or $certificate.NotAfter -lt (Get-Date)) {
         throw 'Select a valid code-signing certificate with its private key.'
     }
     $SignTool = (Get-Command $SignTool -CommandType Application -ErrorAction Stop).Source
 } elseif ($TimestampUrl) {
     throw 'A timestamp URL requires a signing thumbprint.'
-} else {
-    Write-Warning 'Unsigned local build. For distribution supply -SigningThumbprint and -TimestampUrl.'
+} elseif (!$VerifyOnly -and !$PrepareForSigning) {
+    throw 'Signing required. Supply -SigningThumbprint and -TimestampUrl, or use -VerifyOnly for tests.'
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
 try {
-    $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
     $app = 'src/Keyless.Cloud'
     $probe = 'tools/Keyless.CloudProbe'
     $output = Join-Path $root 'artifacts/cloud'
@@ -44,7 +48,7 @@ try {
     # Verify both network-facing assemblies, including the endpoints embedded in UTF-16 constants.
     $assemblies = @('Keyless.dll','Keyless.Core.dll')
     foreach ($assembly in $assemblies) {
-        $bytes = [IO.File]::ReadAllBytes("$app/bin/Release/net10.0-windows/win-x64/$assembly")
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $root "$app/bin/Release/net10.0-windows/win-x64/$assembly"))
         $ascii = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
         if ($ascii -match 'api\.deepseek\.com|127\.0\.0\.1:8080|OpenAiSpeech|OnlinePolish|ReplayCapture|sherpa-onnx|onnxruntime') {
             throw "Unexpected provider or inference code in $assembly"
@@ -62,8 +66,8 @@ try {
         & $testExe --input
         if ($LASTEXITCODE) { throw 'Windows input checks failed.' }
     }
+    if ($VerifyOnly) { return }
     $kind = 'Portable'
-    $name = "Keyless v$version"
     $stage = Join-Path $run $kind
     $flags = @('-p:DebugType=None', '-p:DebugSymbols=false', '-p:PublishSingleFile=true',
         '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=false',
@@ -74,60 +78,15 @@ try {
     if ($LASTEXITCODE) { throw "Publish failed for $kind" }
     $exe = Join-Path $stage 'Keyless.exe'
     if (@(Get-ChildItem $stage -Force).Count -ne 1 -or !(Test-Path $exe)) { throw 'Expected a single executable.' }
+    if ($PrepareForSigning) {
+        "stage=$stage" >> $env:GITHUB_OUTPUT
+        return
+    }
     if ($SigningThumbprint) {
         & $SignTool sign /sha1 $SigningThumbprint /fd SHA256 /tr $TimestampUrl.AbsoluteUri /td SHA256 $exe
         if ($LASTEXITCODE) { throw "Signing failed: $kind" }
         & $SignTool verify /pa /all $exe
         if ($LASTEXITCODE) { throw "Signature check failed: $kind" }
-        $auth = Get-AuthenticodeSignature -LiteralPath $exe
-        if ($auth.Status -ne 'Valid' -or $auth.SignerCertificate.Thumbprint -ne $SigningThumbprint -or !$auth.TimeStamperCertificate) {
-            throw "Unexpected publisher or missing timestamp: $kind"
-        }
+        & "$PSScriptRoot/Complete-Package.ps1" -Stage $stage -SigningThumbprint $SigningThumbprint
     }
-    $check = Start-Process -WindowStyle Hidden -FilePath $exe -ArgumentList '--self-test' -PassThru
-    if (!$check.WaitForExit(45000) -or $check.ExitCode -ne 0) { throw "Package failed to start: $kind" }
-    if ($env:GITHUB_ACTIONS -eq 'true') {
-        # Fresh Windows runner, no API configuration. Measure first-run idle with the actual shell and tray.
-        $process = Start-Process -FilePath $exe -PassThru
-        try {
-            if (!$process.WaitForInputIdle(15000)) { throw 'Window did not become idle' }
-            Start-Sleep -Seconds 3
-            $process.Refresh()
-            if ($process.HasExited -or !$process.MainWindowHandle) { throw 'No main window' }
-            Write-Host ("Idle {0}: working set {1} bytes, private bytes {2}" -f $kind, $process.WorkingSet64, $process.PrivateMemorySize64)
-        } finally {
-            if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
-            $process.Dispose()
-        }
-    }
-    $licenses = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory
-    Copy-Item -LiteralPath 'licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt' -Destination $licenses
-    Copy-Item -LiteralPath 'docs/千问听写使用说明.txt' -Destination $stage
-    $zip = Join-Path $run "$name.zip"
-    # Standard Deflate keeps Explorer compatibility and the EXE file-backed.
-    # 7-Zip is available on hosted Windows runners, optional on developer PCs.
-    $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
-    if (Test-Path -LiteralPath $sevenZip -PathType Leaf) {
-        Push-Location $stage
-        try {
-            & $sevenZip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=3 -mcu=on -bso0 -bsp0 $zip '.\*'
-            if ($LASTEXITCODE) { throw 'ZIP compression failed.' }
-        } finally { Pop-Location }
-    } else {
-        [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
-    }
-    # Verify the ZIP exactly as a user receives it, including the Unicode instruction file.
-    $copy = Join-Path $run "extracted-$kind"
-    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $copy)
-    $allowed = @('Keyless.exe','千问听写使用说明.txt','licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt')
-    if (@(Get-ChildItem $copy -Recurse -File).Count -ne $allowed.Count) { throw 'Unexpected files in package.' }
-    foreach ($file in $allowed) {
-        if ((Get-FileHash -LiteralPath (Join-Path $copy $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $stage $file)).Hash) {
-            throw "Corrupt ZIP entry: $file"
-        }
-    }
-    $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host ("{0} EXE {1} bytes ZIP {2} bytes SHA256 {3}" -f $kind, (Get-Item $exe).Length, (Get-Item $zip).Length, $digest)
-    Move-Item -LiteralPath $zip -Destination (Join-Path $output "$name.zip") -Force
-    [IO.File]::WriteAllText((Join-Path $output "$name.zip.sha256"), "$digest  $name.zip" + [Environment]::NewLine, [Text.Encoding]::ASCII)
 } finally { Pop-Location }

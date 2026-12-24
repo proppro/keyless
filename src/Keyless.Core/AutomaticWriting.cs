@@ -27,15 +27,15 @@ public static partial class AutomaticWriting
     [GeneratedRegex(@"[，,；;。！？、](?!\d)")]
     private static partial Regex Boundary();
 
-    [GeneratedRegex(@"(?<=[。！？!?])(?=[^”’」』】])")]
-    private static partial Regex Sentence();
 
     public static string Apply(string input, Preferences prefs)
     {
         if (prefs.Mode == DictationMode.Original || input.Length is 0 or > 16000) return input;
         string text = input.Trim();
         // Preserve code, URLs, quoted passages and existing paragraphs.
-        if (text.AsSpan().ContainsAny("\r\n`“”「」\"") || text.Contains("://")) return text;
+        if (text.AsSpan().ContainsAny('\r', '\n') || text.Contains("```")) return text;
+        if (text.AsSpan().ContainsAny("`“”「」\"") || text.Contains("://"))
+            return prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
         if (prefs.SimplifySpeech)
         {
             var clean = text.AsSpan().ContainsAny('嗯', '呃') ? Hesitation().Replace(text, "$1") : text;
@@ -61,27 +61,49 @@ public static partial class AutomaticWriting
             var items = Numbered(text) ?? OrderedSteps(text) ?? ParallelItems(text);
             if (items != null) return items;
         }
-        if (!prefs.SplitParagraphs) return text;
-        int width = prefs.Mode == DictationMode.Structured ? 48 : 86;
-        if (text.Length < width) return text;
+        return prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
+    }
 
-        // Emit entire slices only where a paragraph actually breaks.
-        StringBuilder? output = null;
+    [GeneratedRegex(@"https?://[^\s，。；！？]+|\x60[^\x60]*\x60|“[^”]*”|「[^」]*」|""[^""]*""")]
+    private static partial Regex Literal();
+
+    [GeneratedRegex(@"还有(?:一个|就是|一点|个问题)|另外(?:一个|就是|一点|我|请|需要)?|然后(?:就是|我们|请|你|我|再|可以|需要)|接下来|最后(?:我|请|再|是)|关于(?:这个|那个)|除此之外|第二(?:点|个问题)|第三(?:点|个问题)|但是(?:现在|我|这个)|我还(?:希望|发现|想)|图[一二三四五六七八九十1-9](?:呢|是|就是|要|里面|我|中)")]
+    private static partial Regex Transition();
+
+    private static string Paragraphs(string text, Preferences prefs)
+    {
+        bool structured = prefs.Mode == DictationMode.Structured;
+        int target = structured ? 42 : 78;
+        if (text.Length < target) return text;
+        var masked = Literal().Replace(text, m => new string('·', m.Length));
+        var topics = Transition().Matches(masked).Select(m => m.Index).ToHashSet();
+        var output = new StringBuilder(text.Length + 32);
         int start = 0;
-        var boundaries = Sentence().EnumerateMatches(text);
-        int line = 0;
-        while (line < text.Length)
+        while (text.Length - start > target)
         {
-            int end = boundaries.MoveNext() ? boundaries.Current.Index : text.Length;
-            if (end - start > width && line - start >= width / 3)
+            int cut = -1, best = int.MinValue;
+            for (int i = start + (structured ? 12 : 23); i <= text.Length - 6; i++)
             {
-                output ??= new StringBuilder(text.Length + 32);
-                output.Append(text, start, line - start).Append("\n\n");
-                start = line;
+                bool topic = topics.Contains(i);
+                bool end = masked[i - 1] is '。' or '！' or '？' or '!' or '?' or '；' or ';';
+                bool comma = masked[i - 1] is '，' or ',' && !char.IsDigit(masked[i]);
+                if (!topic && !end && !comma) continue;
+                int score = (topic ? 38 : end ? 28 : 0) - Math.Abs(i - start - target);
+                if (score > best) { best = score; cut = i; }
+                if (i - start > target + 30) break;
             }
-            line = end;
+            if (cut < 0) break; // Never split a word or a protected literal just to fill a line.
+            char last = text[cut - 1];
+            bool replace = last is '，' or ',';
+            output.Append(text, start, cut - start - (replace ? 1 : 0));
+            if (replace || last is '”' or '」' || !char.IsPunctuation(last) && !char.IsWhiteSpace(last)) output.Append('。');
+            output.Append("\n\n");
+            start = cut;
         }
-        return output == null ? text : output.Append(text.AsSpan(start)).ToString();
+        output.Append(text.AsSpan(start));
+        if (start != 0 && !prefs.OmitDictationPeriod && !prefs.OmitChatPeriod && masked[^1] is >= '一' and <= '鿿')
+            output.Append('。');
+        return output.ToString();
     }
 
     private static string Body(string text, MatchCollection markers, int i)
