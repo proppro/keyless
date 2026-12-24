@@ -1,5 +1,25 @@
 # Windows 发行签名
 
+## Microsoft Store 渠道
+
+若需要避免 SmartScreen 下载信誉提示，请使用 [Microsoft Store 分发的 MSIX](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)。该渠道与 GitHub 签名 ZIP 独立，不能用商店提交文件替代便携包。
+
+使用 Windows、PowerShell 7.4 或更新版本、项目指定的 .NET SDK 和 Windows SDK 的 MakeAppx.exe。以下命令只验证包结构并清除临时文件。
+
+```powershell
+./scripts/New-StoreSubmission.ps1 -CheckOnly -MakeAppx $sdkPath
+```
+
+在 [Partner Center](https://partner.microsoft.com/dashboard) 完成开发者注册和应用名称预留后，从产品标识页获取 Identity Name、Publisher 和 PublisherDisplayName。生成的 .msixupload 仅交给 Partner Center，不能直接安装或发布给用户。
+
+```powershell
+./scripts/New-StoreSubmission.ps1 -IdentityName $name -Publisher $publisher -PublisherDisplayName $displayName -MakeAppx $sdkPath
+```
+
+提交前按[商店检查清单](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist)准备隐私政策、麦克风与云端处理说明，以及 WPF 桌面进程使用 runFullTrust 的理由。先通过商店测试分发验证麦克风、全局快捷键、跨应用插入、配置迁移和更新。SDK 打包成功不代表已获商店批准。
+
+## GitHub 便携包
+
 版本标签会自动触发签名、打包、上传和下载回验。缺少签名配置时工作流失败，不能把仅源码版本标为已交付。
 
 补传当前版本时，在 main 上运行 Release Windows Portable。需为该仓库的 main 分支另行配置受信任的 OIDC 发布身份并保护分支。工作流会检查当前版本的程序源码与对应标签一致，保留原标签并给已有发行版补包。已有同名文件时只做比对，不会覆盖。完成下载回验后才更新发行说明。
