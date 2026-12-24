@@ -21,7 +21,7 @@
 ![Version](https://img.shields.io/badge/Version-v0.1.19-18181B?style=flat-square)
 
 <p align="center">
-  <a href="https://github.com/proppro/keyless/releases/latest"><strong>Keyless v0.1.19 · 源码发行版</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip"><strong>下载 Keyless v0.1.19 · Windows x64 ZIP</strong></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://github.com/proppro/keyless/releases">更新日志</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -63,7 +63,7 @@
 
 ## 快速开始
 
-1. **获取程序** — [v0.1.19](https://github.com/proppro/keyless/releases/tag/v0.1.19) 目前仅提供源码。Windows 便携包需通过可信代码签名校验后发布。
+1. **获取程序** — 下载 [Keyless.v0.1.19.zip](https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip)，解压后运行 `Keyless.exe`。本版与 v0.1.18 一样未签名，可能出现 SmartScreen 提示。[发行说明](https://github.com/proppro/keyless/releases/tag/v0.1.19)提供 ZIP 的 SHA-256 校验值。
 2. **连接语音** — 在「设置 → 模型 → 识别模型 → 豆包」填写[语音 API Key](https://console.volcengine.com/speech/new/setting/apikeys)，开通 Seed-ASR 2.0 小时版。保存后优先使用豆包，已有千问配置也可保留。使用千问时，在「设置 → 模型 → 识别模型 → 千问」中填入[阿里云百炼（北京地域）API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID，完成连接即可听写。
 3. **可选增强** — 可单独在「设置 → 模型 → 整理模型 → 豆包」配置火山方舟 API Key 和文字模型 ID。侧栏的「识别」「整理」两行可分别切换服务，也支持仅用本地规则整理。
 4. **ChatGPT** — 在「设置 → 模型 → 整理模型 → ChatGPT」授权已有 ChatGPT 套餐，解锁智能纠错、深度排版与个人记忆（无需 OpenAI API Key）。
