@@ -2,20 +2,25 @@ name: Release Windows Portable
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: keyless-signed-release
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/verify-windows.yml
     with:
-      release: ${{ vars.KEYLESS_PUBLISHER_SUBJECT != '' }}
+      release: true
   publish:
-    if: vars.KEYLESS_PUBLISHER_SUBJECT != ''
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,14 +41,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
           version=$(python3 -c 'import xml.etree.ElementTree as et; print(et.parse("Directory.Build.props").findtext("PropertyGroup/Version"))')
-          [[ "$tag" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == "$tag" ]]
           cp "docs/releases/$tag.md" release.md
           cd dist
           file="Keyless $tag.zip"
           sha256sum --check --strict "$file.sha256"
           unzip -tq "$file"
-          gh release create "$tag" "${file}#${file}" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
-            --title "Keyless $tag" --notes-file ../release.md
+          asset="Keyless.$tag.zip"
+          mv "$file" "$asset"
+          export GH_REPO="$GITHUB_REPOSITORY"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --title "Keyless $tag" --notes-file ../release.md
+          fi
+          lookup() {
+            gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+              --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | select(.name == \"$asset\") | .url"
+          }
+          url=$(lookup)
+          if [[ -z "$url" ]]; then
+            gh release upload "$tag" "$asset#Keyless $tag.zip"
+            url=$(lookup)
+          fi
+          [[ "$url" == "https://api.github.com/repos/$GH_REPO/releases/assets/"* ]]
+          gh api -H 'Accept: application/octet-stream' "$url" > downloaded.zip
+          cmp "$asset" downloaded.zip
+          gh release edit "$tag" --draft=false --latest --title "Keyless $tag" --notes-file ../release.md

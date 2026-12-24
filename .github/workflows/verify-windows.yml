@@ -21,6 +21,28 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check release identity and tagged program sources
+        if: inputs.release
+        shell: pwsh
+        env:
+          SUBJECT: ${{ vars.KEYLESS_PUBLISHER_SUBJECT }}
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          ENDPOINT: ${{ vars.KEYLESS_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.KEYLESS_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.KEYLESS_SIGNING_PROFILE }}
+        run: |
+          foreach ($name in 'SUBJECT','CLIENT','TENANT','SUBSCRIPTION','ENDPOINT','ACCOUNT','PROFILE') {
+            if (![Environment]::GetEnvironmentVariable($name)) { throw "Missing signing setting $name. See docs/signing.md." }
+          }
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
+          $tag = "refs/tags/v$version"
+          if ($env:GITHUB_REF -notin @($tag, 'refs/heads/main')) { throw 'Unexpected release ref.' }
+          git diff --exit-code $tag HEAD -- src Directory.Build.props Directory.Build.targets Directory.Packages.props global.json NuGet.config
+          if ($LASTEXITCODE) { throw 'Application sources must match the release tag.' }
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
