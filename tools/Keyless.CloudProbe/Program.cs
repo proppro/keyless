@@ -945,10 +945,14 @@ internal static class UiChecks
             window.Width = size.Width;
             window.Height = size.Height;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var expectedSidebar = size.Width == 800 ? 180 : 212;
-            Require(Math.Abs(window.Sidebar.ActualWidth - expectedSidebar) < 2, $"Sidebar changed at {size}");
+            // Hosted Windows desktops may constrain the requested size to their virtual display.
+            window.UpdateLayout();
+            var actual = window.RenderSize;
+            var expectedSidebar = Math.Clamp(Math.Round(actual.Width * 212 / 1080), 180, 212);
+            Require(Math.Abs(window.Sidebar.ActualWidth - expectedSidebar) < 2,
+                $"Sidebar {window.Sidebar.ActualWidth}, expected {expectedSidebar} at {actual} (requested {size})");
             Require(Measure().SequenceEqual(baseline), $"Text scale changed at {size}");
-            if (size.Width >= original.Width && size.Height >= original.Height)
+            if (actual.Width >= 1080 && actual.Height >= 720 && original.Width >= 1080 && original.Height >= 720 || actual == original)
                 Require(window.SettingsContent.RenderSize == settings, $"Dialog changed at {size}");
         }
         window.SettingsHost!.Close();
