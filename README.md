@@ -12,10 +12,10 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 ![Native .NET 10 WPF](https://img.shields.io/badge/Native-.NET%2010%20%2F%20WPF-27272A?style=flat-square)
-![Release v0.1.19](https://img.shields.io/badge/Release-v0.1.19-18181B?style=flat-square)
+![Release v0.1.20](https://img.shields.io/badge/Release-v0.1.20-18181B?style=flat-square)
 
 <p>
-  <a href="https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip"><strong>Download v0.1.19 (Windows x64)</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/download/v0.1.20/Keyless.v0.1.20.zip"><strong>Download v0.1.20 (Windows x64)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/proppro/keyless/releases">Changelog</a>
   &nbsp;·&nbsp;
@@ -59,7 +59,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ## Quick Start
 
-1. **Download & Run** — Grab [Keyless.v0.1.19.zip](https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build. See [v0.1.19 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.19) for the SHA-256 checksum and SmartScreen note.)*
+1. **Download & Run** — Grab [Keyless.v0.1.20.zip](https://github.com/proppro/keyless/releases/download/v0.1.20/Keyless.v0.1.20.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build. See [v0.1.20 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.20) for the SHA-256 checksum and SmartScreen note.)*
 2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID). Keyless checks the Doubao speech key before switching. Qwen uses `qwen-audio-3.1-asr-flash-streaming`.
 3. **Optional Polish & Usage** — Configure **Doubao Seed** (Volcengine Ark), authorize an existing **ChatGPT** plan (no OpenAI API key needed), or stay on built-in **Local Rules**.
 
