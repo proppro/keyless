@@ -3,9 +3,9 @@
 <p><strong>English</strong> &nbsp;·&nbsp; <a href="README_ZH.md">简体中文</a></p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/logo-light.svg" />
-  <img src="docs/images/logo-light.svg" alt="Keyless" width="60" height="60" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-light.svg" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-light.svg" alt="Keyless" width="60" height="60" />
 </picture>
 
 # Keyless
@@ -27,9 +27,9 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/preview-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/preview-light.png" />
-  <img src="docs/images/preview-light.png" alt="Keyless v0.1.19 Workspace" width="100%" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" alt="Keyless v0.1.19 Workspace" width="100%" />
 </picture>
 
 <sub>Warm Paper Light &amp; Obsidian Dark · Auto-adapts to your GitHub theme</sub>
@@ -42,8 +42,8 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 <summary>Preview both Light &amp; Dark themes</summary>
 
 <p align="center">
-  <img src="docs/images/preview-light.png" width="430" alt="Keyless Light Theme" />
-  <img src="docs/images/preview-dark.png" width="430" alt="Keyless Dark Theme" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" width="430" alt="Keyless Light Theme" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-dark.png" width="430" alt="Keyless Dark Theme" />
 </p>
 
 </details>
@@ -57,20 +57,20 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 - **Local Stats & Live Usage** — Yearly dictation heatmap, word count, WPM, hours saved, plus live **Codex** quota and optional **Volcengine** monthly billing overview.
 
 <p align="center">
-  <img src="docs/images/preview-profile.png" width="430" alt="8 Companions and Accessories" />
-  <img src="docs/images/preview-capsule.png" width="430" alt="Floating Voice Capsule Studio" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-profile.png" width="430" alt="8 Companions and Accessories" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-capsule.png" width="430" alt="Floating Voice Capsule Studio" />
 </p>
 
 <p align="center">
-  <img src="docs/images/preview-models.png" width="430" alt="Multi-Model Configuration" />
-  <img src="docs/images/preview-usage.png" width="430" alt="Live Codex Quota and Doubao Billing" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-models.png" width="430" alt="Multi-Model Configuration" />
+  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-usage.png" width="430" alt="Live Codex Quota and Doubao Billing" />
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/preview-stats-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/preview-stats.png" />
-    <img src="docs/images/preview-stats.png" width="100%" alt="Local Dictation Statistics and Yearly Calendar" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats.png" />
+    <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats.png" width="100%" alt="Local Dictation Statistics and Yearly Calendar" />
   </picture>
 </p>
 
