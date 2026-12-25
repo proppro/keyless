@@ -2,11 +2,7 @@
 
 <p><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong></p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-light.svg" />
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/logo-light.svg" alt="Keyless" width="60" height="60" />
-</picture>
+<img src="docs/images/logo.png" alt="Keyless" width="60" height="60" />
 
 # Keyless
 
@@ -26,25 +22,18 @@
   <a href="docs/千问听写使用说明.txt">使用说明</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" />
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" alt="Keyless v0.1.19 暖纸与暗黑主界面" width="100%" />
-</picture>
+![Keyless 暖纸桌面主界面](docs/images/preview-light.png)
 
-<sub>暖纸浅色 / 黑曜石深色 · 随 GitHub 主题自动切换</sub>
+<sub>暖纸桌面工作台 · 侧栏模型切换、实时用量与毛绒伙伴</sub>
 
 </div>
 
 <br />
 
 <details>
-<summary>查看浅色 / 深色双主题对比</summary>
+<summary>查看深色主题预览</summary>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-light.png" width="430" alt="Keyless 浅色主题" />
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-dark.png" width="430" alt="Keyless 深色主题" />
-</p>
+![Keyless 深色主题](docs/images/preview-dark.png)
 
 </details>
 
@@ -57,22 +46,16 @@
 - **本机统计与实时用量** — 侧栏陶土热力图 + 年度听写日历，实时同步本机 **Codex 剩余额度** 与可选 **豆包本月账单**。
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-profile.png" width="430" alt="8 款毛绒伙伴与配饰选择" />
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-capsule.png" width="430" alt="伙伴与 5 种悬浮录音胶囊" />
+  <img src="docs/images/preview-profile.png" width="430" alt="8 款毛绒伙伴与配饰选择" />
+  <img src="docs/images/preview-capsule.png" width="430" alt="伙伴与 5 种悬浮录音胶囊" />
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-models.png" width="430" alt="豆包与千问识别模型配置" />
-  <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-usage.png" width="430" alt="Codex 剩余额度与豆包账单" />
+  <img src="docs/images/preview-models.png" width="430" alt="豆包与千问识别模型配置" />
+  <img src="docs/images/preview-usage.png" width="430" alt="Codex 剩余额度与豆包账单" />
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats.png" />
-    <img src="https://raw.githubusercontent.com/proppro/keyless/main/docs/images/preview-stats.png" width="100%" alt="本机听写统计与年度日历" />
-  </picture>
-</p>
+![本机听写统计与年度日历](docs/images/preview-stats.png)
 
 ## 快速开始
 
