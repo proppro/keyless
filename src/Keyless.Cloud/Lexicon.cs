@@ -170,7 +170,7 @@ public partial class CloudWindow
                 IsReadOnly = true,
                 Foreground = (Brush)FindResource(mine ? "PrimaryFgBrush" : "InkBrush"),
                 FontFamily = (FontFamily)FindResource("UiFace"),
-                FontSize = 13,
+                FontSize = (double)FindResource("UiEditorSize"),
                 TextWrapping = TextWrapping.Wrap,
                 Text = text
             }
@@ -197,7 +197,7 @@ public partial class CloudWindow
         panel.Children.Add(new TextBlock
         {
             Text = $"建议记住 · {items.Length} 项",
-            FontSize = 12,
+            FontSize = (double)FindResource("UiBodySize"),
             FontWeight = FontWeights.SemiBold,
             Foreground = (Brush)FindResource("InkBrush"),
             Margin = new Thickness(0, 0, 0, 6)
@@ -216,7 +216,7 @@ public partial class CloudWindow
                 {
                     Text = $"{note.Label}   {note.Description}" + (old == null ? "" : $"（替换「{old.Value}」）"),
                     TextWrapping = TextWrapping.Wrap,
-                    FontSize = 12.5,
+                    FontSize = (double)FindResource("UiLabelSize"),
                     Foreground = (Brush)FindResource("InkBrush"),
                     MaxWidth = 335
                 }
@@ -231,7 +231,7 @@ public partial class CloudWindow
             Style = (Style)FindResource("AuraPrimary"),
             Height = 28,
             Padding = new Thickness(14, 0, 14, 0),
-            FontSize = 12
+            FontSize = (double)FindResource("UiBodySize")
         };
         saveBtn.Click += (_, _) =>
         {
@@ -246,7 +246,7 @@ public partial class CloudWindow
             }
             catch { Notify("保存失败（最多 500 条）"); }
         };
-        var ignoreBtn = new Button { Content = "忽略", Height = 28, Padding = new Thickness(10, 0, 10, 0), FontSize = 12, Margin = new Thickness(6, 0, 0, 0) };
+        var ignoreBtn = new Button { Content = "忽略", Height = 28, Padding = new Thickness(10, 0, 10, 0), FontSize = (double)FindResource("UiBodySize"), Margin = new Thickness(6, 0, 0, 0) };
         ignoreBtn.Click += (_, _) => ChatMessages.Children.Remove(card);
         actions.Children.Add(saveBtn);
         actions.Children.Add(ignoreBtn);
@@ -421,7 +421,7 @@ public partial class CloudWindow
             {
                 Text = "在上方添加词条，或在「对话训练」中教我常用词与习惯。",
                 Foreground = (Brush)FindResource("MutedBrush"),
-                FontSize = 12.5,
+                FontSize = (double)FindResource("UiLabelSize"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 44, 0, 0)
             });
@@ -536,7 +536,7 @@ public partial class CloudWindow
         leftPanel.Children.Add(new TextBlock
         {
             Text = mainText,
-            FontSize = 13,
+            FontSize = (double)FindResource("UiEditorSize"),
             Foreground = (Brush)FindResource("InkBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,

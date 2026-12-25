@@ -11,7 +11,7 @@ public enum DictationKey { RightControl, F8, Mouse4, Mouse5 }
 public enum DictationMode { Smart, Original, Structured }
 public enum Scene { General, Chat, Document, Editor }
 public enum SentenceEnd { Default, KeepPeriod, OmitPeriod }
-public enum AppTheme { Light, Dark }
+public enum AppTheme { Light, Dark, Warm }
 public enum CapsuleStyle { Porcelain01, Ribbon02, Frosted06, Slim08, Companion }
 public enum CapsuleColor { White, Black }
 

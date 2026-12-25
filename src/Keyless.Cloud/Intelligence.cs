@@ -213,7 +213,7 @@ public partial class CloudWindow
         textStack.Children.Add(new TextBlock
         {
             Text = string.IsNullOrEmpty(acc.Email) ? "ChatGPT 账户" : acc.Email,
-            FontSize = 12.5,
+            FontSize = (double)FindResource("UiLabelSize"),
             FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
             Foreground = (Brush)FindResource("InkBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -280,7 +280,7 @@ public partial class CloudWindow
             {
                 Text = model,
                 FontFamily = (FontFamily)FindResource("MonoFace"),
-                FontSize = 12.5,
+                FontSize = (double)FindResource("UiLabelSize"),
                 FontWeight = chosen ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = (Brush)FindResource(chosen ? "InkBrush" : "Ink2Brush"),
                 VerticalAlignment = VerticalAlignment.Center,

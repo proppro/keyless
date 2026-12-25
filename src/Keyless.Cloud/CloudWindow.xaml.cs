@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Keyless.App.Audio;
 using Keyless.App.Native;
@@ -47,6 +48,9 @@ public partial class CloudWindow : Window
         Func<DoubaoSpeech, CancellationToken, Task>? verifySeed = null)
     {
         InitializeComponent();
+        // WPF often chooses a 16 px ICO frame. Use the largest frame for the in-app mark.
+        BrandMark.Source = Icon is BitmapFrame { Decoder: { } decoder }
+            ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
         WindowBody.Children.Remove(DialogSurface);
         WindowBody.SizeChanged += (_, _) => CenterSettings();
         LocationChanged += (_, _) => CenterSettings();
@@ -234,11 +238,13 @@ public partial class CloudWindow : Window
         }
     }
 
+    private AppTheme _dayTheme = AppTheme.Light;
+
     internal void ApplyTheme(AppTheme theme)
     {
         bool dark = theme == AppTheme.Dark;
-        string targetUri = dark ? "pack://application:,,,/Keyless;component/ThemeDark.xaml"
-            : "pack://application:,,,/Keyless;component/ThemeLight.xaml";
+        if (!dark) _dayTheme = theme;
+        string targetUri = $"pack://application:,,,/Keyless;component/Theme{theme}.xaml";
         var dictionaries = Application.Current?.Resources.MergedDictionaries;
         if (dictionaries != null)
         {
@@ -246,6 +252,7 @@ public partial class CloudWindow : Window
             {
                 var src = dictionaries[i].Source?.OriginalString ?? "";
                 if (src.Contains("ThemeLight.xaml", StringComparison.OrdinalIgnoreCase) ||
+                    src.Contains("ThemeWarm.xaml", StringComparison.OrdinalIgnoreCase) ||
                     src.Contains("ThemeDark.xaml", StringComparison.OrdinalIgnoreCase))
                 {
                     dictionaries.RemoveAt(i);
@@ -267,9 +274,15 @@ public partial class CloudWindow : Window
 
     private void ToggleThemeClick(object sender, RoutedEventArgs e)
     {
-        var next = _prefs.Theme == AppTheme.Light ? AppTheme.Dark : AppTheme.Light;
-        ApplyTheme(next);
-        Notify(SavePreferences(_prefs with { Theme = next }) ?? "");
+        SetTheme(_prefs.Theme == AppTheme.Dark ? _dayTheme : AppTheme.Dark);
+    }
+
+    private void SetTheme(AppTheme next)
+    {
+        if (next == _prefs.Theme) return;
+        var error = SavePreferences(_prefs with { Theme = next });
+        if (error == null) ApplyTheme(next);
+        Notify(error ?? "");
     }
 
     private void NavClick(object sender, RoutedEventArgs e)

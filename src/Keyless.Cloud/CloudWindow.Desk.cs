@@ -61,7 +61,7 @@ public partial class CloudWindow
 
     private void ChooseTheme(object sender, RoutedEventArgs e)
     {
-        if ((sender == Night) != (_prefs.Theme == AppTheme.Dark)) ToggleThemeClick(sender, e);
+        SetTheme(sender == Night ? AppTheme.Dark : sender == Warm ? AppTheme.Warm : AppTheme.Light);
     }
 
     private void RuleClick(object sender, RoutedEventArgs e) =>
@@ -99,7 +99,8 @@ public partial class CloudWindow
         SyncAmbientTimer();
         SyncTrigger();
         Day.IsChecked = _prefs.Theme == AppTheme.Light;
-        Night.IsChecked = !Day.IsChecked;
+        Warm.IsChecked = _prefs.Theme == AppTheme.Warm;
+        Night.IsChecked = _prefs.Theme == AppTheme.Dark;
         ModeLabel.Text = _prefs.Mode switch
         {
             DictationMode.Original => "原文",

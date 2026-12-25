@@ -57,15 +57,6 @@ public partial class CloudWindow
         };
         active.IsChecked = true;
         SettingsHeading.Text = AutomationProperties.GetName(active);
-        SectionIntro.Text = active.Tag switch
-        {
-            "Input" => "设置听写结束后的输入方式和整理规则。",
-            "Profile" => "头像和名称仅在这台电脑上显示。",
-            "Device" => "选择录音设备和听写快捷键。",
-            "Appearance" => "调整界面主题和动画效果。",
-            "Privacy" => "管理本机保存的数据。",
-            _ => ""
-        };
     }
 
     internal void OpenSettings(string tab)
@@ -118,7 +109,6 @@ public partial class CloudWindow
         if (tab is "Usage" or "Doubao") FillProviderFields();
         if (tab == "Usage" && _shell && _useDevice) _ = SyncUsageAsync();
         if (tab != "Usage") CloseBillingForm();
-        SectionIntro.Visibility = tab is "Doubao" or "Plan" or "Speech" or "Rules" or "Usage" ? Visibility.Collapsed : Visibility.Visible;
         if (tab == "Device") RefreshDevices(null, EventArgs.Empty);
         SelectCurrentTab();
         SettingsPane.ScrollToTop();

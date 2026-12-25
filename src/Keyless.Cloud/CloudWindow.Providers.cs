@@ -207,12 +207,14 @@ public partial class CloudWindow
         LocalState.IsChecked = EditorAI == null;
         PoolAsrIcon.Source = _speech is DoubaoSpeech ? AsrBrand.Source : QwenBrand.Source;
         PoolAsrIcon.Visibility = _speech == null ? Visibility.Collapsed : Visibility.Visible;
-        PoolAsrName.Text = _speech switch { DoubaoSpeech => "豆包 ASR", null => "选择模型", _ => "千问" };
+        PoolAsrName.Text = _speech switch { DoubaoSpeech => "豆包", null => "选择", _ => "千问" };
         if (GPTState.IsChecked == true) PoolTextIcon.SetResourceReference(Image.SourceProperty, "GptLogo");
         else PoolTextIcon.Source = AsrBrand.Source;
         PoolTextIcon.Visibility = EditorAI == null ? Visibility.Collapsed : Visibility.Visible;
         LocalRuleIcon.Visibility = EditorAI == null ? Visibility.Visible : Visibility.Collapsed;
-        PoolTextName.Text = _seedEditor != null ? "豆包 Seed" : EditorAI == null ? "本地规则" : "ChatGPT";
+        PoolTextName.Text = _seedEditor != null ? "豆包" : EditorAI == null ? "本地" : "ChatGPT";
+        PoolAsr.ToolTip = _speech switch { DoubaoSpeech => "豆包 ASR 2.0", null => "选择识别模型", _ => "千问 3.1 Flash" };
+        PoolText.ToolTip = _seedEditor != null ? "豆包 Seed" : EditorAI == null ? "本地规则" : "ChatGPT";
         WordCount.Text = _prefs.Words.Length.ToString("N0");
         MemoryCount.Text = (_ai?.Memory.Notes.Length ?? 0).ToString("N0");
         var u = _usage.Month == Month ? _usage : new Usage(Month);
@@ -241,7 +243,7 @@ public partial class CloudWindow
             var day = today.AddDays(i - 31);
             var chars = stats?[day].Characters ?? 0;
             var cell = (Border)Heat.Children[i];
-            cell.SetResourceReference(Border.BackgroundProperty, chars == 0 ? "WellBrush" : "ClayBrush");
+            cell.SetResourceReference(Border.BackgroundProperty, chars == 0 ? "WellBrush" : "MeterBrush");
             cell.Opacity = chars == 0 ? 1 : Math.Clamp(.28 + chars / 1200d, .28, 1);
             cell.ToolTip = $"{day:MM-dd} · {chars:N0} 字";
         }

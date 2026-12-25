@@ -71,5 +71,7 @@
   <SolidColorBrush x:Key="NavIconBrush" Color="#A6A6AA"/>
   <SolidColorBrush x:Key="ShadeBrush" Color="#87000000"/>
   <SolidColorBrush x:Key="SettingSurface" Color="#171719"/>
-  <SolidColorBrush x:Key="ClayBrush" Color="#EA9565"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#EA9565"/>
+  <SolidColorBrush x:Key="MeterBrush" Color="#EA9565"/>
+  <SolidColorBrush x:Key="SecondaryTrackBrush" Color="#84B6A1"/>
 </ResourceDictionary>

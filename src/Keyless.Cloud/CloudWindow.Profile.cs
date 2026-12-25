@@ -109,7 +109,7 @@ public partial class CloudWindow
 
         void MarkChoice(Border ring, bool selected)
         {
-            if (selected) ring.SetResourceReference(Border.BorderBrushProperty, "ClayBrush");
+            if (selected) ring.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             else ring.BorderBrush = Brushes.Transparent;
         }
     }

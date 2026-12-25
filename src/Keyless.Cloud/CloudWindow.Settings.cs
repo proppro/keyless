@@ -167,10 +167,9 @@ public partial class CloudWindow
         // Keep the seven input options visible even at the minimum desktop size.
         bool compact = host.Height - 2 * ShadowInset < 540;
         SettingsBody.Margin = compact ? new Thickness(22, 22, 34, 0) : new Thickness(38, 32, 34, 0);
-        SectionIntro.Margin = new Thickness(0, 0, 0, compact ? 12 : 22);
-        RulesHeading.Margin = compact ? new Thickness(0, 12, 0, 6) : new Thickness(0, 22, 0, 10);
-        DirectMode.Height = PasteMode.Height = CommandMode.Height = compact ? 47 : 54;
-        StartWithNote.Height = CleanOption.Height = GroupOption.Height = SplitOption.Height = compact ? 38 : 45;
+        RulesHeading.Margin = compact ? new Thickness(0, 12, 0, 6) : new Thickness(0, 18, 0, 8);
+        DirectMode.Height = PasteMode.Height = CommandMode.Height = StartWithNote.Height =
+            CleanOption.Height = GroupOption.Height = SplitOption.Height = compact ? 34 : 38;
         var topLeft = WindowBody.PointToScreen(new Point((width - host.Width) / 2, (height - host.Height) / 2));
         var handle = new WindowInteropHelper(host).Handle;
         if (handle == 0)

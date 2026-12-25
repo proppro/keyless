@@ -1,36 +1,39 @@
-# Rebuild the original Keyless application mark from four geometric strokes.
+# Render the Keyless closing quotes and insertion caret at native Windows icon sizes.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName PresentationCore, WindowsBase
 $root = Split-Path $PSScriptRoot -Parent
 $assets = Join-Path $root 'src/Keyless.App/Assets'
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
 $sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
 $images = @()
+$quote = [Windows.Media.Geometry]::Parse('M86,109 H137 Q141,109 141,113 V167 C141,199 121,224 86,232 Q82,233 82,229 V212 Q82,209 86,208 C103,202 111,189 111,172 H86 Q82,172 82,168 V113 Q82,109 86,109 Z')
+$paper = [Windows.Media.LinearGradientBrush]::new([Windows.Media.Color]'#FAF7EE', [Windows.Media.Color]'#F2EDE1', 74)
+$edge = [Windows.Media.Pen]::new([Windows.Media.Brush]'#DFDBD1', 3)
+$ink = [Windows.Media.Brush]'#202020'
 foreach ($n in $sizes) {
-    $bitmap = [System.Drawing.Bitmap]::new($n, $n)
-    $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
-    $canvas.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $canvas.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
-    $canvas.ScaleTransform(($n/100),($n/100))
-    $shape = [System.Drawing.Drawing2D.GraphicsPath]::new()
-    $shape.AddArc(1,1,46,46,180,90)
-    $shape.AddArc(53,1,46,46,270,90)
-    $shape.AddArc(53,53,46,46,0,90)
-    $shape.AddArc(1,53,46,46,90,90)
-    $shape.CloseFigure()
-    $ink = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#111111'))
-    $dot = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
-    $canvas.FillPath($ink, $shape)
-    $pen = [System.Drawing.Pen]::new([System.Drawing.Color]::White, 10)
-    $pen.StartCap = $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $canvas.DrawLine($pen, 22, 44, 22, 57)
-    $canvas.DrawLine($pen, 41, 25, 41, 75)
-    $canvas.DrawLine($pen, 60, 36, 60, 63)
-    $canvas.FillEllipse($dot, 73, 54, 12, 12)
-    $stream = [System.IO.MemoryStream]::new()
-    $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-    $images += ,$stream.ToArray()
-    foreach ($item in @($stream, $pen, $dot, $ink, $shape, $canvas, $bitmap)) { $item.Dispose() }
+    $visual = [Windows.Media.DrawingVisual]::new()
+    $dc = $visual.RenderOpen()
+    $dc.PushTransform([Windows.Media.ScaleTransform]::new($n/340, $n/340))
+    $dc.DrawRoundedRectangle($paper, $edge, [Windows.Rect]::new(2,2,336,336), 82, 82)
+    $dc.DrawGeometry($ink, $null, $quote)
+    $dc.PushTransform([Windows.Media.TranslateTransform]::new(77, 0))
+    $dc.DrawGeometry($ink, $null, $quote)
+    $dc.Pop()
+    # Keep the narrow cursor legible even at 16 px.
+    $width = [Math]::Max(10.5, 340.0/$n)
+    $left = [Math]::Round(249.5*$n/340)*340/$n
+    $dc.DrawRoundedRectangle($ink, $null, [Windows.Rect]::new($left,108,$width,124), $width/2, $width/2)
+    $dc.Pop()
+    $dc.Close()
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($n, $n, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap.Render($visual)
+    $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+    $stream = [IO.MemoryStream]::new()
+    try {
+        $encoder.Save($stream)
+        $images += ,$stream.ToArray()
+    } finally { $stream.Dispose() }
 }
 $writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create((Join-Path $assets 'Keyless.ico')))
 try {

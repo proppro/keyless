@@ -1,10 +1,17 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="/Keyless;component/Theme.xaml"/>
   </ResourceDictionary.MergedDictionaries>
 
-  <FontFamily x:Key="UiFace">Segoe UI Variable Text, Segoe UI, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
+  <!-- Shared type scale in device-independent pixels, independent of window width. -->
+  <sys:Double x:Key="UiCaptionSize">10</sys:Double>
+  <sys:Double x:Key="UiBodySize">10.5</sys:Double>
+  <sys:Double x:Key="UiLabelSize">11</sys:Double>
+  <sys:Double x:Key="UiEditorSize">12</sys:Double>
+  <sys:Double x:Key="UiHeadingSize">15</sys:Double>
+  <FontFamily x:Key="UiFace">Segoe UI, Noto Sans SC, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
   <FontFamily x:Key="MonoFace">Cascadia Mono, Consolas, Microsoft YaHei UI, Microsoft YaHei</FontFamily>
 
   <!-- Aura Glass 02 Window Base -->
@@ -12,7 +19,7 @@
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
     <Setter Property="Background" Value="{DynamicResource BgSolidBrush}"/>
     <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="UseLayoutRounding" Value="True"/>
     <Setter Property="SnapsToDevicePixels" Value="True"/>
     <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
@@ -59,7 +66,7 @@
     <Setter Property="MinWidth" Value="26"/>
     <Setter Property="Padding" Value="10,0"/>
     <Setter Property="FontFamily" Value="{StaticResource UiFace}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
@@ -92,8 +99,8 @@
     <Setter Property="Foreground" Value="{DynamicResource PrimaryFgBrush}"/>
     <Setter Property="Height" Value="34"/>
     <Setter Property="Padding" Value="16,0"/>
-    <Setter Property="FontSize" Value="12.5"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="{StaticResource UiLabelSize}"/>
+    <Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
@@ -124,7 +131,7 @@
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Height" Value="28"/>
     <Setter Property="Padding" Value="11,0"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
@@ -183,7 +190,7 @@
   <!-- Floating Bottom visionOS Island Dock Item (exact Scheme 02: active = solid Primary pill!) -->
   <Style x:Key="AuraDockTab" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontSize" Value="{StaticResource UiLabelSize}"/>
     <Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="Padding" Value="16,0"/>
@@ -203,7 +210,7 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Face" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
               <Setter Property="Foreground" Value="{DynamicResource PrimaryFgBrush}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter Property="FontWeight" Value="Medium"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Face" Property="Opacity" Value="0.45"/>
@@ -217,7 +224,7 @@
   <!-- Aura Glass Segmented Pill RadioButton (Mode Pill & 对话训练/词库记忆 & Capsule Styles) -->
   <Style x:Key="AuraSeg" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="Height" Value="26"/>
     <Setter Property="Padding" Value="11,0"/>
@@ -237,7 +244,7 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Face" Property="Background" Value="{DynamicResource SurfaceBrush}"/>
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter Property="FontWeight" Value="Medium"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Face" Property="Opacity" Value="0.45"/>
@@ -251,7 +258,7 @@
   <!-- Solid Primary Segment Variant (for Capsule Shape 4-way pill matching Scheme 02) -->
   <Style x:Key="AuraSegSolid" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="FontWeight" Value="Normal"/>
     <Setter Property="Height" Value="28"/>
     <Setter Property="Padding" Value="10,0"/>
@@ -271,7 +278,7 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Face" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
               <Setter Property="Foreground" Value="{DynamicResource PrimaryFgBrush}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
+              <Setter Property="FontWeight" Value="Medium"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -285,18 +292,18 @@
   <Style x:Key="AuraSwitch" TargetType="CheckBox">
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
-          <Grid Background="Transparent" MinHeight="38">
+          <Grid Background="Transparent" MinHeight="34">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
             <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
-            <Border x:Name="Track" Grid.Column="1" Width="33" Height="19" HorizontalAlignment="Right"
+            <Border x:Name="Track" Grid.Column="1" Width="29" Height="17" VerticalAlignment="Center" HorizontalAlignment="Right"
                     CornerRadius="11" Background="{DynamicResource SwitchTrackOffBrush}" Padding="2">
-              <Ellipse x:Name="Thumb" Fill="{DynamicResource SwitchThumbOffBrush}" Width="15" Height="15" HorizontalAlignment="Left"/>
+              <Ellipse x:Name="Thumb" Fill="{DynamicResource SwitchThumbOffBrush}" Width="13" Height="13" HorizontalAlignment="Left"/>
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
@@ -319,7 +326,7 @@
   <Style x:Key="AuraCheck" TargetType="CheckBox">
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
@@ -369,13 +376,13 @@
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Height" Value="36"/>
     <Setter Property="Padding" Value="12,0"/>
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontSize" Value="{StaticResource UiLabelSize}"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
           <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" SnapsToDevicePixels="True">
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" SnapsToDevicePixels="True">
             <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -396,13 +403,13 @@
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Height" Value="36"/>
     <Setter Property="Padding" Value="12,0"/>
-    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontSize" Value="{StaticResource UiLabelSize}"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
           <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" SnapsToDevicePixels="True">
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" SnapsToDevicePixels="True">
             <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -416,14 +423,14 @@
   </Style>
 
   <Style x:Key="Subtle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="LineHeight" Value="18"/>
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
   </Style>
   <Style x:Key="Heading" TargetType="TextBlock">
-    <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="FontSize" Value="{StaticResource UiHeadingSize}"/>
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>

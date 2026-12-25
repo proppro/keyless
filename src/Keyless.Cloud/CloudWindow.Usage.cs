@@ -211,6 +211,11 @@ public partial class CloudWindow
         {
             10080 => "每周", 0 => "当前周期", var m when m % 60 == 0 => $"{m / 60} 小时", var m => $"{m} 分钟"
         };
+        // Keep the full Chinese period in the details and tooltip.
+        static string ShortPeriod(QuotaWindow w) => w.Minutes switch
+        {
+            0 => "当前", 10080 => "7d", var m when m % 60 == 0 => $"{m / 60}h", var m => $"{m}min"
+        };
         static string Reset(QuotaWindow w) => w.Reset is { } time ? $"{time.LocalDateTime:MM-dd HH:mm} 重置" : "";
         static string Stamp(DateTimeOffset at) => $"{at.LocalDateTime:HH:mm} 同步";
         static string Price(decimal v) => v is > 0 and < 0.01m ? "< ¥0.01" : $"¥{v:N2}";
@@ -223,12 +228,12 @@ public partial class CloudWindow
         WeekLine.Visibility = b == null ? Visibility.Collapsed : Visibility.Visible;
         if (a != null)
         {
-            GptLabel.Text = Period(a);
+            GptLabel.Text = ShortPeriod(a);
             GptNumber.Text = $"{a.Remaining:0.#}%";
         }
         if (b != null)
         {
-            WeekLabel.Text = Period(b);
+            WeekLabel.Text = ShortPeriod(b);
             WeekNumber.Text = $"{b.Remaining:0.#}%";
             WeekBar.Value = b.Remaining;
         }

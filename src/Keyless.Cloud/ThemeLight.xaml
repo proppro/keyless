@@ -1,36 +1,33 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <BitmapImage x:Key="GptLogo" UriSource="pack://application:,,,/Keyless;component/Icons/openai.png"/>
-  <!-- Aura Glass 02 — Luminous Cool Porcelain White (Default Light Theme) -->
-  <LinearGradientBrush x:Key="BgBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-    <GradientStop Color="#FFFFFF" Offset="0"/>
-    <GradientStop Color="#FDFBF6" Offset="1"/>
-  </LinearGradientBrush>
-  <SolidColorBrush x:Key="BgSolidBrush" Color="#FDFCF8"/>
+  <SolidColorBrush x:Key="BgBrush" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="BgSolidBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#F6F5ED"/>
-  <SolidColorBrush x:Key="CardHoverBrush" Color="#F0EFE6"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#F6F6F7"/>
+  <SolidColorBrush x:Key="CardHoverBrush" Color="#EEEEF0"/>
   <SolidColorBrush x:Key="DockBrush" Color="#EEFFFFFF"/>
-  <SolidColorBrush x:Key="WellBrush" Color="#EAE8DB"/>
+  <SolidColorBrush x:Key="WellBrush" Color="#E9EAEC"/>
   <SolidColorBrush x:Key="HoverBrush" Color="#0A0E1117"/>
   <SolidColorBrush x:Key="PressedBrush" Color="#140E1117"/>
-  <SolidColorBrush x:Key="BorderBrush" Color="#E6E3D8"/>
-  <SolidColorBrush x:Key="BorderStrongBrush" Color="#DCD9CD"/>
-  <SolidColorBrush x:Key="InkBrush" Color="#22211D"/>
-  <SolidColorBrush x:Key="Ink2Brush" Color="#49483F"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#736F65"/>
-  <SolidColorBrush x:Key="PrimaryBrush" Color="#23221E"/>
+  <SolidColorBrush x:Key="BorderBrush" Color="#E6E6E8"/>
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#DCDDE1"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#1C1D20"/>
+  <SolidColorBrush x:Key="Ink2Brush" Color="#515359"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#686B72"/>
+  <SolidColorBrush x:Key="PrimaryBrush" Color="#202124"/>
   <SolidColorBrush x:Key="PrimaryFgBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="StatsAccent" Color="#1677E8"/>
+  <Color x:Key="DataBlue">#1677E8</Color>
+  <SolidColorBrush x:Key="StatsAccent" Color="{StaticResource DataBlue}"/>
   <SolidColorBrush x:Key="RecBrush" Color="#E54557"/>
   <SolidColorBrush x:Key="RecSoftBrush" Color="#1AE54557"/>
   <SolidColorBrush x:Key="OkBrush" Color="#10B981"/>
   <SolidColorBrush x:Key="OkSoftBrush" Color="#1A10B981"/>
   <SolidColorBrush x:Key="SwitchTrackOffBrush" Color="#D7D7DA"/>
   <SolidColorBrush x:Key="SwitchThumbOffBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#CFD6E2"/>
+  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#CDCED2"/>
   <SolidColorBrush x:Key="PopupBgBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="PopupSelectedBrush" Color="#F1F5FA"/>
+  <SolidColorBrush x:Key="PopupSelectedBrush" Color="#EFF2F3"/>
 
   <!-- 3D Sculpted Cool Porcelain PBT Keycap (Harmonized to Aura Glass Light) -->
   <LinearGradientBrush x:Key="KeySideBrush" StartPoint="0.5,0" EndPoint="0.5,1">
@@ -49,8 +46,8 @@
 
   <!-- Preview Stage Glow -->
   <RadialGradientBrush x:Key="CapsuleStageBrush" Center="0.5,0.46" RadiusX="0.68" RadiusY="0.72">
-    <GradientStop Color="#E9E6DB" Offset="0"/>
-    <GradientStop Color="#F8F6F0" Offset="1"/>
+    <GradientStop Color="#EAEBED" Offset="0"/>
+    <GradientStop Color="#F8F8F9" Offset="1"/>
   </RadialGradientBrush>
 
   <!-- Legacy / shared dialog aliases -->
@@ -68,8 +65,10 @@
   <SolidColorBrush x:Key="Success" Color="#10B981"/>
   <SolidColorBrush x:Key="Alert" Color="#E54557"/>
   <SolidColorBrush x:Key="Recording" Color="#E54557"/>
-  <SolidColorBrush x:Key="NavIconBrush" Color="#737165"/>
+  <SolidColorBrush x:Key="NavIconBrush" Color="#696C73"/>
   <SolidColorBrush x:Key="ShadeBrush" Color="#5014161B"/>
-  <SolidColorBrush x:Key="SettingSurface" Color="#FCFBF6"/>
-  <SolidColorBrush x:Key="ClayBrush" Color="#BF5E38"/>
+  <SolidColorBrush x:Key="SettingSurface" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#208573"/>
+  <SolidColorBrush x:Key="MeterBrush" Color="{StaticResource DataBlue}"/>
+  <SolidColorBrush x:Key="SecondaryTrackBrush" Color="{StaticResource DataBlue}"/>
 </ResourceDictionary>

@@ -462,7 +462,7 @@ internal static partial class UiChecks
             var stats = connected.StatsPane;
             Require(stats.Bars.Children.Count == 30 && stats.Calendar.Children.Count == 371, "Stats chart layout");
             Shot(connected, output, "13-stats-light");
-            void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.SelectPage("Dictate");
             Click(connected.PoolAsr);
             Click(connected.SeedButton);
@@ -487,13 +487,78 @@ internal static partial class UiChecks
             connected.DisplaySnapshot(sample, new(VolcBilling.CurrentPeriod, 1.3m, 3m, 2, DateTimeOffset.UtcNow));
             Require(connected.GptBar.Value == 42 && connected.SecondaryBar.Value == 81 &&
                 connected.SeedBrief.Text.Contains("4.30"), "Usage meters failed");
+            connected.UpdateLayout();
+            var blue = connected.FindResource("StatsAccent");
+            Require(new[] { connected.GptBar, connected.WeekBar, connected.PrimaryBar, connected.SecondaryBar }
+                .All(bar => bar.Foreground.ToString() == blue.ToString()), "Light usage meters must match statistics");
+            Require(connected.Heat.Children.OfType<Border>().Any(cell => cell.Background.ToString() == blue.ToString()),
+                "Light activity grid must match statistics");
+            Require(connected.SpendCard.ActualHeight <= 90 && connected.GptBar.ActualWidth > 0 &&
+                Math.Abs(connected.GptBar.ActualWidth - connected.WeekBar.ActualWidth) <= 1, "Compact quota columns");
+            connected.SettingsHost!.Close();
+            void CheckSidebarAlignment()
+            {
+                connected.UpdateLayout();
+                Rect Bounds(FrameworkElement element) => element.TransformToAncestor(connected.Sidebar)
+                    .TransformBounds(new Rect(element.RenderSize));
+                void Aligned(double a, double b, string name) =>
+                    Require(Math.Abs(a - b) <= 1, $"{name} at {connected.Sidebar.ActualWidth}: {a} vs {b}");
+                Aligned(Bounds(connected.ModelCard).Left, Bounds(connected.SpendCard).Left, "Card start");
+                Aligned(Bounds(connected.ModelCard).Right, Bounds(connected.SpendCard).Right, "Card end");
+                Aligned(Bounds(connected.QuotaName).Left, Bounds(connected.BillName).Left, "Provider names");
+                Aligned(Bounds(connected.PoolAsrIcon).Left, Bounds(connected.PoolTextIcon).Left, "Model icons");
+                Aligned(Bounds(connected.PoolAsrName).Left, Bounds(connected.PoolTextName).Left, "Model names");
+                Aligned(Bounds(connected.GptBar).Top, Bounds(connected.WeekBar).Top, "Meter top");
+                Aligned(Bounds(connected.GptBar).Right, Bounds(connected.GptNumber).Right, "Primary value");
+                Aligned(Bounds(connected.WeekBar).Right, Bounds(connected.WeekNumber).Right, "Weekly value");
+                Aligned(Bounds(connected.WeekBar).Right, Bounds(connected.SeedBrief).Right, "Monthly amount");
+            }
+            CheckSidebarAlignment();
+            Shot(connected, output, "32-light-quota");
+            var card = new Border { Background = new VisualBrush(connected.SpendCard) };
+            card.Measure(connected.SpendCard.RenderSize);
+            card.Arrange(new Rect(connected.SpendCard.RenderSize));
+            ShotElement(card, output, "34-quota-detail", 3);
+            connected.SelectPage("Stats");
+            Shot(connected, output, "33-light-stats");
+            connected.SelectPage("Dictate");
+            ResizeSidebar(-38);
+            CheckSidebarAlignment();
+            var halfWidth = connected.GptBar.ActualWidth;
+            Require(halfWidth >= 58 && connected.GptLabel.ActualWidth >= 28, "Narrow quota columns");
+            connected.DisplaySnapshot(sample with { Secondary = null }, null);
+            connected.UpdateLayout();
+            Require(!connected.WeekLine.IsVisible && connected.GptBar.ActualWidth >= 2 * halfWidth, "Single quota must span card");
+            ResizeSidebar(38);
             connected.DisplaySnapshot(live ?? sample, null);
             await Task.Delay(100);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             connected.OpenSettings("Usage");
             Shot(connected.SettingsHost!, output, "23-usage");
             connected.SettingsHost!.Close();
+            Require(connected.BrandMark.Source is BitmapSource { PixelWidth: >= 128 }, "Low resolution sidebar icon");
             Shot(connected, output, "24-home");
+            connected.OpenSettings("Appearance");
+            Require(connected.Day.IsChecked == true && connected.Warm.IsVisible, "Neutral light is the default");
+            Shot(connected.SettingsHost!, output, "29-appearance");
+            var themeStore = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
+            var neutral = connected.Sidebar.Background.ToString();
+            Click(connected.Warm);
+            Require(themeStore.Load(out _).Theme == AppTheme.Warm && connected.Sidebar.Background.ToString() != neutral,
+                "Warm theme was not saved and applied");
+            Shot(connected.SettingsHost!, output, "30-warm-settings");
+            connected.SettingsHost!.Close();
+            Shot(connected, output, "31-warm");
+            connected.OpenSettings("Appearance");
+            Click(connected.ThemeButton);
+            Require(connected.Night.IsChecked == true, "Night shortcut from warm");
+            Click(connected.ThemeButton);
+            Require(connected.Warm.IsChecked == true, "Return to warm after night");
+            Click(connected.Night);
+            Click(connected.Day);
+            Require(themeStore.Load(out _).Theme == AppTheme.Light && connected.Sidebar.Background.ToString() == neutral,
+                "Switching from warm through dark did not restore light");
+            connected.SettingsHost!.Close();
             connected.PoolText.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.EditPool.IsVisible && !connected.SpeechPool.IsVisible, "Editing quick switch");
             Shot(connected, output, "26-editor-pool");
@@ -569,7 +634,17 @@ internal static partial class UiChecks
             connected.Width = 800;
             connected.Height = 520;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            void CheckInputRows()
+            {
+                var rows = new[] { connected.DirectMode, connected.PasteMode, connected.CommandMode, connected.StartWithNote,
+                    connected.CleanOption, connected.GroupOption, connected.SplitOption };
+                var tracks = rows.Select(row => (Border)row.Template.FindName("Track", row)).ToArray();
+                var positions = tracks.Select(track => track.TranslatePoint(default, connected.SettingsContent).X);
+                Require(rows.All(row => row.ActualHeight == rows[0].ActualHeight && row.ActualWidth == rows[0].ActualWidth)
+                    && positions.Max() - positions.Min() <= 1, "Input row or switch alignment");
+            }
             Shot(connected.SettingsHost!, output, "19-settings-small");
+            CheckInputRows();
             Require(connected.SettingsPane.ScrollableWidth == 0 && connected.SettingsPane.ScrollableHeight == 0 &&
                 connected.SettingsBack.IsVisible, "Small settings overflow");
             connected.OpenSettings("Ark");
@@ -655,6 +730,7 @@ internal static partial class UiChecks
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Shot(connected.SettingsHost!, output, "07a-settings-overview");
+            CheckInputRows();
             connected.OpenSettings("Input");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Settings controls missing");
@@ -898,7 +974,7 @@ internal static partial class UiChecks
             smart.SelectPage("Lexicon");
             Require(smart.LexiconList.Children.Count == 3, "Wrong local words after switching account");
             smart.Close();
-            Console.WriteLine("Desktop composer, shortcuts, rule persistence, inline trial, floating shortcut dictation, profile and settings window, Light/Dark theme, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
+            Console.WriteLine("Desktop composer, shortcuts, rule persistence, inline trial, floating shortcut dictation, profile and settings window, Light/Warm/Dark themes, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
         }
         finally { root.Delete(true); }
     }
@@ -1096,12 +1172,13 @@ internal static partial class UiChecks
         ShotElement(scene, path, name);
     }
 
-    private static void ShotElement(FrameworkElement visual, string path, string name)
+    private static void ShotElement(FrameworkElement visual, string path, string name, int? captureScale = null)
     {
         visual.UpdateLayout();
-        int w = Math.Max(1, (int)Math.Ceiling(visual.ActualWidth * 2));
-        int h = Math.Max(1, (int)Math.Ceiling(visual.ActualHeight * 2));
-        var image = new RenderTargetBitmap(w, h, 192, 192, PixelFormats.Pbgra32);
+        int scale = captureScale ?? (Environment.GetEnvironmentVariable("KEYLESS_PROBE_1X") == "1" ? 1 : 2);
+        int w = Math.Max(1, (int)Math.Ceiling(visual.ActualWidth * scale));
+        int h = Math.Max(1, (int)Math.Ceiling(visual.ActualHeight * scale));
+        var image = new RenderTargetBitmap(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         image.Render(visual);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(image));
