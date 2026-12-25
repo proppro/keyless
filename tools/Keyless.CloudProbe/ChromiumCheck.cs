@@ -6,22 +6,26 @@ using static Keyless.Probe.UiChecks;
 
 namespace Keyless.Probe;
 
-// GitHub's disposable Windows runner only. The input recipient is our own local HTML page in
+// The input recipient is our own local HTML page in
 // a temporary profile. Check the unique foreground page token before pressing either key.
 internal static class ChromiumCheck
 {
-    internal enum Editor { Rich, Nested, Plain, Switch }
+    internal enum Editor { Rich, Nested, Plain, Switch, Empty }
 
-    internal static async Task Run(string directory, Editor editor, Func<string> status, Func<bool> finished)
+    internal static async Task Run(string directory, Editor editor, Func<string> status, Func<bool> finished,
+        Func<Task>? start = null, Action? stop = null)
     {
         string edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             "Microsoft", "Edge", "Application", "msedge.exe");
+        if (start != null && Environment.GetEnvironmentVariable("KEYLESS_TEST_CHROMIUM") is { Length: > 0 } pathOverride)
+            edge = pathOverride;
         Require(File.Exists(edge), "The Chromium integration fixture requires Edge");
         var key = Guid.NewGuid().ToString("N");
         var path = Path.Combine(directory, "recipient.html");
         var profile = Path.Combine(directory, "profile-" + key);
         string markup = editor switch
         {
+            Editor.Empty => """<div class="ProseMirror" contenteditable="true" id="editor"><p><br></p></div>""",
             Editor.Nested => """<div class="ProseMirror" contenteditable="true" id="editor"><p>前后</p></div>""",
             Editor.Plain => """<textarea id="editor">前后</textarea>""",
             Editor.Switch => """<div role="textbox" contenteditable="true" id="editor">前后</div><div contenteditable="true" role="textbox" id="other">未动</div>""",
@@ -34,20 +38,25 @@ internal static class ChromiumCheck
               const target = document.querySelector('#editor');
               const other = document.querySelector('#other');
               const contents = () => target.value ?? target.textContent;
+              const empty = contents() === '';
+              const framed = text => empty ? text : '前' + text + '后';
               let moved = false, invalid = false;
               const signal = value => document.title = "{{key}} " + value;
               const place = () => {
-                if (!document.hasFocus() || moved || invalid || contents() !== '前后') return;
+                if (!document.hasFocus() || moved || invalid || contents() !== framed('')) return;
                 target.focus();
-                if (target.setSelectionRange) target.setSelectionRange(1, 1);
+                if (empty) getSelection().collapse(target.querySelector('p'), 0);
+                else if (target.setSelectionRange) target.setSelectionRange(1, 1);
                 else getSelection().collapse((target.querySelector('p') || target).firstChild, 1);
                 signal("ready");
               };
               window.addEventListener('focus', place);
               setTimeout(place, 300);
-              document.addEventListener('input', () => {
+              document.addEventListener('input', e => {
+                if (other && !moved && e.target === target && !invalid) return;
+                if (contents() === framed('明天下午') && !moved && !invalid) { signal('partial'); return; }
                 if (other || invalid) { invalid = true; signal('wrong-editor'); return; }
-                signal(contents() === '前让 Gemini 检查 Antigravity。后' ? 'accepted' : 'other-' + contents().length);
+                signal(contents() === framed('让 Gemini 检查 Antigravity。') ? 'accepted' : 'other-' + contents().length);
               });
               document.addEventListener('keydown', e => {
                 if (e.key === 'Enter') { invalid = true; signal('ENTER'); }
@@ -82,7 +91,16 @@ internal static class ChromiumCheck
             await Task.Delay(350);
             Require(State() == "ready", $"No keys pressed: isolated browser not ready ({State()})");
             bool switching = editor == Editor.Switch;
-            await ControlChecks.Hold(0xA3, 1, switching ? 1500 : 1100);
+            if (start == null) await ControlChecks.Hold(0xA3, 1, switching ? 1500 : 1100);
+            else
+            {
+                var job = start();
+                for (int i = 0; i < 75 && State() != "partial"; i++) await Task.Delay(40);
+                var live = State();
+                stop!();
+                await job.WaitAsync(TimeSpan.FromSeconds(8));
+                Require(live == "partial", $"Missing Chromium {editor} preview ({live}). {status()}");
+            }
             string expected = switching ? "moved" : "accepted";
             for (int i = 0; i < 60 && (!finished() || State() != expected); i++) await Task.Delay(100);
             await Task.Delay(250);

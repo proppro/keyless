@@ -121,14 +121,15 @@ public partial class CloudWindow
     private void FillProviderFields()
     {
         ArkModel.Text = _providers.Model;
-        SeedHint.Text = _providers.Speech.Length > 0 ? "已保存 · 留空沿用" : "语音 API Key";
+        SeedWarning.Visibility = Visibility.Collapsed;
+        SeedHint.Text = _providers.Speech.Length > 0 ? "已保存 · 留空沿用" : "豆包语音专用 API Key";
         ArkHint.Text = _providers.Ark.Length > 0 ? "已保存 · 留空沿用" : "方舟 API Key";
         ForgetProvider.Visibility = (ArkFields.Visibility == Visibility.Visible ? _providers.Ark : _providers.Speech).Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
         RefreshPool();
     }
 
-    private void ConnectSeed(object sender, RoutedEventArgs e)
+    private async void ConnectSeed(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
         bool edit = ArkFields.IsVisible;
@@ -138,12 +139,40 @@ public partial class CloudWindow
         if (key.Length is < 1 or > 2048 || key.Any(c => c < 33 || c > 126) ||
             edit && (model.Length is < 1 or > 128 || model.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '.' or '_'))))
         { Notify(edit ? "请填写有效的方舟密钥和模型 ID" : "请填写有效的语音密钥"); return; }
+        if (!edit)
+        {
+            using var check = _checking = new CancellationTokenSource();
+            SeedSave.IsEnabled = SeedKey.IsEnabled = false;
+            SeedSave.Content = "验证中…";
+            SeedWarning.Visibility = Visibility.Collapsed;
+            try
+            {
+                await _verifySeed(new DoubaoSpeech(key, _ => { }), check.Token);
+                check.Token.ThrowIfCancellationRequested();
+            }
+            catch (OperationCanceledException) when (check.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                if (!check.IsCancellationRequested)
+                {
+                    SeedWarning.Text = ex is OnlineSpeechException ? ex.Message : "验证失败，请检查网络和语音密钥。";
+                    SeedWarning.Visibility = Visibility.Visible;
+                }
+                return;
+            }
+            finally
+            {
+                _checking = null;
+                SeedSave.Content = "保存并使用";
+                SeedSave.IsEnabled = SeedKey.IsEnabled = true;
+            }
+        }
         if (!SaveProviders(edit
             ? _providers with { Ark = key, Model = model, PreferGpt = false, LocalOnly = false }
             : _providers with { Speech = key, PreferQwen = false })) return;
         SeedKey.Clear(); ArkKey.Clear();
         FillProviderFields();
-        Notify("已保存，首次调用时验证授权");
+        Notify(edit ? "已保存，首次调用时验证授权" : "已连接豆包流式语音识别 2.0");
     }
 
     private void ForgetSeed(object sender, RoutedEventArgs e)

@@ -12,11 +12,21 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
 {
     public const string Resource = "volc.seedasr.sauc.duration";
 
-    public async Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs,
-        WritingStyle style, Action<string> preview, CancellationToken token)
+    private static readonly Uri Endpoint = new("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async");
+
+    // Request the same streaming model and configuration as dictation. Wait for
+    // the server's first full response, without opening or sending microphone audio.
+    public Task VerifyAsync(CancellationToken token) => RunAsync(null, WritingStyle.Natural, _ => { }, token);
+
+    public Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs,
+        WritingStyle style, Action<string> preview, CancellationToken token) => RunAsync(frames, style, preview, token);
+
+    private async Task<string> RunAsync(IAsyncEnumerable<float[]>? frames, WritingStyle style,
+        Action<string> preview, CancellationToken token)
     {
         using var socket = new ClientWebSocket();
         using var transport = new HttpMessageInvoker(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        socket.Options.CollectHttpResponseDetails = true;
         socket.Options.SetRequestHeader("X-Api-Key", key);
         socket.Options.SetRequestHeader("X-Api-Resource-Id", Resource);
         socket.Options.SetRequestHeader("X-Api-Sequence", "-1");
@@ -26,8 +36,7 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
         try
         {
             stop.CancelAfter(TimeSpan.FromSeconds(9));
-            await socket.ConnectAsync(new Uri("wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"), transport, stop.Token);
-            stop.CancelAfter(Timeout.Infinite);
+            await socket.ConnectAsync(Endpoint, transport, stop.Token);
             var config = JsonSerializer.SerializeToUtf8Bytes(new {
                 user = new { uid = "keyless" },
                 audio = new { format = "pcm", codec = "raw", rate = 16000, bits = 16, channel = 1 },
@@ -35,6 +44,13 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
                     result_type = "full", show_utterances = true }
             });
             await socket.SendAsync(Packet(0x10, config).AsMemory(), WebSocketMessageType.Binary, true, stop.Token);
+            if (frames == null)
+            {
+                await ReceiveAsync(socket, preview, stop.Token, verifyOnly: true);
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", stop.Token);
+                return "";
+            }
+            stop.CancelAfter(Timeout.Infinite);
             var sending = SendAsync(socket, frames, stop.Token);
             var reading = ReceiveAsync(socket, preview, stop.Token);
             try
@@ -59,6 +75,14 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
             }
         }
         catch (OnlineSpeechException) { throw; }
+        catch (WebSocketException) when (socket.HttpStatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            throw new OnlineSpeechException("语音密钥无效。请在豆包语音控制台的「API 管理」中获取语音专用密钥。");
+        }
+        catch (WebSocketException) when (socket.HttpStatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            throw new OnlineSpeechException("请在密钥所属项目开通豆包流式语音识别 2.0 小时版。");
+        }
         catch (Exception) when (!token.IsCancellationRequested)
         {
             throw new OnlineSpeechException("豆包语音连接失败，请检查语音 API Key、2.0 小时版服务和网络。");
@@ -78,7 +102,7 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
 
     internal static async Task<long> SendAsync(WebSocket socket, IAsyncEnumerable<float[]> frames, CancellationToken ct)
     {
-        var chunk = new byte[6400]; // 200 ms. Keep the last full packet until the final flag is known.
+        var chunk = new byte[3200]; // 100 ms. Keep the last full packet until the final flag is known.
         int offset = 0;
         long count = 0;
         await foreach (var frame in frames.WithCancellation(ct))
@@ -99,7 +123,7 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
         return count;
     }
 
-    private static async Task<(string, long)> ReceiveAsync(WebSocket socket, Action<string> preview, CancellationToken ct)
+    private static async Task<(string, long)> ReceiveAsync(WebSocket socket, Action<string> preview, CancellationToken ct, bool verifyOnly = false)
     {
         var buffer = new byte[16384];
         using var message = new MemoryStream();
@@ -116,7 +140,7 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
             message.SetLength(0);
             if (reply.Duration > 0) duration = reply.Duration;
             if (reply.Text.Length > 0 && reply.Text != text) preview(text = reply.Text);
-            if (reply.Final) return (text, duration);
+            if (verifyOnly || reply.Final) return (text, duration);
         }
     }
 

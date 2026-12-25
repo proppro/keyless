@@ -14,20 +14,18 @@ public interface ISpeechApi
 /// <summary>One duplex task per dictation. No disk staging and no cross-provider retry.</summary>
 public sealed class QwenRealtime : ISpeechApi
 {
-    public const string Model = "qwen-audio-3.1-asr-flash-message";
-    private readonly bool _cleanSpeech;
+    public const string Model = "qwen-audio-3.1-asr-flash-streaming";
     private readonly Func<CancellationToken, Task<WebSocket>> _connect;
     public string Workspace { get; }
     public bool ShareWords { get; }
 
-    public QwenRealtime(string workspace, string apiKey, bool shareWords, bool cleanSpeech = false)
+    public QwenRealtime(string workspace, string apiKey, bool shareWords)
     {
         Workspace = workspace.Trim();
         if (Workspace.Length is 0 or > 63 || Workspace[0] == '-' || Workspace[^1] == '-' ||
             Workspace.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
             throw new ArgumentException("请填写北京地域的业务空间 ID，不要粘贴网址。");
         ShareWords = shareWords;
-        _cleanSpeech = cleanSpeech;
         var key = apiKey.Trim();
         if (key.Length is 0 or > 2048 || key.Any(c => c is < '!' or > '~'))
             throw new ArgumentException("请输入有效的千问 API Key。");
@@ -54,10 +52,9 @@ public sealed class QwenRealtime : ISpeechApi
         };
     }
 
-    internal QwenRealtime(WebSocket transport, bool shareWords, bool cleanSpeech = false)
+    internal QwenRealtime(WebSocket transport, bool shareWords)
     {
         Workspace = "test";
-        _cleanSpeech = cleanSpeech;
         ShareWords = shareWords;
         _connect = _ => Task.FromResult(transport);
     }
@@ -122,8 +119,8 @@ public sealed class QwenRealtime : ISpeechApi
             var id = Guid.NewGuid().ToString("N");
             var parameters = new Dictionary<string, object>
             {
-                ["format"] = "pcm", ["sample_rate"] = 16000, ["intermediate_result_enabled"] = true,
-                ["disfluency_removal_enabled"] = _cleanSpeech && style != WritingStyle.Verbatim
+                ["format"] = "pcm", ["sample_rate"] = 16000,
+                ["vad_model"] = "near_meeting_16k", ["heartbeat"] = true
             };
             if (prefs.Language == SpeechLanguage.Mandarin) parameters["language_hints"] = new[] { "zh", "en" };
             var words = Hotwords(prefs, style);
@@ -228,7 +225,7 @@ public sealed class QwenRealtime : ISpeechApi
                     => "请检查千问密钥和模型权限。",
                 "Throttling" or "QuotaExceeded" or "Arrearage" or "FreeTierOnly"
                     => "请求受限，请检查百炼额度或稍后再试。",
-                "InvalidParameter" or "ModelNotFound" => "请确认北京地域已开通千问 3.1 语音转写。",
+                "InvalidParameter" or "ModelNotFound" => "请确认北京地域已开通千问 3.1 Flash 流式语音识别。",
                 _ => "千问未完成转写，请检查模型权限和额度。"
             });
         }
@@ -256,7 +253,9 @@ public sealed class QwenRealtime : ISpeechApi
                     if (length > 32000 || text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')))
                         throw new InvalidDataException();
                     sentences[n] = (text, sentence.GetProperty("sentence_end").GetBoolean());
-                    if (text.Length > 0) preview(text);
+                    // Each update revises one sentence. Only expose a contiguous transcript.
+                    if (sentences.Keys.Last() == sentences.Count)
+                        preview(string.Concat(sentences.Values.Select(s => s.Text)));
                     break;
                 case "task-finished":
                     if (!finishing() || sentences.Any(p => !p.Value.Final || p.Key > sentences.Count))

@@ -12,7 +12,7 @@ internal sealed class Connection
     public QwenRealtime CreateSpeech()
     {
         if (Workspace == null || SpeechKey == null) throw new InvalidDataException();
-        return new QwenRealtime(Workspace, SpeechKey, shareWords: false, cleanSpeech: true);
+        return new QwenRealtime(Workspace, SpeechKey, shareWords: false);
     }
 }
 

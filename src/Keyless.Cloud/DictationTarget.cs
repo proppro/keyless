@@ -8,8 +8,8 @@ namespace Keyless.App.Native;
 internal sealed partial class InputTarget
 {
     // The legacy app also reads selected text. Its stricter checks remain separate.
-    // Cloud dictation needs only the window, keyboard target and non-content UIA metadata.
-    internal sealed class DictationTarget : IDisposable
+    // Acquisition uses non-content metadata. Live updates verify their own span separately.
+    internal sealed partial class DictationTarget : IDisposable
     {
         private readonly nint _window, _focus, _foregroundHook, _focusHook;
         private readonly uint _process, _thread;
@@ -323,19 +323,36 @@ internal sealed partial class InputTarget
             }
             var process = ApplicationName(_window);
             // A terminal could execute pasted line breaks as commands.
-            if (process.ToLowerInvariant() is "windowsterminal" or "openconsole" or "conhost" or "cmd" or "powershell" or "pwsh" or "mintty" or "wezterm-gui" or "alacritty")
+            if (IsTerminal(process))
                 return DeliveryResult.ManualOnly;
             bool automatic = !paste && _field.SupportsAutoPaste(current, process) &&
                 (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process));
             if (!_field.CanDeliver(current, paste || automatic) || Protected) return DeliveryResult.CannotVerify;
             if (!canStillInsert()) return DeliveryResult.ManualOnly;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
-            bool useClipboard = paste || automatic;
+            if (_anchor != null && await _anchor != null)
+            {
+                if (!await VerifyAsync(text, token))
+                    return _streamed.Length == 0 ? DeliveryResult.FocusChanged : DeliveryResult.Incomplete;
+                if (text == _streamed) return DeliveryResult.Inserted;
+                text = Delta(text);
+                automatic |= !TextDelivery.CanType(text);
+            }
+            return await SubmitAsync(text, paste || automatic, !paste && _field.CanDeliver(current, false),
+                token, canStillInsert);
+        }
+
+        private async Task<DeliveryResult> SubmitAsync(string text, bool useClipboard, bool allowTyping,
+            CancellationToken token, Func<bool> canStillInsert, bool preview = false)
+        {
+            token.ThrowIfCancellationRequested();
+            bool held = preview && RightCtrlOnly();
+            if (held) useClipboard = true; // VK_PACKET may be ignored while Ctrl is down.
             using var clipboard = useClipboard ? new PasteText() : null;
             if (clipboard != null && !clipboard.Put(text))
             {
                 // Never flatten completed paragraphs if the user's rich clipboard cannot be restored.
-                if (paste || !_field.CanDeliver(current, false) || !TextDelivery.CanType(text))
+                if (held || !allowTyping || !TextDelivery.CanType(text))
                 {
                     Movement = "clipboard unavailable";
                     return DeliveryResult.ManualOnly;
@@ -343,21 +360,22 @@ internal sealed partial class InputTarget
                 useClipboard = false;
             }
             if (!useClipboard && !TextDelivery.CanType(text)) return DeliveryResult.ManualOnly;
-            var events = useClipboard ? PasteEvents() : UnicodeEvents(text);
+            // Never synthesize a release for a physically held modifier.
+            var events = held ? PasteEvents()[1..3] : useClipboard ? PasteEvents() : UnicodeEvents(text);
             token.ThrowIfCancellationRequested();
             ObserveFocus();
             if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
-            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            if (held ? !RightCtrlOnly() : ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             if (!canStillInsert() || Protected || useClipboard && !clipboard!.Current)
             {
                 Movement = "deadline or clipboard changed";
                 return DeliveryResult.ManualOnly;
             }
             uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf<Input>());
-            if (useClipboard && sent is > 0 and < 4)
+            if (useClipboard && sent > 0 && sent < events.Length)
             {
                 // Release only keys we pressed if the system accepted a partial shortcut. Never retry the text.
-                var up = sent == 2 ? events[2..] : events[3..];
+                var up = held ? events[1..] : sent == 2 ? events[2..] : events[3..];
                 SendInput((uint)up.Length, up, Marshal.SizeOf<Input>());
             }
             Trace($"sent={sent}/{events.Length}");

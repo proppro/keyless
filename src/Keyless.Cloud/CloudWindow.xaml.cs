@@ -23,6 +23,7 @@ public partial class CloudWindow : Window
     private readonly Func<IAudioInput> _input;
     private readonly bool _useDevice;
     private readonly Func<QwenRealtime, CancellationToken, Task> _verify;
+    private readonly Func<DoubaoSpeech, CancellationToken, Task> _verifySeed;
     private readonly RightControl _control;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly DispatcherTimer _ambientTimer = new() { Interval = TimeSpan.FromMilliseconds(45) };
@@ -42,7 +43,8 @@ public partial class CloudWindow : Window
     private bool Busy => _run != null || _checking != null || _editing != null || _planBusy != null || _chatBusy != null || _exiting;
 
     internal CloudWindow(string root, bool shell, Func<IAudioInput>? input = null, ISpeechApi? speech = null,
-        Func<QwenRealtime, CancellationToken, Task>? verify = null)
+        Func<QwenRealtime, CancellationToken, Task>? verify = null,
+        Func<DoubaoSpeech, CancellationToken, Task>? verifySeed = null)
     {
         InitializeComponent();
         WindowBody.Children.Remove(DialogSurface);
@@ -70,6 +72,7 @@ public partial class CloudWindow : Window
         _space = new PersonalSpace(root);
         LoadAI();
         _verify = verify ?? ((service, token) => service.VerifyAsync(token));
+        _verifySeed = verifySeed ?? ((service, token) => service.VerifyAsync(token));
         _statistics = new DictationStatsStore(Path.Combine(root, "dictation-days.json"));
         _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
         _prefs = _preferences.Load(out _preferencesLocked);

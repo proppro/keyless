@@ -12,7 +12,7 @@ using Keyless.Core;
 
 namespace Keyless.Probe;
 
-internal static class UiChecks
+internal static partial class UiChecks
 {
     [STAThread]
     public static int Main(string[] args)
@@ -34,6 +34,11 @@ internal static class UiChecks
                 if (args is ["--mic-timing"]) await MicrophoneTiming.MeasureAsync();
                 else if (args is ["--recipient"]) await Recipient(Phrase);
                 else if (args is ["--recipient-list"]) await Recipient(ListPhrase);
+                else if (args is ["--live-seed", var sample, var images]) await LiveSeed(sample, images);
+                else if (args is ["--live-seed-recipient", var folder]) await LiveRecipient(folder);
+                else if (args is ["--stream"]) await CheckStream();
+                else if (args is ["--stream-browser"]) await BrowserStream();
+                else if (args is ["--recipient-stream", var scenario]) await Recipient(Phrase, scenario);
                 else if (args is ["--multiline"]) await MultilineDelivery();
                 else if (args is ["--delivery"])
                 {
@@ -47,6 +52,7 @@ internal static class UiChecks
                 {
                     await ControlChecks.RunAsync();
                     await InputChecks.Exercise(false);
+                    await CheckStream();
                     await AdaptiveChecks.Exercise();
                     await MultilineDelivery();
                     await CheckPushToTalk();
@@ -172,10 +178,81 @@ internal static class UiChecks
         finally { root.Delete(true); }
     }
 
-    private static async Task Recipient(string expected)
+    private static async Task BrowserStream()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var speech = new SyntheticSpeech { Source = "让吉米尼检查anti gravity。" };
+        new PreferencesStore(Path.Combine(root.FullName, "settings.json")).Save(new() { UsePaste = true });
+        var shell = new CloudWindow(root.FullName, false, () => new TestCapture(), speech);
+        Application.Current.MainWindow = shell;
+        Show(shell);
+        shell.InputTrace = message => Console.WriteLine("Stream " + message);
+        try
+        {
+            foreach (var editor in new[] { ChromiumCheck.Editor.Empty, ChromiumCheck.Editor.Rich, ChromiumCheck.Editor.Nested, ChromiumCheck.Editor.Plain })
+                await ChromiumCheck.Run(root.FullName, editor, () => shell.Notice.Text, () => !shell.CaptureReady,
+                    () => shell.BeginAsync(true), () => shell.End(false));
+        }
+        finally
+        {
+            shell.Close();
+            try { root.Delete(true); } catch (IOException) { Console.WriteLine("Test profile still in use."); }
+        }
+    }
+
+    private static async Task CheckStream()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            foreach (var scenario in new[] { "finish", "paste", "cancel", "move", "edit", "switch" })
+            {
+                new PreferencesStore(Path.Combine(root.FullName, "settings.json")).Save(new() { UsePaste = scenario == "paste" });
+                var speech = new SyntheticSpeech { Source = "明天检查github。" };
+                var shell = new CloudWindow(root.FullName, false, () => new TestCapture(), speech);
+                Application.Current.MainWindow = shell;
+                Show(shell);
+                shell.InputTrace = message => Console.WriteLine("Stream " + message);
+                using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recipient-stream " + scenario)
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+                })!;
+                try
+                {
+                    async Task Signal(string expected)
+                    {
+                        var actual = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6));
+                        Require(actual == expected, $"{scenario}: expected {expected}, got {actual}");
+                    }
+                    await Signal("READY");
+                    child.Refresh();
+                    Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
+                        "Only stream into our test window");
+                    var job = shell.BeginAsync(true);
+                    await Signal("partial");
+                    speech.Revise!("明天上午");
+                    await Signal("revision");
+                    speech.Revise("明天上午开会");
+                    await Signal("append");
+                    Require(!job.IsCompleted, "No live update before stop");
+                    shell.End(scenario == "cancel");
+                    await job.WaitAsync(TimeSpan.FromSeconds(6));
+                    await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+                    Require(child.ExitCode == 0 && shell.Editor.Text == (scenario is "move" or "edit" or "switch" ? Phrase : ""),
+                        "Stream outcome " + scenario);
+                    Console.WriteLine($"Stream {scenario} passed.");
+                }
+                finally { if (!child.HasExited) child.Kill(); shell.Close(); }
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static async Task Recipient(string expected, string? scenario = null)
     {
         var box = new TextBox { Text = "前后", AcceptsReturn = true };
-        var host = new Window { Title = "Keyless test recipient", Content = box, Width = 330, Height = 120 };
+        var other = new TextBox { Text = "另一栏" };
+        var host = new Window { Title = "Keyless test recipient", Content = new StackPanel { Children = { box, other } }, Width = 330, Height = 120 };
         host.Show();
         host.Activate();
         box.Focus();
@@ -183,11 +260,29 @@ internal static class UiChecks
         await Task.Delay(250);
         Require(host.IsActive && box.IsKeyboardFocused, "Test recipient could not acquire focus");
         Console.WriteLine("READY");
+        if (scenario != null)
+        {
+            foreach (var (value, signal) in new[] { ("明天下午", "partial"), ("明天上午", "revision"), ("明天上午开会", "append") })
+            {
+                for (int i = 0; i < 90 && box.Text != "前" + value + "后"; i++) await Task.Delay(50);
+                Require(box.Text == "前" + value + "后", $"Live update failed: {signal}, length={box.Text.Length} caret={box.CaretIndex} focus={box.IsKeyboardFocused} active={host.IsActive}");
+                if (signal == "append")
+                {
+                    if (scenario == "move") box.CaretIndex = 0;
+                    if (scenario == "switch") other.Focus();
+                    if (scenario == "edit") { box.Text = "前明天下午开会后"; box.CaretIndex = 7; }
+                }
+                Console.WriteLine(signal);
+            }
+            if (scenario == "cancel") expected = "";
+            if (scenario is "move" or "switch") expected = "明天上午开会";
+            if (scenario == "edit") expected = "明天下午开会";
+        }
         for (int i = 0; i < 240 && box.Text != "前" + expected + "后"; i++) await Task.Delay(50);
         Require(box.Text == "前" + expected + "后",
             $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(expected)}, focused {box.IsKeyboardFocused}.");
-        await Task.Delay(200);
-        Require(box.Text == "前" + expected + "后", "Duplicate delivery");
+        await Task.Delay(scenario is "move" or "edit" or "switch" ? 900 : 200);
+        Require(box.Text == "前" + expected + "后" && other.Text == "另一栏", "Duplicate or misdirected delivery");
         host.Close();
     }
 
@@ -323,7 +418,9 @@ internal static class UiChecks
             Require(checks == 2 && store.Read()?.Workspace == "ws-test" && start.Warning.IsVisible, "Reused key across workspaces");
             start.Close();
 
-            var connected = new CloudWindow(root.FullName, false);
+            bool denySeed = true;
+            var connected = new CloudWindow(root.FullName, false, verifySeed: (_, _) =>
+                denySeed ? Task.FromException(new OnlineSpeechException("语音密钥无效")) : Task.CompletedTask);
             Show(connected);
             Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
             Shot(connected, output, "03-ready-light");
@@ -373,7 +470,11 @@ internal static class UiChecks
             Shot(connected.SettingsHost!, output, "22-seed");
             connected.SeedKey.Password = "synthetic-seed";
             Click(connected.SeedSave);
-            Require(connected.SeedState.IsChecked == true && connected.ArkState.IsChecked != true, "Independent ASR setup");
+            Require(connected.SeedWarning.IsVisible && connected.SeedState.IsChecked != true &&
+                connected.QwenState.IsChecked == true, "Rejected key replaced the active speech model");
+            denySeed = false;
+            Click(connected.SeedSave);
+            Require(!connected.SeedWarning.IsVisible && connected.SeedState.IsChecked == true && connected.ArkState.IsChecked != true, "Independent ASR setup");
             connected.ModelText.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.TabModel.IsChecked == true && connected.ArkFields.IsVisible && !connected.SeedFields.IsVisible, "Model selector");
             Shot(connected.SettingsHost!, output, "27-edit");
@@ -691,6 +792,8 @@ internal static class UiChecks
             speech.Source = "无建支持中英文输入。";
             var inApp = window.BeginAsync(true, forceInApp: window.ChatInput);
             await WaitForCapture(window);
+            await Task.Delay(160);
+            Require(window.ChatInput.Text == "请记住：明天下午", "Chat did not stream at the caret");
             window.End(false);
             await inApp.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.LexiconPane.IsVisible && window.ChatInput.Text == "请记住：无键支持中英文输入。",
@@ -714,7 +817,7 @@ internal static class UiChecks
             await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Require(window.IsVisible && window.TrialBar.IsVisible && !window.RecordingCapsuleVisible && !window.TopNav.IsEnabled, "Trial must stay in the workspace");
             await Task.Delay(240);
-            Require(window.TrialPreview.Text == "明天下午" && !window.ShortcutHint.IsVisible, "In-window preview missing");
+            Require(window.Editor.Text == "明天下午" && !window.ShortcutHint.IsVisible, "In-window preview missing");
             Shot(window, output, "10-listening-light");
             await WaitForCapture(window);
             window.TrialStop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -743,6 +846,9 @@ internal static class UiChecks
             Require(window.Editor.Text.Contains("\n2. 优化设置页面"), "Automatic grouping not applied");
             window.Editor.Text = "保留手改";
             var cancelled = window.BeginAsync(false);
+            await WaitForCapture(window);
+            await Task.Delay(160);
+            Require(window.Editor.Text == "明天下午", "Previous draft hid live text");
             window.End(true);
             await cancelled.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text == "保留手改" && microphone?.Disposed == true, "Cancellation lost last draft");
@@ -750,6 +856,7 @@ internal static class UiChecks
             speech.Fail = true;
             var error = window.BeginAsync(false);
             await WaitForCapture(window);
+            await Task.Delay(160);
             window.End(false);
             await error.WaitAsync(TimeSpan.FromSeconds(5));
             Require(window.Editor.Text == "保留手改" && window.Notice.Text.Contains("失败") &&
@@ -1022,6 +1129,7 @@ internal static class UiChecks
     private sealed class SyntheticSpeech : ISpeechApi
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal volatile Action<string>? Revise;
         internal string Source = "";
         internal bool Fail;
         internal int Calls;
@@ -1033,6 +1141,7 @@ internal static class UiChecks
             await foreach (var frame in frames.WithCancellation(token))
             {
                 Started.TrySetResult();
+                Revise = preview;
                 preview("明天下午");
             }
             if (Fail) throw new OnlineSpeechException("识别失败");

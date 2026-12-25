@@ -172,13 +172,14 @@ public class OnlineTests
         var partials = new List<string>();
         var text = await service.TranscribeAsync(Input().Read(), new(), WritingStyle.Natural, partials.Add, default);
         Assert.Equal("欢迎使用 Keyless。", text);
-        Assert.Contains("欢迎试", partials);
+        Assert.Equal(["欢迎试", "欢迎使用 ", "欢迎使用 Keyless。"], partials);
         Assert.Equal(new byte[] { 0, 128, 255, 127, 0, 0 }, Assert.Single(socket.Audio));
         Assert.Equal(new[] { "run-task", "finish-task" }, socket.Commands);
         var args = socket.Start.GetProperty("payload").GetProperty("parameters");
         Assert.Equal(16000, args.GetProperty("sample_rate").GetInt32());
-        Assert.True(args.GetProperty("intermediate_result_enabled").GetBoolean());
-        Assert.False(args.GetProperty("disfluency_removal_enabled").GetBoolean());
+        Assert.Equal("near_meeting_16k", args.GetProperty("vad_model").GetString());
+        Assert.False(args.TryGetProperty("intermediate_result_enabled", out _));
+        Assert.False(args.TryGetProperty("disfluency_removal_enabled", out _));
     }
 
     [Theory]
@@ -210,11 +211,11 @@ public class OnlineTests
     public async Task ConnectionChecksTheModelWithoutSendingAudio()
     {
         var socket = new ScriptedSocket();
-        await new QwenRealtime(socket, false, cleanSpeech: true).VerifyAsync(default);
+        await new QwenRealtime(socket, false).VerifyAsync(default);
         Assert.Empty(socket.Audio);
         Assert.Equal(new[] { "run-task", "finish-task" }, socket.Commands);
-        Assert.Equal("qwen-audio-3.1-asr-flash-message", socket.Start.GetProperty("payload").GetProperty("model").GetString());
-        Assert.True(socket.Start.GetProperty("payload").GetProperty("parameters").GetProperty("disfluency_removal_enabled").GetBoolean());
+        Assert.Equal("qwen-audio-3.1-asr-flash-streaming", socket.Start.GetProperty("payload").GetProperty("model").GetString());
+        Assert.True(socket.Start.GetProperty("payload").GetProperty("parameters").GetProperty("heartbeat").GetBoolean());
     }
 
     [Theory]
@@ -225,7 +226,7 @@ public class OnlineTests
     public async Task ARejectedStartDoesNotSendAudioOrEchoServerDetails(string code, string hint)
     {
         var socket = new ScriptedSocket("reject", code);
-        var service = new QwenRealtime(socket, false, cleanSpeech: true);
+        var service = new QwenRealtime(socket, false);
         var ex = await Assert.ThrowsAsync<OnlineSpeechException>(() =>
             service.TranscribeAsync(Input().Read(), new(), WritingStyle.Natural, _ => Assert.Fail(), default));
         Assert.DoesNotContain("sensitive", ex.Message);
@@ -238,7 +239,7 @@ public class OnlineTests
     public async Task SendsOnlyApprovedSpellingsAndBuiltInsOnTheWire()
     {
         var socket = new ScriptedSocket();
-        var service = new QwenRealtime(socket, shareWords: false, cleanSpeech: true);
+        var service = new QwenRealtime(socket, shareWords: false);
         var prefs = new Preferences
         {
             Words = [new("云兔", "CloudHop"), new("机密", "PrivateProject")],
@@ -257,10 +258,10 @@ public class OnlineTests
     }
 
     [Fact]
-    public async Task MessageCleanupIsNativeToOneAsrCallAndDoesNotSendDictionary()
+    public async Task StreamingUsesOneAsrCallAndDoesNotSendDictionary()
     {
         var socket = new ScriptedSocket("heartbeat");
-        var service = new QwenRealtime(socket, shareWords: false, cleanSpeech: true);
+        var service = new QwenRealtime(socket, shareWords: false);
         var transcript = await service.TranscribeAsync(Input().Read(),
             new Preferences { Words = [new("secret", "PrivateName")] }, WritingStyle.Natural, _ => { }, default);
         Assert.Equal("欢迎使用 Keyless。", transcript);
@@ -269,7 +270,7 @@ public class OnlineTests
         var payload = socket.Start.GetProperty("payload");
         Assert.Equal("asr", payload.GetProperty("task").GetString());
         Assert.Equal("pcm", payload.GetProperty("parameters").GetProperty("format").GetString());
-        Assert.True(payload.GetProperty("parameters").GetProperty("disfluency_removal_enabled").GetBoolean());
+        Assert.Equal(QwenRealtime.Model, payload.GetProperty("model").GetString());
         Assert.Empty(payload.GetProperty("input").EnumerateObject());
     }
 

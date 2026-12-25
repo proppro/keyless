@@ -10,7 +10,7 @@
 
 # Keyless
 
-**Hold Right `Ctrl` to speak. Release to type.**
+**Hold Right `Ctrl` to dictate. Release to format.**
 
 Warm, native Windows voice dictation with plush companions, instant model switching, live quota tracking, and non-intrusive floating capsules.
 
@@ -50,7 +50,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ## Highlights
 
-- **Instant Push-to-Talk** — Hold Right `Ctrl` in any Windows app to speak and release to insert at your cursor; mic pre-warm buffers the first syllable with near-zero start delay.
+- **Live dictation** — Watch words appear at the cursor as you speak. Keyless revises the text in place when you finish. With a selection or an unsupported editor, Keyless waits until the end to insert the text.
 - **8 Plush Companions & 5 Floating Capsules** — Pick a companion and pair it with hats or accessories; it lives on your home stage and inside your non-focus-stealing floating capsule (`Companion`, `Voiceprint`, `Ribbon`, `Frosted`, `Slim`).
 - **Sidebar Model Switching** — Swap speech recognition (**Doubao Seed-ASR 2.0**, **Aliyun Qwen**) and text polish (**Doubao Seed**, **ChatGPT**, or **Local Rules**) right from the sidebar.
 - **Smart Polish & Conversational Memory** — Switch between `Original`, `Smart`, and `Structured` modes, teach preferred terms in chat, or enable opt-in [cross-app vocabulary learning](docs/shared-memory.md) for context-aware name correction.
@@ -77,7 +77,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 ## Quick Start
 
 1. **Download & Run** — Grab [Keyless.v0.1.19.zip](https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build; see [v0.1.19 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.19) for the SHA-256 checksum and SmartScreen note.)*
-2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID).
+2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID). Keyless checks the Doubao speech key before switching. Qwen uses `qwen-audio-3.1-asr-flash-streaming`.
 3. **Optional Polish & Usage** — Configure **Doubao Seed** (Volcengine Ark), authorize an existing **ChatGPT** plan (no OpenAI API key needed), or stay on built-in **Local Rules**.
 
 <details>
@@ -93,13 +93,15 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 | Shortcut | Action |
 | :--- | :--- |
-| **Hold Right `Ctrl`** | Dictate and insert at cursor on release |
+| **Hold Right `Ctrl`** | Dictate live and format on release |
 | **Double-tap Right `Ctrl`** | Toggle continuous dictation (up to 5 min) |
 | **Right `Ctrl` + `Space`** | Voice-rewrite selected text (opt-in in Settings) |
 | **`Esc` / Right-click capsule** | Cancel current dictation |
 | **`Ctrl + B` / `Ctrl + ,`** | Toggle sidebar / Open Settings search |
 
 ## Privacy & Security
+
+Keyless checks the current dictation span locally. Holding Right `Ctrl` or using a paste-based editor may temporarily use the clipboard. If you change fields or edit that text, check the final draft in Keyless.
 
 - **Zero Audio or History on Disk** — Keyless never saves audio recordings, line-by-line dictation history, or chat logs locally.
 - **Opt-in Learning Boundaries** — Auto-learning is off by default and never captures edits inside browsers or chat apps.

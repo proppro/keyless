@@ -280,7 +280,7 @@
                 <DockPanel>
                   <CheckBox DockPanel.Dock="Right" Style="{StaticResource PoolCheck}" x:Name="SeedState" Width="18" Focusable="False" IsHitTestVisible="False"/>
                   <Image x:Name="AsrBrand" Width="16" Height="16" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/doubao-color.png"/>
-                  <TextBlock Text="豆包 Seed-ASR" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock Text="豆包 ASR 2.0" ToolTip="豆包流式语音识别 2.0" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </Button>
                   <Border Background="{DynamicResource BorderBrush}" Margin="9,1" Height="1"/>
@@ -288,7 +288,7 @@
                 <DockPanel>
                   <CheckBox DockPanel.Dock="Right" Style="{StaticResource PoolCheck}" x:Name="QwenState" Width="18" Focusable="False" IsHitTestVisible="False"/>
                   <Image x:Name="QwenBrand" Width="16" Height="16" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/qwen-color.png"/>
-                  <TextBlock Text="千问 Streaming" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock Text="千问 3.1 Flash" ToolTip="qwen-audio-3.1-asr-flash-streaming" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </DockPanel>
               </Button>
                 </StackPanel>
@@ -392,7 +392,6 @@
                      Background="Transparent" Foreground="{DynamicResource InkBrush}" CaretBrush="{DynamicResource InkBrush}"
                      FontSize="14" TextBlock.LineHeight="24" Padding="0" VerticalContentAlignment="Top"
                      AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="听写文稿"/>
-            <TextBlock x:Name="TrialPreview" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Margin="7,4" FontSize="14" Foreground="{DynamicResource Ink2Brush}" Visibility="Collapsed"/>
             <TextBlock x:Name="DraftHint" IsHitTestVisible="False" Text="输入或粘贴文字…" Margin="7,4" FontSize="14" Foreground="{DynamicResource MutedBrush}"/>
             <WrapPanel x:Name="ArrangeStrip" Grid.Row="1" Visibility="Collapsed" Margin="0,4">
       <Button Style="{StaticResource AuraChip}" Tag="Correct" Content="纠错" Click="EditClick" Margin="0,0,6,0"/>
@@ -819,7 +818,7 @@
             </Grid>
             <Border Style="{StaticResource SettingsGroup}" Padding="0">
               <StackPanel x:Name="ModelChoices">
-                <RadioButton x:Name="ChooseDoubao" Tag="Doubao" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="豆包 Seed-ASR 2.0  ·  流式识别">
+                <RadioButton x:Name="ChooseDoubao" ToolTip="doubao-seed-asr-2.0" Tag="Doubao" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="豆包 流式语音识别 2.0">
                   <DockPanel>
                     <StackPanel x:Name="AsrActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
                       <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
@@ -830,7 +829,7 @@
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="豆包" FontSize="14" FontWeight="Medium"/>
-                      <TextBlock Text="Seed-ASR 2.0  ·  流式识别" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="流式语音识别 2.0" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                   </DockPanel>
                 </RadioButton>
@@ -841,6 +840,8 @@
                       <TextBlock x:Name="SeedHint" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Ink2Brush}"/>
                     </DockPanel>
                     <PasswordBox x:Name="SeedKey" Style="{StaticResource AuraPassword}" MaxLength="2048" AutomationProperties.Name="豆包语音 API Key"/>
+                    <TextBlock x:Name="SeedWarning" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0"
+                               FontSize="12" Foreground="{DynamicResource RecBrush}"/>
 
                   </StackPanel>
                   <StackPanel x:Name="ArkFields">
@@ -857,7 +858,7 @@
                     <Button x:Name="ForgetProvider" HorizontalAlignment="Left" Style="{StaticResource Plain}" Height="31" FontSize="12" Content="清除密钥" Foreground="{DynamicResource MutedBrush}" Click="ForgetSeed"/>
                   </DockPanel>
                 </StackPanel>
-                <RadioButton x:Name="ChooseSpeech" Tag="Speech" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="千问 Qwen Streaming  ·  实时转写">
+                <RadioButton x:Name="ChooseSpeech" ToolTip="qwen-audio-3.1-asr-flash-streaming" Tag="Speech" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="千问 3.1 Flash  ·  流式语音识别">
                   <DockPanel>
                     <StackPanel x:Name="QwenActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
                       <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
@@ -868,7 +869,7 @@
                     </Border>
                     <StackPanel VerticalAlignment="Center">
                       <TextBlock Text="千问" FontSize="14" FontWeight="Medium"/>
-                      <TextBlock Text="Qwen Streaming  ·  实时转写" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="3.1 Flash  ·  流式语音识别" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
                   </DockPanel>
                 </RadioButton>
@@ -1101,8 +1102,8 @@
               <StackPanel>
                 <CheckBox x:Name="DirectMode" Style="{StaticResource AuraSwitch}" FontSize="13" Click="SwitchDelivery">
                   <StackPanel>
-                    <TextBlock Text="松开按键后自动输入"/>
-                    <TextBlock Text="将整理后的文字插入当前光标处" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="在光标处实时输入"/>
+                    <TextBlock Text="边说边写，结束时自动整理。不支持实时输入时一次写入。" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
                   </StackPanel>
                 </CheckBox>
                 <Border Height="1" Background="{DynamicResource BorderBrush}"/>

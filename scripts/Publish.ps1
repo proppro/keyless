@@ -54,7 +54,7 @@ try {
             throw "Unexpected provider or inference code in $assembly"
         }
         if ($assembly -eq 'Keyless.Core.dll' -and (!$ascii.Contains('https://api.openai.com/v1') -or !$ascii.Contains('chatgpt.tokens.use.direct') -or
-            !$ascii.Contains('qwen-audio-3.1-asr-flash-message') -or
+            !$ascii.Contains('qwen-audio-3.1-asr-flash-streaming') -or
             !$ascii.Contains('.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference'))) { throw 'Missing subscription or Qwen client.' }
     }
     $testExe = "$probe/bin/Release/net10.0-windows/win-x64/Keyless.CloudProbe.exe"

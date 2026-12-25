@@ -28,6 +28,9 @@ public partial class CloudWindow
         internal string DisplayTime { get; set; } = "";
         internal bool SlowDevice { get; set; }
         internal bool Editing { get; set; }
+        internal string? Pending;
+        internal Task Writing { get; set; } = Task.CompletedTask;
+        internal TextBoxStream? Local { get; set; }
         internal string? Fault { get; set; }
     }
 
@@ -152,7 +155,6 @@ public partial class CloudWindow
             _overlay?.Dismiss();
             ShortcutHint.Visibility = Visibility.Hidden;
             DraftHint.Visibility = Visibility.Collapsed;
-            TrialPreview.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             TrialStatus.Text = "正在准备麦克风…";
             TrialTime.Text = "00:00";
             TrialMeter.Configure(CapsuleStyle.Porcelain01, _prefs.Theme == AppTheme.Dark ? CapsuleColor.Black : CapsuleColor.White);
@@ -227,6 +229,13 @@ public partial class CloudWindow
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
         if (run.Stopped.IsRunning) return;
+        // Coalesce snapshots while a slow accessibility provider is busy.
+        if (run.Writing.IsCompleted && Interlocked.Exchange(ref run.Pending, null) is { } snapshot)
+        {
+            if (run.Local != null) run.Local.Update(snapshot);
+            else if (run.Target != null)
+                run.Writing = run.Target.PreviewAsync(snapshot, _prefs.UsePaste, run.Cancel.Token);
+        }
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
         var elapsed = run.Clock.Elapsed;
         if ((int)elapsed.TotalSeconds != run.DisplaySecond)
@@ -254,22 +263,52 @@ public partial class CloudWindow
         token.ThrowIfCancellationRequested();
     }
 
-    private static bool InsertIntoInAppTextBox(TextBox box, string text)
+    // Trial replaces the draft. Dictation in another Keyless box owns just the
+    // original selection. Never splice a later snapshot into a user's new edit.
+    private sealed class TextBoxStream(TextBox box, bool trial)
     {
-        if (!box.IsVisible || !box.IsEnabled || box.IsReadOnly) return false;
-        string current = box.Text ?? "";
-        int start = Math.Clamp(box.SelectionStart, 0, current.Length);
-        int length = Math.Clamp(box.SelectionLength, 0, current.Length - start);
-        string insert = box.AcceptsReturn ? text : text.ReplaceLineEndings(" ").Trim();
-        if (box.MaxLength > 0)
+        private readonly string _original = box.Text;
+        private readonly int _start = box.SelectionStart, _length = box.SelectionLength;
+        private string _last = box.Text;
+        private int _caret = box.SelectionStart, _selection = box.SelectionLength;
+        private bool _changed, _committed;
+
+        internal bool Update(string text, bool final = false)
         {
-            int available = Math.Max(0, box.MaxLength - (current.Length - length));
-            if (insert.Length > available) insert = insert[..available];
+            if (box.Text != _last || !trial && (!box.IsVisible || !box.IsEnabled || box.IsReadOnly ||
+                box.SelectionStart != _caret || box.SelectionLength != _selection)) return false;
+            int start = trial ? 0 : _start, length = trial ? _original.Length : _length;
+            string insert = box.AcceptsReturn ? text : text.ReplaceLineEndings(" ").Trim();
+            if (box.MaxLength > 0)
+            {
+                int available = Math.Max(0, box.MaxLength - (_original.Length - length));
+                if (insert.Length > available)
+                {
+                    if (available > 0 && char.IsHighSurrogate(insert[available - 1])) available--;
+                    insert = insert[..available];
+                }
+            }
+            var next = _original[..start] + insert + _original[(start + length)..];
+            if (_last != next)
+            {
+                box.Text = next;
+                box.Select(start + insert.Length, 0);
+                _last = box.Text;
+                _caret = box.SelectionStart;
+                _selection = box.SelectionLength;
+                _changed = true;
+                if (trial) box.ScrollToEnd();
+            }
+            _committed = final;
+            return true;
         }
-        box.Text = current[..start] + insert + current[(start + length)..];
-        box.CaretIndex = start + insert.Length;
-        box.Focus();
-        return true;
+
+        internal void Rollback()
+        {
+            if (!_changed || _committed || box.Text != _last) return;
+            box.Text = _original;
+            box.Select(_start, _length);
+        }
     }
 
     internal async Task BeginAsync(bool held, bool continuous = false, bool command = false, TextBox? forceInApp = null)
@@ -296,6 +335,8 @@ public partial class CloudWindow
             var session = _run = new Session(held, target, inAppTarget) { Trial = !held && !continuous && forceInApp == null };
             var token = session.Cancel.Token;
             var opening = OpenCaptureAsync(token);
+            if (session.Trial || inAppTarget != null)
+                session.Local = new TextBoxStream(inAppTarget ?? Editor, session.Trial);
             try { BeginDisplay(session, external ? window : 0); }
             catch { session.Cancel.Cancel(); _ = DisposeLateCaptureAsync(opening); throw; }
             string overlayLabel = command ? "语音指令" : continuous ? "连续听写" : "";
@@ -333,17 +374,17 @@ public partial class CloudWindow
                 SessionWeights = correctNames ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
+            bool stream = !command && (session.Local != null || target != null && _prefs.InsertAtCursor);
+            if (stream) target?.StartStreaming(held && _prefs.CloudKey == DictationKey.RightControl);
             void Preview(string text)
             {
-                if (!session.Trial || token.IsCancellationRequested) return;
-                Dispatcher.InvokeAsync(() =>
-                {
-                    if (_run == session && !session.Stopped.IsRunning && !token.IsCancellationRequested)
-                        TrialPreview.Text = text;
-                });
+                if (stream && !token.IsCancellationRequested)
+                    Interlocked.Exchange(ref session.Pending, text);
             }
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
                 speechOptions, style, Preview, token), token);
+            Interlocked.Exchange(ref session.Pending, null);
+            await session.Writing;
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             session.Clock.Stop();
@@ -403,17 +444,20 @@ public partial class CloudWindow
             // In-app editable TextBox (e.g. 对话训练 ChatInput / 词库记忆 / Editor) writes directly at the caret
             if (inAppTarget != null)
             {
-                if (InsertIntoInAppTextBox(inAppTarget, text))
+                if (session.Local!.Update(text, final: true))
                 {
                     characters = count;
                     if (alert != null) Overlay.ShowNotice(alert, 2800);
                     else Overlay.ShowDone("已输入", 900);
                     return;
                 }
-                Display(text);
-                characters = count;
-                _revert = selected ?? draft;
-                Overlay.ShowNotice("焦点已切换，文字留在听写页", 3000);
+                if (inAppTarget != Editor)
+                {
+                    Display(text);
+                    characters = count;
+                    _revert = selected ?? draft;
+                }
+                Overlay.ShowNotice(inAppTarget == Editor ? "文稿已变动，已停止写入" : "焦点已切换，文字留在听写页", 3000);
                 return;
             }
 
@@ -435,6 +479,7 @@ public partial class CloudWindow
             }
 
             token.ThrowIfCancellationRequested();
+            if (session.Trial) session.Local!.Update(text, final: true);
             Display(text);
             characters = count;
             _revert = selected ?? draft;
@@ -462,21 +507,22 @@ public partial class CloudWindow
             _timer.Stop();
             _hotkeys?.SetCancel(false);
             var run = _run;
-            _run = null;
             if (run != null)
             {
+                await run.Writing;
+                run.Local?.Rollback();
+                if (target != null) await target.RollbackAsync();
                 run.Cancel.Dispose();
                 try { if (run.Input is PreparedInput ready) _ = Task.Run(ready.Dispose); else run.Input?.Dispose(); }
                 catch (Exception) { Feedback("麦克风未正常关闭，请重启"); }
             }
+            _run = null;
             _control.Reset();
             if (!_exiting)
             {
                 if (run?.Trial == true)
                 {
                     ShortcutHint.Visibility = Visibility.Visible;
-                    TrialPreview.Text = "";
-                    TrialPreview.Visibility = Visibility.Collapsed;
                     DraftHint.Visibility = Editor.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                     TrialBar.Visibility = Visibility.Collapsed;
                     DraftControls.Visibility = Visibility.Visible;
