@@ -2,7 +2,7 @@
 
 <p><strong>English</strong> &nbsp;·&nbsp; <a href="README_ZH.md">简体中文</a></p>
 
-<img src="docs/images/logo.png" alt="Keyless" width="60" height="60" />
+<img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/logo.png" alt="Keyless" width="60" height="60" />
 
 # Keyless
 
@@ -22,7 +22,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
   <a href="docs/千问听写使用说明.txt">User Guide</a>
 </p>
 
-![Keyless Workspace](docs/images/preview-light.png)
+![Keyless Workspace](https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-light.png)
 
 <sub>Warm Paper desktop workspace · Sidebar model switcher, live usage, and plush companion</sub>
 
@@ -33,7 +33,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 <details>
 <summary>Dark Theme Preview</summary>
 
-![Keyless Dark Theme](docs/images/preview-dark.png)
+![Keyless Dark Theme](https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-dark.png)
 
 </details>
 
@@ -46,16 +46,16 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 - **Local Stats & Live Usage** — Yearly dictation heatmap, word count, WPM, hours saved, plus live **Codex** quota and optional **Volcengine** monthly billing overview.
 
 <p align="center">
-  <img src="docs/images/preview-profile.png" width="430" alt="8 Companions and Accessories" />
-  <img src="docs/images/preview-capsule.png" width="430" alt="Floating Voice Capsule Studio" />
+  <img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-profile.png" width="430" alt="8 Companions and Accessories" />
+  <img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-capsule.png" width="430" alt="Floating Voice Capsule Studio" />
 </p>
 
 <p align="center">
-  <img src="docs/images/preview-models.png" width="430" alt="Multi-Model Configuration" />
-  <img src="docs/images/preview-usage.png" width="430" alt="Live Codex Quota and Doubao Billing" />
+  <img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-models.png" width="430" alt="Multi-Model Configuration" />
+  <img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-usage.png" width="430" alt="Live Codex Quota and Doubao Billing" />
 </p>
 
-![Local Dictation Statistics and Yearly Calendar](docs/images/preview-stats.png)
+![Local Dictation Statistics and Yearly Calendar](https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-stats.png)
 
 ## Quick Start
 
