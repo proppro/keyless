@@ -109,7 +109,7 @@ Keyless 在本机核对本次写入的范围。按住右 `Ctrl` 或在使用粘�
 ./scripts/Publish.ps1 -VerifyOnly
 ```
 
-此命令仅验证构建和测试。正式发布要求可信代码签名和时间戳，详见 [签名配置](docs/signing.md)、[随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
+此命令仅验证构建和测试。Windows 便携 ZIP 默认未签名，详见 [打包与签名说明](docs/signing.md)、[随包使用说明](docs/千问听写使用说明.txt) 与 [第三方许可](THIRD-PARTY-NOTICES.md)。
 
 </details>
 

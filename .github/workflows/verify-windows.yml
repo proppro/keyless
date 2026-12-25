@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      signed:
+        type: boolean
+        default: false
       release:
         type: boolean
         default: false
@@ -22,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check release identity and tagged program sources
-        if: inputs.release
+      - name: Check signing identity
+        if: inputs.release && inputs.signed
         shell: pwsh
         env:
           SUBJECT: ${{ vars.KEYLESS_PUBLISHER_SUBJECT }}
@@ -37,6 +40,10 @@ jobs:
           foreach ($name in 'SUBJECT','CLIENT','TENANT','SUBSCRIPTION','ENDPOINT','ACCOUNT','PROFILE') {
             if (![Environment]::GetEnvironmentVariable($name)) { throw "Missing signing setting $name. See docs/signing.md." }
           }
+      - name: Verify tagged program sources
+        if: inputs.release
+        shell: pwsh
+        run: |
           $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
           $tag = "refs/tags/v$version"
@@ -46,28 +53,29 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - name: Verify or stage for signing
+      - name: Test and build portable package
         id: build
         shell: pwsh
         env:
           RELEASE: ${{ inputs.release }}
-          SUBJECT: ${{ vars.KEYLESS_PUBLISHER_SUBJECT }}
+          SIGNED: ${{ inputs.signed }}
         run: |
-          if ($env:RELEASE -eq 'true') {
-            if (!$env:SUBJECT) { throw 'Configure a trusted signing identity before releasing Keyless.' }
+          if ($env:RELEASE -ne 'true') {
+            ./scripts/Publish.ps1 -VerifyOnly
+          } elseif ($env:SIGNED -eq 'true') {
             ./scripts/Publish.ps1 -PrepareForSigning
           } else {
-            ./scripts/Publish.ps1 -VerifyOnly
+            ./scripts/Publish.ps1 -Unsigned
           }
       - name: Authenticate for release signing
-        if: inputs.release
+        if: inputs.release && inputs.signed
         uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Sign Keyless with Microsoft Artifact Signing
-        if: inputs.release
+        if: inputs.release && inputs.signed
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.KEYLESS_SIGNING_ENDPOINT }}
@@ -79,7 +87,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
       - name: Verify signature and package
-        if: inputs.release
+        if: inputs.release && inputs.signed
         shell: pwsh
         env:
           STAGE: ${{ steps.build.outputs.stage }}

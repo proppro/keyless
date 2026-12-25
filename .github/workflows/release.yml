@@ -3,9 +3,14 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      signed:
+        description: "Use Microsoft Artifact Signing for this manual release"
+        type: boolean
+        default: false
 
 concurrency:
-  group: keyless-signed-release
+  group: keyless-portable-release
   cancel-in-progress: false
 
 permissions:
@@ -20,6 +25,7 @@ jobs:
     uses: ./.github/workflows/verify-windows.yml
     with:
       release: true
+      signed: ${{ inputs.signed == true }}
   publish:
     needs: verify
     runs-on: ubuntu-latest
@@ -39,33 +45,49 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNED: ${{ inputs.signed == true }}
         run: |
           set -euo pipefail
           version=$(python3 -c 'import xml.etree.ElementTree as et; print(et.parse("Directory.Build.props").findtext("PropertyGroup/Version"))')
           tag="v$version"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF_NAME" == "$tag" ]]
-          cp "docs/releases/$tag.md" release.md
+          export GH_REPO="$GITHUB_REPOSITORY"
+          notes="$PWD/docs/releases/$tag.md"
+          test -s "$notes"
           cd dist
           file="Keyless $tag.zip"
           sha256sum --check --strict "$file.sha256"
           unzip -tq "$file"
           asset="Keyless.$tag.zip"
           mv "$file" "$asset"
-          export GH_REPO="$GITHUB_REPOSITORY"
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --verify-tag --draft --title "Keyless $tag" --notes-file ../release.md
+          digest=$(sha256sum "$asset" | cut -d ' ' -f 1)
+          {
+            printf '[下载 %s](%s/%s/releases/download/%s/%s) · [构建记录](%s/%s/actions/runs/%s)\n\n' \
+              "$asset" "$GITHUB_SERVER_URL" "$GH_REPO" "$tag" "$asset" "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
+            if [[ "$SIGNED" != true ]]; then
+              printf '> 本版为未签名的 Windows x64 便携包，首次启动时可能出现 SmartScreen 提示。\n\n'
+            fi
+            printf '**ZIP SHA-256**  `%s`\n\n' "$digest"
+            cat "$notes"
+          } > release.md
+          # The public tag lookup omits drafts. Resolve the exact release by ID.
+          release_id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          if [[ -z "$release_id" ]]; then
+            release_id=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$tag" \
+              -f name="Keyless $tag" -F draft=true --jq .id)
           fi
-          lookup() {
-            gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-              --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | select(.name == \"$asset\") | .url"
-          }
-          url=$(lookup)
-          if [[ -z "$url" ]]; then
-            gh release upload "$tag" "$asset#Keyless $tag.zip"
-            url=$(lookup)
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          release="repos/$GH_REPO/releases/$release_id"
+          asset_id=$(gh api "$release/assets" --jq ".[] | select(.name == \"$asset\") | .id")
+          if [[ -z "$asset_id" ]]; then
+            asset_id=$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Content-Type: application/zip' --data-binary "@$asset" \
+              "https://uploads.github.com/$release/assets?name=$asset" | jq -er .id)
           fi
-          [[ "$url" == "https://api.github.com/repos/$GH_REPO/releases/assets/"* ]]
-          gh api -H 'Accept: application/octet-stream' "$url" > downloaded.zip
+          [[ "$asset_id" =~ ^[0-9]+$ ]]
+          gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset_id" > downloaded.zip
           cmp "$asset" downloaded.zip
-          gh release edit "$tag" --draft=false --latest --title "Keyless $tag" --notes-file ../release.md
+          gh api -X PATCH "$release" -F draft=false -F prerelease=false -f make_latest=true \
+            -f name="Keyless $tag" -F body=@release.md --jq .html_url

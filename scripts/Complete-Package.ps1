@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Stage,
+    [Parameter(Mandatory, ParameterSetName='Portable')][switch]$Unsigned,
     [Parameter(Mandatory, ParameterSetName='Local')][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
     [Parameter(Mandatory, ParameterSetName='Cloud')][ValidateNotNullOrEmpty()][string]$PublisherSubject
 )
@@ -17,12 +18,14 @@ try {
     }
     $auth = Get-AuthenticodeSignature -LiteralPath $exe
     $cert = $auth.SignerCertificate
-    if ($auth.Status -ne 'Valid' -or !$cert -or !$auth.TimeStamperCertificate -or $cert.Subject -eq $cert.Issuer -or
+    if ($Unsigned) {
+        if ($auth.Status -ne 'NotSigned') { throw "Expected unsigned executable. Actual status $($auth.Status)." }
+    } elseif ($auth.Status -ne 'Valid' -or !$cert -or !$auth.TimeStamperCertificate -or $cert.Subject -eq $cert.Issuer -or
         ($SigningThumbprint -and $cert.Thumbprint -ne $SigningThumbprint) -or
         ($PublisherSubject -and $cert.Subject -ne $PublisherSubject)) {
         throw 'Release blocked. Missing trusted publisher signature, expected identity or timestamp.'
     }
-    $signedHash = (Get-FileHash -LiteralPath $exe).Hash
+    $testedHash = (Get-FileHash -LiteralPath $exe).Hash
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
     $name = "Keyless v$version"
     $output = Join-Path $root 'artifacts/cloud'
@@ -68,8 +71,8 @@ try {
             throw "Corrupt ZIP entry: $file"
         }
     }
-    if ((Get-FileHash -LiteralPath (Join-Path $copy 'Keyless.exe')).Hash -ne $signedHash) {
-        throw 'ZIP does not contain the verified signed executable.'
+    if ((Get-FileHash -LiteralPath (Join-Path $copy 'Keyless.exe')).Hash -ne $testedHash) {
+        throw 'ZIP does not contain the tested executable.'
     }
     $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host ("{0} EXE {1} bytes ZIP {2} bytes SHA256 {3}" -f $kind, (Get-Item $exe).Length, (Get-Item $zip).Length, $digest)

@@ -1,10 +1,11 @@
-[CmdletBinding(DefaultParameterSetName='Local')]
+[CmdletBinding(DefaultParameterSetName='Portable')]
 param(
+    [Parameter(ParameterSetName='Portable')][switch]$Unsigned,
     [Parameter(ParameterSetName='Test', Mandatory)][switch]$VerifyOnly,
     [Parameter(ParameterSetName='Cloud', Mandatory)][switch]$PrepareForSigning,
     [Parameter(ParameterSetName='Local')][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$SigningThumbprint,
     [Parameter(ParameterSetName='Local')][uri]$TimestampUrl,
-    [string]$SignTool = 'signtool.exe'
+    [Parameter(ParameterSetName='Local')][string]$SignTool = 'signtool.exe'
 )
 $ErrorActionPreference = 'Stop'
 if ($PrepareForSigning -and ($env:GITHUB_ACTIONS -ne 'true' -or !$env:GITHUB_OUTPUT)) {
@@ -22,8 +23,8 @@ if ($SigningThumbprint) {
     $SignTool = (Get-Command $SignTool -CommandType Application -ErrorAction Stop).Source
 } elseif ($TimestampUrl) {
     throw 'A timestamp URL requires a signing thumbprint.'
-} elseif (!$VerifyOnly -and !$PrepareForSigning) {
-    throw 'Signing required. Supply -SigningThumbprint and -TimestampUrl, or use -VerifyOnly for tests.'
+} elseif ($PSCmdlet.ParameterSetName -eq 'Local') {
+    throw 'Local signing requires a certificate thumbprint and timestamp URL.'
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $root
@@ -88,5 +89,7 @@ try {
         & $SignTool verify /pa /all $exe
         if ($LASTEXITCODE) { throw "Signature check failed: $kind" }
         & "$PSScriptRoot/Complete-Package.ps1" -Stage $stage -SigningThumbprint $SigningThumbprint
+    } else {
+        & "$PSScriptRoot/Complete-Package.ps1" -Stage $stage -Unsigned
     }
 } finally { Pop-Location }

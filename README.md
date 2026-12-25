@@ -59,7 +59,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ## Quick Start
 
-1. **Download & Run** — Grab [Keyless.v0.1.19.zip](https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build; see [v0.1.19 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.19) for the SHA-256 checksum and SmartScreen note.)*
+1. **Download & Run** — Grab [Keyless.v0.1.19.zip](https://github.com/proppro/keyless/releases/download/v0.1.19/Keyless.v0.1.19.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build. See [v0.1.19 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.19) for the SHA-256 checksum and SmartScreen note.)*
 2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID). Keyless checks the Doubao speech key before switching. Qwen uses `qwen-audio-3.1-asr-flash-streaming`.
 3. **Optional Polish & Usage** — Configure **Doubao Seed** (Volcengine Ark), authorize an existing **ChatGPT** plan (no OpenAI API key needed), or stay on built-in **Local Rules**.
 
@@ -109,7 +109,7 @@ Requires Windows x64, .NET 10 SDK, and PowerShell 7:
 ./scripts/Publish.ps1 -VerifyOnly
 ```
 
-This verifies build and automated tests without producing a release package. Production releases require trusted code signing and timestamping — see [Signing Guide](docs/signing.md), [User Guide](docs/千问听写使用说明.txt), and [Third-Party Notices](THIRD-PARTY-NOTICES.md).
+This verifies build and automated tests without producing a release package. Windows portable ZIPs are unsigned by default. See the [Packaging and signing guide](docs/signing.md), [User Guide](docs/千问听写使用说明.txt), and [Third-Party Notices](THIRD-PARTY-NOTICES.md).
 
 </details>
 
