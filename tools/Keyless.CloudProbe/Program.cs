@@ -919,8 +919,21 @@ internal static partial class UiChecks
             connected.NavDictate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
-            Require(Math.Abs(connected.Composer.ActualWidth - 796) < 2 && Math.Abs(connected.Composer.ActualHeight - 230) < 2,
-                "Unexpected desktop composer proportions");
+            // Native resize and WPF's SizeChanged-driven second layout can land in separate frames.
+            bool FitsDraft()
+            {
+                var pane = connected.DictatePane;
+                var draft = connected.Composer;
+                return pane.IsVisible && pane.ActualWidth > 700 && pane.ActualHeight > 580 &&
+                    Math.Abs(draft.ActualWidth - pane.ActualWidth) < 2 &&
+                    Math.Abs(draft.ActualHeight - Math.Round(pane.ActualHeight * .355)) < 2;
+            }
+            for (int attempt = 0; attempt < 40 && !FitsDraft(); attempt++)
+            {
+                await Task.Delay(50);
+                connected.UpdateLayout();
+            }
+            Require(FitsDraft(), $"Unexpected desktop composer proportions: {connected.Composer.RenderSize} in {connected.DictatePane.RenderSize}");
             Require(connected.HomeFriend.ActualHeight >= 128 && connected.Mic.ActualHeight > connected.HomeFriend.ActualHeight && connected.HomeTitle.IsVisible && connected.DailyCount.IsVisible, "Pet is clipped");
             connected.Editor.Text = "待确认的手稿";
             connected.ExpandBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
