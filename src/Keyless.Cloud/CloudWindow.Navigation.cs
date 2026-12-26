@@ -14,14 +14,14 @@ public partial class CloudWindow
     {
         if (sender is not RadioButton { Tag: string tab }) return;
         if (Busy) { SelectCurrentTab(); return; }
-        if (sender is RadioButton row && ModelChoices.Children.Contains(row) && tab == _lastModel &&
-            (DoubaoSection.IsVisible || SpeechSection.IsVisible || PlanSection.IsVisible || DeepPane.IsVisible || OfflinePane.IsVisible))
+        if (sender is RadioButton row && ModelPicker.Child != null && Models.ModelChoices.Children.Contains(row) && tab == _lastModel &&
+            (Models.DoubaoSection.IsVisible || Models.SpeechSection.IsVisible || Models.PlanSection.IsVisible || Models.DeepPane.IsVisible || Models.OfflinePane.IsVisible))
         {
             StopTest();
             CloseModelDropdown();
             row.IsChecked = false;
-            DoubaoSection.Visibility = SpeechSection.Visibility = PlanSection.Visibility =
-                OfflinePane.Visibility = DeepPane.Visibility = PlanSummary.Visibility = Visibility.Collapsed;
+            Models.DoubaoSection.Visibility = Models.SpeechSection.Visibility = Models.PlanSection.Visibility =
+                Models.OfflinePane.Visibility = Models.DeepPane.Visibility = Models.PlanSummary.Visibility = Visibility.Collapsed;
             return;
         }
         OpenSettings(MatchModel(tab));
@@ -52,8 +52,9 @@ public partial class CloudWindow
             _ when DeviceSection.Visibility == Visibility.Visible => TabDevice,
             _ when UsageSection.Visibility == Visibility.Visible => TabUsage,
             _ when ProfileSection.Visibility == Visibility.Visible => TabProfile,
-            _ when PrivacySection.Visibility == Visibility.Visible => TabPrivacy,
-            _ when AppearanceSection.Visibility == Visibility.Visible => TabAppearance,
+            _ when OptionsHost.Child == null => TabInput,
+            _ when Options.PrivacySection.Visibility == Visibility.Visible => TabPrivacy,
+            _ when Options.AppearanceSection.Visibility == Visibility.Visible => TabAppearance,
             _ => TabInput
         };
         active.IsChecked = true;
@@ -76,25 +77,25 @@ public partial class CloudWindow
         ModelPicker.Visibility = speech || edit ? Visibility.Visible : Visibility.Collapsed;
         if (!speech && !edit) return;
         _lastModel = tab;
-        var head = edit ? ChooseArk : ChooseDoubao;
-        if (ModelChoices.Children.IndexOf(head) + 1 != ModelChoices.Children.IndexOf(DoubaoSection))
+        var head = edit ? Models.ChooseArk : Models.ChooseDoubao;
+        if (Models.ModelChoices.Children.IndexOf(head) + 1 != Models.ModelChoices.Children.IndexOf(Models.DoubaoSection))
         {
-            ModelChoices.Children.Remove(DoubaoSection);
-            ModelChoices.Children.Insert(ModelChoices.Children.IndexOf(head) + 1, DoubaoSection);
+            Models.ModelChoices.Children.Remove(Models.DoubaoSection);
+            Models.ModelChoices.Children.Insert(Models.ModelChoices.Children.IndexOf(head) + 1, Models.DoubaoSection);
         }
         if (speech) _recognition = tab;
         else _editingTab = tab;
-        ModelSpeech.IsChecked = speech;
-        ModelText.IsChecked = edit;
-        foreach (var item in ModelChoices.Children.OfType<RadioButton>())
+        Models.ModelSpeech.IsChecked = speech;
+        Models.ModelText.IsChecked = edit;
+        foreach (var item in Models.ModelChoices.Children.OfType<RadioButton>())
         {
             item.Visibility = (item.Tag is "Doubao" or "Speech" or "Offline") == speech ? Visibility.Visible : Visibility.Collapsed;
             item.IsChecked = Equals(item.Tag, tab);
         }
-        SeedFields.Visibility = speech ? Visibility.Visible : Visibility.Collapsed;
-        ArkFields.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
-        OfflinePane.Visibility = tab == "Offline" ? Visibility.Visible : Visibility.Collapsed;
-        DeepPane.Visibility = tab == "Deep" ? Visibility.Visible : Visibility.Collapsed;
+        Models.SeedFields.Visibility = speech ? Visibility.Visible : Visibility.Collapsed;
+        Models.ArkFields.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
+        Models.OfflinePane.Visibility = tab == "Offline" ? Visibility.Visible : Visibility.Collapsed;
+        Models.DeepPane.Visibility = tab == "Deep" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DisplaySection(string tab)
@@ -104,15 +105,34 @@ public partial class CloudWindow
         CloseModelDropdown();
         tab = tab switch { "Model" => _lastModel, "Recognition" => _recognition, "Editing" => _editingTab, _ => tab };
         ShowModelPicker(tab);
-        if (tab == "Ark") tab = "Doubao";
-        foreach (var panel in new[] { InputSection, DeviceSection, DoubaoSection, UsageSection, SpeechSection, PlanSection, PrivacySection, AppearanceSection, ProfileSection })
-            panel.Visibility = panel.Name == tab + "Section" ? Visibility.Visible : Visibility.Collapsed;
-        PlanSummary.Visibility = tab == "Plan" ? Visibility.Visible : Visibility.Collapsed;
-        if (tab is "Usage" or "Doubao") FillProviderFields();
-        if (tab == "Usage" && _shell && _useDevice) _ = SyncUsageAsync();
+        bool provider = ModelPicker.Visibility == Visibility.Visible;
+        bool general = tab is "Input" or "Appearance" or "Privacy";
+        OptionsHost.Visibility = general ? Visibility.Visible : Visibility.Collapsed;
+        ProfileSection.Visibility = tab == "Profile" ? Visibility.Visible : Visibility.Collapsed;
+        DeviceSection.Visibility = tab == "Device" ? Visibility.Visible : Visibility.Collapsed;
+        UsageSection.Visibility = tab == "Usage" ? Visibility.Visible : Visibility.Collapsed;
+        RefreshUsage.Visibility = tab == "Usage" ? Visibility.Visible : Visibility.Collapsed;
+        if (provider)
+        {
+            if (tab == "Ark") tab = "Doubao";
+            Models.DoubaoSection.Visibility = tab == "Doubao" ? Visibility.Visible : Visibility.Collapsed;
+            Models.SpeechSection.Visibility = tab == "Speech" ? Visibility.Visible : Visibility.Collapsed;
+            Models.PlanSummary.Visibility = Models.PlanSection.Visibility = tab == "Plan" ? Visibility.Visible : Visibility.Collapsed;
+            if (tab == "Doubao") FillProviderFields();
+        }
+        else if (general)
+        {
+            foreach (var panel in new[] { Options.InputSection, Options.PrivacySection, Options.AppearanceSection })
+                panel.Visibility = panel.Name == tab + "Section" ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (tab == "Usage")
+        {
+            _ = Costs;
+            if (_shell && _useDevice) _ = SyncUsageAsync();
+        }
         if (tab != "Usage") CloseBillingForm();
         if (tab == "Device") RefreshDevices(null, EventArgs.Empty);
-        if (tab == "Input") UpdateWritingPreview();
+        if (tab == "Profile") EnsureProfileEditor();
         SelectCurrentTab();
         SettingsPane.ScrollToTop();
         if (AnimateSpace) Reveal(SettingsPane);

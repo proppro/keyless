@@ -1,0 +1,131 @@
+using System.Windows;
+using System.Windows.Controls;
+using Keyless.Core;
+
+namespace Keyless.App;
+
+public partial class CloudWindow
+{
+    // Keep lightweight data, not a visual tree or a closure per dictionary entry.
+    private sealed record BookEntry(string Source, string Content, WordRule? Word = null,
+        PersonalNote? Note = null, string? Learned = null, string? Detail = null, bool Hot = false)
+    {
+        public bool CanAct { get; } = Note != null || Word != null && QwenRealtime.ValidName(Word.Written);
+        public string ActionLabel => Note != null ? "编辑" : Hot ? "已设热词" : "设为热词";
+        public string ActionName => $"{ActionLabel} {Content}";
+        public string DeleteName => $"删除 {Content}";
+        private int Split { get; } = Note == null ? Content.IndexOf(" → ", StringComparison.Ordinal) : -1;
+        public string Prefix => Split > 0 ? Content[..Split] : "";
+        public string Arrow => Split > 0 ? "   →   " : "";
+        public string Value => Split > 0 ? Content[(Split + 3)..] : Content;
+        public FontWeight Weight => Split > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private (WordRule[] Words, string[] Shared, PersonalNote[] Notes, VocabularyEntry[] Learned)? _renderedBook;
+    private BookEntry[] _entries = [];
+
+    private void RefreshLexiconList()
+    {
+        if (LexiconPane.Child == null) return;
+        SyncLexiconStyleChips();
+        var words = _prefs.Words;
+        var notes = _ai?.Memory.Notes ?? [];
+        var current = (words, _prefs.SharedNames, notes, _vocabulary.Entries);
+        if (_renderedBook == current) return;
+
+        // Forget rows (including the inactive account's private notes) even when hidden.
+        if (_activePage != "Lexicon" || Library.LexBookView.Visibility != Visibility.Visible)
+        {
+            _entries = [];
+            _renderedBook = null;
+            Library.LexiconList.Replace(null);
+            Library.NoWords.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        _renderedBook = current;
+        var entries = new List<BookEntry>(words.Length + notes.Length);
+        foreach (var group in _vocabulary.Groups())
+            entries.Add(new(group.Label, group.Title, Learned: group.Items[0].Written, Detail: group.Detail));
+        var hot = _prefs.SharedNames.ToHashSet(StringComparer.Ordinal);
+        for (int i = words.Length - 1; i >= 0; i--)
+        {
+            var word = words[i];
+            string text = word.Heard == word.Written ? word.Written : $"{word.Heard} → {word.Written}";
+            entries.Add(new("词典", text, Word: word, Hot: hot.Contains(word.Written)));
+        }
+        foreach (var note in notes)
+            entries.Add(new(note.Label, note.Description, Note: note));
+        _entries = entries.ToArray();
+        ApplyBookFilter(sameBook: false);
+    }
+
+    private void FilterBook(object sender, RoutedEventArgs e)
+    {
+        if (Library.LexiconList == null) return;
+        ApplyBookFilter();
+    }
+
+    private void ApplyBookFilter(bool sameBook = true)
+    {
+        string query = Library.BookQuery.Text.Trim();
+        Library.BookHint.Visibility = query.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        bool hot = Library.HotOnly.IsChecked == true, notes = Library.NotesOnly.IsChecked == true;
+        var matches = !hot && !notes && query.Length == 0 ? _entries : _entries.Where(row =>
+            (!hot || row.Hot) && (!notes || row.Note != null) &&
+            row.Content.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Library.LexiconList.Replace(matches, sameBook);
+        Library.NoWords.Text = _entries.Length == 0 ? "添加一组误听词和标准写法，下次听写时自动替换。" : "没有匹配的词条";
+        Library.NoWords.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void EntryClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not Button button) return;
+        if (button.Tag is "BookAction") BookAction(button, e);
+        else if (button.Tag is "DeleteEntry") DeleteEntry(button, e);
+    }
+
+    private void BookAction(object sender, RoutedEventArgs e)
+    {
+        if (Busy || sender is not Button { DataContext: BookEntry entry }) return;
+        if (entry.Note is { } note)
+        {
+            _editingNote = note;
+            Library.EditMemName.Text = note.Name;
+            Library.EditMemVal.Text = note.Value;
+            Library.MemoryEditBar.Visibility = Visibility.Visible;
+            Library.EditMemVal.Focus();
+        }
+        else if (entry.Word != null && entry.CanAct) ToggleHotword(entry.Word.Written);
+    }
+
+    private void DeleteEntry(object sender, RoutedEventArgs e)
+    {
+        if (Busy || sender is not Button { DataContext: BookEntry entry }) return;
+        if (entry.Learned != null)
+        {
+            _watch?.Cancel();
+            SaveVocabulary(_vocabulary with { Entries = _vocabulary.Entries.Where(x => x.Written != entry.Learned).ToArray() });
+            return;
+        }
+        if (entry.Word is { } word)
+        {
+            var next = _prefs.Words.Where(w => w != word).ToArray();
+            Notify(SavePreferences(_prefs.WithWords(next)) ?? "已删除词条");
+            _localCoach = new TeachingSession(_prefs, SavePreferences);
+            RefreshLexiconList();
+            return;
+        }
+        if (entry.Note is { } note && _ai != null)
+        {
+            try
+            {
+                _ai.Memory.Remember([], note);
+                RefreshLexiconList();
+                Notify("已删除，可撤销");
+            }
+            catch (Exception ex) when (ConnectionStore.StorageError(ex)) { Notify("删除失败"); }
+        }
+    }
+}

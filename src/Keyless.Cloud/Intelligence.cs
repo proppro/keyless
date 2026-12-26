@@ -37,24 +37,30 @@ public partial class CloudWindow
         catch (Exception) { Notify("订阅或个人记忆无法读取，保留千问听写。"); }
     }
 
-    private void SyncPlanUI()
+    private void SyncPlanUI(bool refreshPool = true)
     {
         var plan = _space.Plan;
         var accounts = plan.Profiles.Accounts;
-        RefreshPool();
+        if (refreshPool) RefreshPool();
         var active = plan.Profiles.Active;
         bool connected = active?.Allowed == true;
 
-        // Clean header: green dot only when connected (no redundant "已连接" text); email on hover
-        PlanDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
-        PlanSummary.Text = connected ? "已连接" : active?.Access.Length > 0 ? "需重新授权" : "连接";
-        PlanStateLabel.Foreground = (Brush)FindResource("MutedBrush");
-        PlanStateLabel.Text = connected ? "" : active?.Access.Length > 0 ? "需重新授权" : "未连接";
-        PlanStateLabel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        PlanHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(active?.Email) ? active.Email : null;
+        if (ModelPicker.Child == null)
+        {
+            if (_settingsPage == "PlanAccount") SyncAccountPageUI(accounts, active, connected);
+            return;
+        }
 
-        PlanAccountBtn.Visibility = Visibility.Visible;
-        PlanLogoutBtn.Visibility = active?.Access.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // Clean header: green dot only when connected (no redundant "已连接" text); email on hover
+        Models.PlanDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "MutedBrush");
+        Models.PlanSummary.Text = connected ? "已连接" : active?.Access.Length > 0 ? "需重新授权" : "连接";
+        Models.PlanStateLabel.Foreground = (Brush)FindResource("MutedBrush");
+        Models.PlanStateLabel.Text = connected ? "" : active?.Access.Length > 0 ? "需重新授权" : "未连接";
+        Models.PlanStateLabel.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        Models.PlanHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(active?.Email) ? active.Email : null;
+
+        Models.PlanAccountBtn.Visibility = Visibility.Visible;
+        Models.PlanLogoutBtn.Visibility = active?.Access.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Compact Designer Floating Dropdown for ChatGPT Models
         var models = plan.Models.Length > 0 ? plan.Models
@@ -64,17 +70,17 @@ public partial class CloudWindow
             ? active.Model
             : (models.Length > 0 ? models[0] : "连接后选模型");
 
-        ModelDropdownToggle.Tag = selectedModel;
-        ModelDropdownToggle.FontFamily = (FontFamily)FindResource(hasModelSlug ? "MonoFace" : "UiFace");
-        ModelDropdownToggle.IsEnabled = connected && _planBusy == null;
-        if (!ModelDropdownToggle.IsEnabled) CloseModelDropdown();
-        PlanRefreshBtn.IsEnabled = connected && _planBusy == null;
+        Models.ModelDropdownToggle.Tag = selectedModel;
+        Models.ModelDropdownToggle.FontFamily = (FontFamily)FindResource(hasModelSlug ? "MonoFace" : "UiFace");
+        Models.ModelDropdownToggle.IsEnabled = connected && _planBusy == null;
+        if (!Models.ModelDropdownToggle.IsEnabled) CloseModelDropdown();
+        Models.PlanRefreshBtn.IsEnabled = connected && _planBusy == null;
         RebuildModelDropdownItems(models, active?.Model ?? "");
 
         if (_planBusy == null)
         {
-            PlanConnectBtn.Content = connected ? "重新授权" : "连接 ChatGPT";
-            PlanConnectBtn.Visibility = connected && models.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+            Models.PlanConnectBtn.Content = connected ? "重新授权" : "连接 ChatGPT";
+            Models.PlanConnectBtn.Visibility = connected && models.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
             if (active?.Access.Length > 0 && !active.Allowed)
                 SetPlanInfo("未获准使用订阅，请重新授权。");
             else
@@ -243,10 +249,10 @@ public partial class CloudWindow
 
     private void RebuildModelDropdownItems(string[] models, string activeModel)
     {
-        ModelDropdownItems.Children.Clear();
+        Models.ModelDropdownItems.Children.Clear();
         if (models.Length == 0)
         {
-            ModelDropdownItems.Children.Add(new TextBlock
+            Models.ModelDropdownItems.Children.Add(new TextBlock
             {
                 Text = "暂无可用模型，请点击右上角刷新",
                 FontSize = 13,
@@ -328,29 +334,30 @@ public partial class CloudWindow
                     SetPlanInfo("无法保存模型选择。");
                 }
             };
-            ModelDropdownItems.Children.Add(itemBtn);
+            Models.ModelDropdownItems.Children.Add(itemBtn);
         }
     }
 
     internal void CloseModelDropdown()
     {
-        ModelDropdownPopup.IsOpen = false;
-        ModelDropdownToggle.IsChecked = false;
+        if (ModelPicker.Child == null) return;
+        Models.ModelDropdownPopup.IsOpen = false;
+        Models.ModelDropdownToggle.IsChecked = false;
     }
 
     internal void PreviewModelDropdown(string[] models, string activeModel)
     {
-        PlanDot.Fill = (Brush)FindResource("OkBrush");
-        PlanSummary.Text = "已连接";
-        PlanStateLabel.Text = "";
-        PlanStateLabel.Visibility = Visibility.Collapsed;
-        PlanAccountBtn.Visibility = Visibility.Visible;
-        PlanLogoutBtn.Visibility = Visibility.Visible;
-        PlanConnectBtn.Visibility = Visibility.Collapsed;
-        ModelDropdownToggle.Tag = activeModel;
-        ModelDropdownToggle.FontFamily = (FontFamily)FindResource("MonoFace");
-        ModelDropdownToggle.IsEnabled = true;
-        PlanRefreshBtn.IsEnabled = true;
+        Models.PlanDot.Fill = (Brush)FindResource("OkBrush");
+        Models.PlanSummary.Text = "已连接";
+        Models.PlanStateLabel.Text = "";
+        Models.PlanStateLabel.Visibility = Visibility.Collapsed;
+        Models.PlanAccountBtn.Visibility = Visibility.Visible;
+        Models.PlanLogoutBtn.Visibility = Visibility.Visible;
+        Models.PlanConnectBtn.Visibility = Visibility.Collapsed;
+        Models.ModelDropdownToggle.Tag = activeModel;
+        Models.ModelDropdownToggle.FontFamily = (FontFamily)FindResource("MonoFace");
+        Models.ModelDropdownToggle.IsEnabled = true;
+        Models.PlanRefreshBtn.IsEnabled = true;
         RebuildModelDropdownItems(models, activeModel);
     }
 
@@ -361,7 +368,7 @@ public partial class CloudWindow
 
     private void ModelDropdownPreviewDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (ModelDropdownPopup.IsOpen || Environment.TickCount64 - _modelPopupClosedOnToggleAt < 180)
+        if (Models.ModelDropdownPopup.IsOpen || Environment.TickCount64 - _modelPopupClosedOnToggleAt < 180)
         {
             _modelPopupClosedOnToggleAt = 0;
             CloseModelDropdown();
@@ -369,19 +376,19 @@ public partial class CloudWindow
         }
     }
 
-    private void ModelDropdownOpened(object sender, RoutedEventArgs e) => ModelDropdownPopup.IsOpen = true;
-    private void ModelDropdownClosed(object sender, RoutedEventArgs e) => ModelDropdownPopup.IsOpen = false;
+    private void ModelDropdownOpened(object sender, RoutedEventArgs e) => Models.ModelDropdownPopup.IsOpen = true;
+    private void ModelDropdownClosed(object sender, RoutedEventArgs e) => Models.ModelDropdownPopup.IsOpen = false;
     private void ModelPopupClosed(object? sender, EventArgs e)
     {
-        if (ModelDropdownToggle.IsMouseOver)
+        if (Models.ModelDropdownToggle.IsMouseOver)
             _modelPopupClosedOnToggleAt = Environment.TickCount64;
-        ModelDropdownToggle.IsChecked = false;
+        Models.ModelDropdownToggle.IsChecked = false;
     }
 
     private void SetPlanInfo(string text)
     {
-        PlanInfoText.Text = text;
-        PlanInfoText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        Models.PlanInfoText.Text = text;
+        Models.PlanInfoText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         if (AccountInfoText != null)
         {
             AccountInfoText.Text = text;
@@ -399,12 +406,12 @@ public partial class CloudWindow
         CloseModelDropdown();
         using var cancel = _planBusy = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         _planCancellable = allowCancel;
-        PlanLogoutBtn.IsEnabled = PlanAccountBtn.IsEnabled = ModelDropdownToggle.IsEnabled = PlanRefreshBtn.IsEnabled = false;
+        Models.PlanLogoutBtn.IsEnabled = Models.PlanAccountBtn.IsEnabled = Models.ModelDropdownToggle.IsEnabled = Models.PlanRefreshBtn.IsEnabled = false;
         AccountReauthBtn.IsEnabled = AccountListPanel.IsEnabled = false;
         if (allowCancel)
         {
-            PlanConnectBtn.Visibility = Visibility.Visible;
-            PlanConnectBtn.Content = "取消";
+            Models.PlanConnectBtn.Visibility = Visibility.Visible;
+            Models.PlanConnectBtn.Content = "取消";
             AccountAddBtn.Content = "取消授权";
             AccountAddBtn.IsEnabled = true;
         }
@@ -420,7 +427,7 @@ public partial class CloudWindow
         {
             _planBusy = null;
             _planCancellable = false;
-            PlanLogoutBtn.IsEnabled = PlanAccountBtn.IsEnabled = true;
+            Models.PlanLogoutBtn.IsEnabled = Models.PlanAccountBtn.IsEnabled = true;
             AccountReauthBtn.IsEnabled = AccountListPanel.IsEnabled = AccountAddBtn.IsEnabled = true;
             LoadAI();
             SyncConnectionBadge();
@@ -490,8 +497,9 @@ public partial class CloudWindow
 
     private void UsageClick(object sender, RoutedEventArgs e)
     {
-        var err = AccountWindow.OpenUsage();
-        if (!string.IsNullOrEmpty(err)) Notify(err);
+        try { Process.Start(new ProcessStartInfo("https://chatgpt.com/settings/usage") { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        { Notify("请在 ChatGPT 的设置中打开用量页面。"); }
     }
 
     private bool RequirePlan()
@@ -512,14 +520,14 @@ public partial class CloudWindow
 
     private void ToggleCommand(object sender, RoutedEventArgs e)
     {
-        if (CommandMode.IsChecked == true && EditorAI == null)
+        if (Options.CommandMode.IsChecked == true && EditorAI == null)
         {
-            CommandMode.IsChecked = false;
+            Options.CommandMode.IsChecked = false;
             OpenSettings("Ark");
             Notify("语音改写需要先启用在线整理模型");
             return;
         }
-        Notify(SavePreferences(_prefs with { VoiceCommands = CommandMode.IsChecked == true }) ?? "");
+        Notify(SavePreferences(_prefs with { VoiceCommands = Options.CommandMode.IsChecked == true }) ?? "");
     }
 
     private void SetMode(object sender, RoutedEventArgs e)

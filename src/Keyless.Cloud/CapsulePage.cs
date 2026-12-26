@@ -11,39 +11,33 @@ public partial class CloudWindow
     private readonly DispatcherTimer _capPrevTimer = new() { Interval = TimeSpan.FromMilliseconds(38) };
     private double _capSimPhase;
 
-    private void InitCapsulePage()
-    {
-        RefreshCapsuleCards();
-        ApplyPreviewCapsuleAppearance();
-    }
-
     private void StartCapsulePreview()
     {
         ApplyPreviewCapsuleAppearance();
-        if (CapPrevActive.IsChecked == true) _capPrevTimer.Start();
-        else { _capPrevTimer.Stop(); PreviewCapVisual.Reset(); }
+        if (Capsules.CapPrevActive.IsChecked == true) _capPrevTimer.Start();
+        else { _capPrevTimer.Stop(); Capsules.PreviewCapVisual.Reset(); }
     }
 
     private void StopCapsulePreview() => _capPrevTimer.Stop();
 
     private void CapPreviewTick(object? sender, EventArgs e)
     {
-        if (CapPrevSilent.IsChecked == true)
+        if (Capsules.CapPrevSilent.IsChecked == true)
         {
-            PreviewCapVisual.Reset();
+            Capsules.PreviewCapVisual.Reset();
             return;
         }
         _capSimPhase += 0.14;
         float env = (float)(0.24 + 0.72 * Math.Abs(Math.Sin(_capSimPhase * 0.72) * Math.Cos(_capSimPhase * 0.31) + 0.28 * Math.Sin(_capSimPhase * 1.4)));
-        PreviewCapVisual.Push(env);
+        Capsules.PreviewCapVisual.Push(env);
     }
 
     private void CapPrevStateClick(object sender, RoutedEventArgs e)
     {
-        if (CapPrevSilent.IsChecked == true)
+        if (Capsules.CapPrevSilent.IsChecked == true)
         {
             _capPrevTimer.Stop();
-            PreviewCapVisual.Reset();
+            Capsules.PreviewCapVisual.Reset();
         }
         else
         {
@@ -86,15 +80,15 @@ public partial class CloudWindow
         bool slim = style == CapsuleStyle.Slim08;
 
         bool companion = style == CapsuleStyle.Companion;
-        PreviewFriend.Visibility = companion ? Visibility.Visible : Visibility.Collapsed;
-        PreviewCapDot.Visibility = companion ? Visibility.Collapsed : Visibility.Visible;
+        Capsules.PreviewFriend.Visibility = companion ? Visibility.Visible : Visibility.Collapsed;
+        Capsules.PreviewCapDot.Visibility = companion ? Visibility.Collapsed : Visibility.Visible;
         double h = companion ? 50 : slim ? 28 : 38;
-        PreviewCapShell.Height = h;
-        PreviewCapShell.CornerRadius = new CornerRadius(h / 2);
-        PreviewCapRim.CornerRadius = new CornerRadius(Math.Max(4, h / 2 - 1));
-        PreviewCapDot.Width = PreviewCapDot.Height = slim ? 6.5 : 7.5;
-        PreviewCapVisual.Width = companion ? 96 : style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
-        PreviewCapVisual.Height = companion ? 28 : slim ? 14 : 18;
+        Capsules.PreviewCapShell.Height = h;
+        Capsules.PreviewCapShell.CornerRadius = new CornerRadius(h / 2);
+        Capsules.PreviewCapRim.CornerRadius = new CornerRadius(Math.Max(4, h / 2 - 1));
+        Capsules.PreviewCapDot.Width = Capsules.PreviewCapDot.Height = slim ? 6.5 : 7.5;
+        Capsules.PreviewCapVisual.Width = companion ? 96 : style == CapsuleStyle.Ribbon02 ? 96 : slim ? 88 : 84;
+        Capsules.PreviewCapVisual.Height = companion ? 28 : slim ? 14 : 18;
 
         Color bg = (white, frosted) switch
         {
@@ -114,27 +108,28 @@ public partial class CloudWindow
             ? Color.FromArgb(frosted ? (byte)235 : (byte)200, 255, 255, 255)
             : Color.FromArgb(frosted ? (byte)42 : (byte)22, 255, 255, 255);
 
-        PreviewCapShell.Background = new SolidColorBrush(bg);
-        PreviewCapShell.BorderBrush = new SolidColorBrush(border);
-        PreviewCapRim.BorderBrush = new SolidColorBrush(inner);
-        PreviewCapDot.Fill = new SolidColorBrush(white ? Color.FromRgb(229, 69, 87) : Color.FromRgb(244, 91, 105));
-        PreviewCapShadow.Color = white ? Color.FromRgb(14, 17, 23) : Colors.Black;
-        PreviewCapShadow.Opacity = white ? 0.16 : 0.48;
+        Capsules.PreviewCapShell.Background = new SolidColorBrush(bg);
+        Capsules.PreviewCapShell.BorderBrush = new SolidColorBrush(border);
+        Capsules.PreviewCapRim.BorderBrush = new SolidColorBrush(inner);
+        Capsules.PreviewCapDot.Fill = new SolidColorBrush(white ? Color.FromRgb(229, 69, 87) : Color.FromRgb(244, 91, 105));
+        Capsules.PreviewCapShadow.Color = white ? Color.FromRgb(14, 17, 23) : Colors.Black;
+        Capsules.PreviewCapShadow.Opacity = white ? 0.16 : 0.48;
 
-        PreviewCapVisual.Configure(style, tone);
-        if (CapPrevSilent.IsChecked == true) PreviewCapVisual.Reset();
+        Capsules.PreviewCapVisual.Configure(style, tone);
+        if (Capsules.CapPrevSilent.IsChecked == true) Capsules.PreviewCapVisual.Reset();
     }
 
     private void RefreshCapsuleCards()
     {
-        if (CapColorWhiteBtn == null) return;
-        StyleSwatch(CapColorWhiteBtn, _prefs.CapsuleTone == CapsuleColor.White);
-        StyleSwatch(CapColorBlackBtn, _prefs.CapsuleTone == CapsuleColor.Black);
-        CapFriend.IsChecked = _prefs.Capsule == CapsuleStyle.Companion;
-        CapStyle01Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Porcelain01;
-        CapStyle02Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Ribbon02;
-        CapStyle06Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Frosted06;
-        CapStyle08Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Slim08;
+        if (CapsulePane.Child == null) return;
+        if (Capsules.CapColorWhiteBtn == null) return;
+        StyleSwatch(Capsules.CapColorWhiteBtn, _prefs.CapsuleTone == CapsuleColor.White);
+        StyleSwatch(Capsules.CapColorBlackBtn, _prefs.CapsuleTone == CapsuleColor.Black);
+        Capsules.CapFriend.IsChecked = _prefs.Capsule == CapsuleStyle.Companion;
+        Capsules.CapStyle01Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Porcelain01;
+        Capsules.CapStyle02Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Ribbon02;
+        Capsules.CapStyle06Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Frosted06;
+        Capsules.CapStyle08Btn.IsChecked = _prefs.Capsule == CapsuleStyle.Slim08;
     }
 
     private void StyleSwatch(Button btn, bool active)

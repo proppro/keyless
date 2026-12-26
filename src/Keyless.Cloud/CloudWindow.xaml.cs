@@ -27,7 +27,6 @@ public partial class CloudWindow : Window
     private readonly Func<DoubaoSpeech, CancellationToken, Task> _verifySeed;
     private readonly RightControl _control;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4) };
-    private readonly DispatcherTimer _ambientTimer = new() { Interval = TimeSpan.FromMilliseconds(45) };
     private readonly bool _preferencesLocked;
     private Preferences _prefs;
     private Writing? _writing;
@@ -47,6 +46,19 @@ public partial class CloudWindow : Window
         Func<QwenRealtime, CancellationToken, Task>? verify = null,
         Func<DoubaoSpeech, CancellationToken, Task>? verifySeed = null)
     {
+        var preferences = _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
+        var statistics = _statistics = new DictationStatsStore(Path.Combine(root, "dictation-days.json"));
+        var startup = Task.Run(() =>
+        {
+            // No WPF objects on this worker. Parse the two local snapshots while
+            // the dispatcher is constructing the main view.
+            var options = preferences.Load(out bool locked);
+            if (!File.Exists(Path.Combine(root, "settings.json")))
+                options = options with { Capsule = CapsuleStyle.Companion };
+            statistics.Load(DateOnly.FromDateTime(DateTime.Now));
+            return (options, locked);
+        });
+
         InitializeComponent();
         // WPF often chooses a 16 px ICO frame. Use the largest frame for the in-app mark.
         BrandMark.Source = Icon is BitmapFrame { Decoder: { } decoder }
@@ -63,14 +75,10 @@ public partial class CloudWindow : Window
             if (WindowState == WindowState.Maximized) FitWorkArea();
             if (e.WidthChanged) SizeSidebar();
             if (!e.HeightChanged) return;
-            RailModels.Visibility = e.NewSize.Height >= 650 ? Visibility.Visible : Visibility.Collapsed;
-            bool shortWindow = e.NewSize.Height < 680;
-            if (shortWindow != (CompactPreview.Visibility == Visibility.Visible))
-            {
-                CompactPreview.Visibility = shortWindow ? Visibility.Visible : Visibility.Collapsed;
-                WritingPreview.Visibility = shortWindow ? Visibility.Collapsed : Visibility.Visible;
-                CompactPreview.Content = "看示例";
-            }
+            bool fullRail = e.NewSize.Height >= 650;
+            RailModels.Visibility = fullRail ? Visibility.Visible : Visibility.Collapsed;
+            ModelsLabel.Text = fullRail ? "模型" : "模型设置";
+            FitExample(e.NewSize.Height);
         };
         DictatePane.SizeChanged += (_, e) =>
         {
@@ -79,6 +87,7 @@ public partial class CloudWindow : Window
             Composer.Height = DraftHeight(_expanded);
             FitActivity();
         };
+        Week.OpenDate += OpenDay;
         Activated += RefreshDate;
         PreviewMouseDown += DismissRoutes;
         AddHandler(CheckBox.CheckedEvent, new RoutedEventHandler(AnimateSwitch));
@@ -89,10 +98,7 @@ public partial class CloudWindow : Window
         LoadAI();
         _verify = verify ?? ((service, token) => service.VerifyAsync(token));
         _verifySeed = verifySeed ?? ((service, token) => service.VerifyAsync(token));
-        _statistics = new DictationStatsStore(Path.Combine(root, "dictation-days.json"));
-        _preferences = new PreferencesStore(Path.Combine(root, "settings.json"));
-        _prefs = _preferences.Load(out _preferencesLocked);
-        if (!File.Exists(Path.Combine(root, "settings.json"))) _prefs = _prefs with { Capsule = CapsuleStyle.Companion };
+        (_prefs, _preferencesLocked) = startup.GetAwaiter().GetResult();
         LoadProfile(root);
         _useDevice = input == null;
         _input = input ?? (() => new Microphone(_prefs.Device, 250));
@@ -105,14 +111,7 @@ public partial class CloudWindow : Window
         _toastTimer.Tick += (_, _) => Notify("");
         _timer.Tick += Tick;
         _capPrevTimer.Tick += CapPreviewTick;
-        Home.IsVisibleChanged += (_, _) => SyncAmbientTimer();
-        _ambientTimer.Tick += (_, _) =>
-        {
-            if (IsVisible && WindowState != WindowState.Minimized && _activePage == "Dictate" && Home.IsVisible && _run == null && SystemParameters.ClientAreaAnimation)
-                PetFloat.Y = 2.5 * Math.Sin(Environment.TickCount64 / 670d);
-        };
-
-        ApplyTheme(_prefs.Theme);
+        InstallTheme(_prefs.Theme);
 
         try
         {
@@ -125,11 +124,6 @@ public partial class CloudWindow : Window
         }
 
         InitProviders(root);
-        QwenEditorPanel.Visibility = _connection == null ? Visibility.Visible : Visibility.Collapsed;
-        InitLexicon();
-        InitCapsulePage();
-        SyncOptions();
-        SyncPlanUI();
         SelectPage("Dictate");
         Idle();
         if (_prefs.StartExpanded && _speech != null) SetExpanded(true, false);
@@ -140,7 +134,7 @@ public partial class CloudWindow : Window
         base.OnSourceInitialized(e);
         var handle = new WindowInteropHelper(this).Handle;
         ApplyWindowChromeAttributes(handle, _prefs.Theme == AppTheme.Dark);
-        SyncAmbientTimer();
+
         if (!_shell) return;
         HwndSource.FromHwnd(handle)?.AddHook(AudioDeviceChanged);
         _hotkeys = new Hotkeys(handle);
@@ -211,9 +205,6 @@ public partial class CloudWindow : Window
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击伙伴试说。");
     }
 
-    private void SyncAmbientTimer() =>
-        _ambientTimer.IsEnabled = _shell && !InSettings && !_prefs.ReduceMotion && SystemParameters.ClientAreaAnimation && !_exiting && Home.IsVisible && WindowState != WindowState.Minimized;
-
     // WindowChrome extends the maximized client into Windows' off-screen resize frame.
     // Inset only the part that is actually clipped, including on secondary monitors.
     private void FitWorkArea()
@@ -244,7 +235,7 @@ public partial class CloudWindow : Window
         string action = maximized ? "还原" : "最大化";
         MaximizeButton.ToolTip = action;
         AutomationProperties.SetName(MaximizeButton, action);
-        SyncAmbientTimer();
+
         if (WindowState == WindowState.Minimized)
         {
             StopTest();
@@ -257,11 +248,20 @@ public partial class CloudWindow : Window
 
     internal void ApplyTheme(AppTheme theme)
     {
+        InstallTheme(theme);
+        RefreshCapsuleCards();
+        SyncPlanUI();
+        SyncQwenSettingsPanel();
+    }
+
+    private void InstallTheme(AppTheme theme)
+    {
         bool dark = theme == AppTheme.Dark;
         if (!dark) _dayTheme = theme;
         string targetUri = $"pack://application:,,,/Keyless;component/Theme{theme}.xaml";
         var dictionaries = Application.Current?.Resources.MergedDictionaries;
-        if (dictionaries != null)
+        if (dictionaries != null && !dictionaries.Any(d => d.Source?.OriginalString.EndsWith(
+            $"Theme{theme}.xaml", StringComparison.OrdinalIgnoreCase) == true))
         {
             for (int i = dictionaries.Count - 1; i >= 0; i--)
             {
@@ -275,16 +275,17 @@ public partial class CloudWindow : Window
             }
             dictionaries.Add(new ResourceDictionary { Source = new Uri(targetUri, UriKind.Absolute) });
         }
-        MoonIcon.Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
-        SunIcon.Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
-        ThemeButton.ToolTip = dark ? "切换白天模式" : "切换黑夜模式";
+        SyncThemeIcon(dark);
         var hwnd = new WindowInteropHelper(this).Handle;
         ApplyWindowChromeAttributes(hwnd, dark);
-        RefreshCapsuleCards();
-        _renderedBook = null; // Rows use brushes from the current theme.
-        RefreshLexiconList();
-        SyncPlanUI();
-        SyncConnectionBadge();
+    }
+
+    private void SyncThemeIcon(bool dark)
+    {
+        if (OptionsHost.Child == null) return;
+        Options.MoonIcon.Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
+        Options.SunIcon.Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
+        Options.ThemeButton.ToolTip = dark ? "切换白天模式" : "切换黑夜模式";
     }
 
     private void ToggleThemeClick(object sender, RoutedEventArgs e)
@@ -326,16 +327,18 @@ public partial class CloudWindow : Window
         }
         _activePage = page;
         if (switchSpace) ShowSpace(page == "Personal");
-        StatsPane.Visibility = page == "Stats" ? Visibility.Visible : Visibility.Collapsed;
-        if (page == "Stats") { RefreshPool(); ShowStatistics(); }
-        DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
+        StatsHost.Visibility = page == "Stats" ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Stats") { RefreshActivity(); ShowStatistics(); }
+        // The draft stays in the same grid cell. Preserve its layout when
+        // another workspace page is visible, including the editor scroll offset.
+        DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Hidden;
         LexiconPane.Visibility = page == "Lexicon" ? Visibility.Visible : Visibility.Collapsed;
         Modes.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         CloseModelDropdown();
         SyncNavRadios();
 
         if (AnimateSpace && !switchSpace) FadeIn(MainContent);
-        if (page == "Lexicon") SetLexiconSub(section == "Input" ? LexBookView.Visibility == Visibility.Visible ? "Book" : "Chat" : section);
+        if (page == "Lexicon") SetLexiconSub(section == "Input" ? Library.LexBookView.Visibility == Visibility.Visible ? "Book" : "Chat" : section);
         else Arm();
     }
 
@@ -343,8 +346,8 @@ public partial class CloudWindow : Window
     {
         NavStats.IsChecked = _activePage == "Stats";
         NavDictate.IsChecked = _activePage == "Dictate";
-        NavLexicon.IsChecked = _activePage == "Lexicon" && LexChatView.Visibility == Visibility.Visible;
-        NavBook.IsChecked = _activePage == "Lexicon" && LexBookView.Visibility == Visibility.Visible;
+        NavLexicon.IsChecked = _activePage == "Lexicon" && Library.LexChatView.Visibility == Visibility.Visible;
+        NavBook.IsChecked = _activePage == "Lexicon" && Library.LexBookView.Visibility == Visibility.Visible;
     }
 
     private void StatusBadgeClick(object sender, RoutedEventArgs e)
@@ -369,63 +372,65 @@ public partial class CloudWindow : Window
     private void SyncConnectionBadge()
     {
         RefreshPool();
-        bool qwenReady = _speech != null;
-        StatusBadge.Visibility = !qwenReady && _run == null ? Visibility.Visible : Visibility.Collapsed;
+        bool speechReady = _speech != null;
+        StatusBadge.Visibility = !speechReady && _run == null ? Visibility.Visible : Visibility.Collapsed;
         StatusBadgeText.Text = "选择识别模型";
-        HomeTitle.Text = qwenReady ? "听写手稿" : "开始第一次听写";
-        ShortcutHint.Visibility = qwenReady ? Visibility.Visible : Visibility.Collapsed;
+        HomeTitle.Text = speechReady ? "语音草稿" : "首次听写";
+        ShortcutHint.Visibility = speechReady ? Visibility.Visible : Visibility.Collapsed;
         SyncQwenSettingsPanel();
     }
 
     private void SyncQwenSettingsPanel()
     {
+        if (ModelPicker.Child == null) return;
         bool connected = _connection != null;
-        QwenDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
-        QwenStateText.Foreground = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
-        QwenStateText.Text = connected ? "" : "未连接";
-        QwenStateText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        QwenHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(_connection?.Workspace)
+        Models.QwenDot.Fill = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
+        Models.QwenStateText.Foreground = (Brush)FindResource(connected ? "OkBrush" : "RecBrush");
+        Models.QwenStateText.Text = connected ? "" : "未连接";
+        Models.QwenStateText.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        Models.QwenHeaderRow.ToolTip = connected && !string.IsNullOrEmpty(_connection?.Workspace)
             ? $"已连接 · {_connection.Workspace}" : null;
-        QwenEditToggle.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        DisconnectBtn.Visibility = connected && DisconnectConfirmPanel.Visibility != Visibility.Visible
+        Models.QwenEditToggle.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        Models.DisconnectBtn.Visibility = connected && Models.DisconnectConfirmPanel.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
-        StoredHint.Visibility = _connection != null && SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.StoredHint.Visibility = _connection != null && Models.SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!connected)
         {
-            QwenEditorPanel.Visibility = Visibility.Visible;
-            DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
+            Models.QwenEditorPanel.Visibility = Visibility.Visible;
+            Models.DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
         }
-        if (string.IsNullOrEmpty(Workspace.Text) && _connection?.Workspace is { Length: > 0 } ws)
-            Workspace.Text = ws;
-        WorkspacePlaceholder.Visibility = Workspace.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SpeechKeyPlaceholder.Visibility = SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (string.IsNullOrEmpty(Models.Workspace.Text) && _connection?.Workspace is { Length: > 0 } ws)
+            Models.Workspace.Text = ws;
+        Models.WorkspacePlaceholder.Visibility = Models.Workspace.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.SpeechKeyPlaceholder.Visibility = Models.SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ToggleQwenEditClick(object sender, RoutedEventArgs e)
     {
-        QwenEditorPanel.Visibility = QwenEditorPanel.Visibility == Visibility.Visible
+        Models.QwenEditorPanel.Visibility = Models.QwenEditorPanel.Visibility == Visibility.Visible
             ? Visibility.Collapsed : Visibility.Visible;
-        if (QwenEditorPanel.Visibility == Visibility.Visible)
+        if (Models.QwenEditorPanel.Visibility == Visibility.Visible)
         {
-            Workspace.Text = _connection?.Workspace ?? "";
-            SpeechKey.Clear();
+            Models.Workspace.Text = _connection?.Workspace ?? "";
+            Models.SpeechKey.Clear();
             Warn("");
             SyncQwenSettingsPanel();
-            SpeechKey.Focus();
+            Models.SpeechKey.Focus();
         }
     }
 
     private void SpeechKeyChanged(object sender, RoutedEventArgs e)
     {
-        SpeechKeyPlaceholder.Visibility = SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        StoredHint.Visibility = _connection != null && SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.SpeechKeyPlaceholder.Visibility = Models.SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.StoredHint.Visibility = _connection != null && Models.SpeechKey.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void WorkspaceChanged(object sender, TextChangedEventArgs e) =>
-        WorkspacePlaceholder.Visibility = Workspace.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.WorkspacePlaceholder.Visibility = Models.Workspace.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     private void Notify(string information)
     {
+        if (_exiting) return;
         _toastTimer.Stop();
         SettingsNotice.Text = information;
         SettingsToast.Visibility = information.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -438,17 +443,20 @@ public partial class CloudWindow : Window
 
     private void SyncOptions()
     {
-        SettingRaw.IsChecked = _prefs.Mode == DictationMode.Original;
-        SettingSmart.IsChecked = _prefs.Mode == DictationMode.Smart;
-        SettingLong.IsChecked = _prefs.Mode == DictationMode.Structured;
-        FormattingOptions.IsEnabled = _prefs.Mode != DictationMode.Original;
         RawMode.IsChecked = _prefs.Mode == DictationMode.Original;
         SmartMode.IsChecked = _prefs.Mode == DictationMode.Smart;
         FormatMode.IsChecked = _prefs.Mode == DictationMode.Structured;
-        CommandMode.IsChecked = _prefs.VoiceCommands;
-        DirectMode.IsChecked = _prefs.InsertAtCursor;
-        PasteMode.IsChecked = _prefs.UsePaste;
-        PasteMode.IsEnabled = _prefs.InsertAtCursor;
+        if (OptionsHost.Child != null)
+        {
+            Options.SettingRaw.IsChecked = _prefs.Mode == DictationMode.Original;
+            Options.SettingSmart.IsChecked = _prefs.Mode == DictationMode.Smart;
+            Options.SettingLong.IsChecked = _prefs.Mode == DictationMode.Structured;
+            Options.FormattingOptions.IsEnabled = _prefs.Mode != DictationMode.Original;
+            Options.CommandMode.IsChecked = _prefs.VoiceCommands;
+            Options.DirectMode.IsChecked = _prefs.InsertAtCursor;
+            Options.PasteMode.IsChecked = _prefs.UsePaste;
+            Options.PasteMode.IsEnabled = _prefs.InsertAtCursor;
+        }
         HoldHint.Text = _prefs.InsertAtCursor ? "在光标处听写" : "预览听写";
         SyncDeskOptions();
         SyncDeliveryLabel();
@@ -459,12 +467,12 @@ public partial class CloudWindow : Window
     {
         if (Busy) return;
         OpenSettings("Speech");
-        QwenEditorPanel.Visibility = Visibility.Visible;
-        SpeechKey.Clear();
-        Workspace.Text = _connection?.Workspace ?? "";
+        Models.QwenEditorPanel.Visibility = Visibility.Visible;
+        Models.SpeechKey.Clear();
+        Models.Workspace.Text = _connection?.Workspace ?? "";
         Warn("");
         SyncQwenSettingsPanel();
-        SpeechKey.Focus();
+        Models.SpeechKey.Focus();
     }
 
     private void HelpClick(object sender, RoutedEventArgs e)
@@ -473,10 +481,14 @@ public partial class CloudWindow : Window
         catch { Warn("请在阿里云百炼控制台创建 API Key。"); }
     }
 
+    private string? _modelWarning;
+
     private void Warn(string warning)
     {
-        Warning.Text = warning;
-        Warning.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _modelWarning = warning;
+        if (ModelPicker.Child == null) return;
+        Models.Warning.Text = warning;
+        Models.Warning.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void SubmitClick(object sender, RoutedEventArgs e) => await VerifyAndSaveAsync();
@@ -484,14 +496,14 @@ public partial class CloudWindow : Window
     internal async Task VerifyAndSaveAsync()
     {
         if (Busy) return;
-        string workspace = Workspace.Text.Trim();
-        string key = SpeechKey.Password.Trim();
+        string workspace = Models.Workspace.Text.Trim();
+        string key = Models.SpeechKey.Password.Trim();
         if (key.Length == 0 && _connection != null)
         {
             if (_connection.Workspace != workspace) { Warn("切换业务空间时请重新输入密钥。"); return; }
             key = _connection.SpeechKey;
         }
-        if (key.Length == 0) { Warn("请输入千问 API Key。"); SpeechKey.Focus(); return; }
+        if (key.Length == 0) { Warn("请输入千问 API Key。"); Models.SpeechKey.Focus(); return; }
         var next = new Connection { Workspace = workspace, SpeechKey = key };
         QwenRealtime service;
         try { service = next.CreateSpeech(); }
@@ -499,8 +511,8 @@ public partial class CloudWindow : Window
 
         using var check = _checking = new CancellationTokenSource();
         Warn("");
-        Submit.IsEnabled = SpeechKey.IsEnabled = Workspace.IsEnabled = false;
-        Submit.Content = "连接中…";
+        Models.Submit.IsEnabled = Models.SpeechKey.IsEnabled = Models.Workspace.IsEnabled = false;
+        Models.Submit.Content = "连接中…";
         try
         {
             await _verify(service, check.Token);
@@ -510,9 +522,9 @@ public partial class CloudWindow : Window
             (_speech as OfflineSpeech)?.Dispose();
             _speech = service;
             if (_providers.Offline || _providers.Speech.Length > 0) SaveProviders(_providers with { PreferQwen = true, Offline = false });
-            SpeechKey.Clear();
+            Models.SpeechKey.Clear();
             if (_prefs.StartExpanded) SetExpanded(true, false);
-            QwenEditorPanel.Visibility = Visibility.Collapsed;
+            Models.QwenEditorPanel.Visibility = Visibility.Collapsed;
             HideSettings();
             Notify("千问语音已连接");
             Idle();
@@ -524,8 +536,8 @@ public partial class CloudWindow : Window
         finally
         {
             _checking = null;
-            Submit.Content = "连接千问";
-            Submit.IsEnabled = SpeechKey.IsEnabled = Workspace.IsEnabled = true;
+            Models.Submit.Content = "连接千问";
+            Models.Submit.IsEnabled = Models.SpeechKey.IsEnabled = Models.Workspace.IsEnabled = true;
             SyncConnectionBadge();
         }
     }
@@ -533,13 +545,13 @@ public partial class CloudWindow : Window
     private void AskDisconnectClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        DisconnectBtn.Visibility = Visibility.Collapsed;
-        DisconnectConfirmPanel.Visibility = Visibility.Visible;
+        Models.DisconnectBtn.Visibility = Visibility.Collapsed;
+        Models.DisconnectConfirmPanel.Visibility = Visibility.Visible;
     }
 
     private void CancelDisconnectClick(object sender, RoutedEventArgs e)
     {
-        DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
+        Models.DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
         SyncQwenSettingsPanel();
     }
 
@@ -557,9 +569,9 @@ public partial class CloudWindow : Window
             _tray?.Dispose();
             _tray = null;
             ClearDraft();
-            SpeechKey.Clear();
-            Workspace.Clear();
-            DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
+            Models.SpeechKey.Clear();
+            Models.Workspace.Clear();
+            Models.DisconnectConfirmPanel.Visibility = Visibility.Collapsed;
             SyncConnectionBadge();
             if (_providers.Speech.Length > 0) SaveProviders(_providers with { PreferQwen = false });
             Notify("已断开千问并清除本机密钥");
@@ -584,12 +596,12 @@ public partial class CloudWindow : Window
     }
 
     private void SwitchDelivery(object sender, RoutedEventArgs e) =>
-        Notify(SavePreferences(_prefs with { InsertAtCursor = DirectMode.IsChecked == true }) ?? "");
+        Notify(SavePreferences(_prefs with { InsertAtCursor = Options.DirectMode.IsChecked == true }) ?? "");
 
     private void SwitchPaste(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        Notify(SavePreferences(_prefs with { UsePaste = PasteMode.IsChecked == true }) ?? "");
+        Notify(SavePreferences(_prefs with { UsePaste = Options.PasteMode.IsChecked == true }) ?? "");
     }
 
     private void Display(string text)
@@ -685,8 +697,8 @@ public partial class CloudWindow : Window
         if (InSettings && e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (Devices.IsDropDownOpen) Devices.IsDropDownOpen = false;
-            else if (ModelDropdownPopup.IsOpen) CloseModelDropdown();
+            if (DeviceSection.Child != null && AudioOptions.Devices.IsDropDownOpen) AudioOptions.Devices.IsDropDownOpen = false;
+            else if (ModelPicker.Child != null && Models.ModelDropdownPopup.IsOpen) CloseModelDropdown();
             else if (SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
             else if (_settingsPage == "PlanAccount" && !Busy) OpenSettings("Plan");
             else HideSettings();
@@ -709,7 +721,7 @@ public partial class CloudWindow : Window
         if (e.Key != Key.Escape) return;
         e.Handled = true;
         if (ModeList.IsOpen) { ModeList.IsOpen = false; return; }
-        if (ModelDropdownPopup.IsOpen) { CloseModelDropdown(); return; }
+        if (ModelPicker.Child != null && Models.ModelDropdownPopup.IsOpen) { CloseModelDropdown(); return; }
         if (_editing != null) _editing.Cancel();
         else if (_checking != null) _checking.Cancel();
         else if (_planBusy != null) return;
@@ -738,8 +750,8 @@ public partial class CloudWindow : Window
         _chatBusy?.Cancel();
         StopCapsulePreview();
         CloseModelDropdown();
-        SpeechKey.Clear();
-        BackupPassword.Clear();
+        ClearCredentials();
+        if (LexiconPane.Child != null) Library.BackupPassword.Clear();
         if (_shell && !_exiting && _speech != null && _tray?.Available == true)
         {
             e.Cancel = true;
@@ -755,7 +767,6 @@ public partial class CloudWindow : Window
             (_speech as OfflineSpeech)?.Dispose();
             _watch?.Cancel();
             StopUsageSync();
-            _ambientTimer.Stop();
             _toastTimer.Stop();
             _timer.Stop();
             End(true);

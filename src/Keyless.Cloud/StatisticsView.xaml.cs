@@ -18,10 +18,16 @@ public partial class StatisticsView : UserControl
         Message.Text = stats == null ? "无法读取本机统计，原文件已保留。"
             : !enabled ? "已暂停记录，可在设置的「数据与隐私」中开启。" : "";
         Message.Visibility = Message.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Scroll.ScrollToTop();
+        if (stats != null && ReferenceEquals(_data, stats))
+        {
+            Empty.Visibility = stats.Total(Period).Sessions == 0 && Message.Text.Length == 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
         var data = _data = stats ?? new DictationStats(new Dictionary<DateOnly, DictationDay>(), DateOnly.FromDateTime(DateTime.Now));
         DrawTrend(data);
         DrawCalendar(data);
-        Scroll.ScrollToTop();
     }
 
     private void ChangePeriod(object sender, RoutedEventArgs e)
@@ -134,31 +140,19 @@ public partial class StatisticsView : UserControl
     private void DrawCalendar(DictationStats data)
     {
         var (active, current, longest) = data.Activity();
-        ActivityDetail.Text = $"近一年活跃 {active} 天";
+        Calendar.Update(data, ActivityDetail, $"近一年活跃 {active} 天");
         Streaks.Text = $"连续听写 {current} 天     最长连续 {longest} 天";
-        Calendar.Children.Clear();
         Legend.Children.Clear();
         Months.Children.Clear();
         Months.ColumnDefinitions.Clear();
         for (int i = 0; i < 5; i++) Legend.Children.Add(Tile(i));
         var first = data.Today.AddDays(-364);
         var monday = first.AddDays(-((int)first.DayOfWeek + 6) % 7);
-        for (int w = 0; w < 53; w++)
+        for (int w = 0; w < ActivityMap.Weeks; w++)
         {
             Months.ColumnDefinitions.Add(new ColumnDefinition());
             var day = monday.AddDays(w * 7);
-            if (day.Day <= 7 && w <= 50) LabelAt(Months, day.ToString("M月"), w, Math.Min(4, 53 - w), HorizontalAlignment.Left);
-        }
-        for (int row = 0; row < 7; row++)
-        for (int week = 0; week < 53; week++)
-        {
-            var day = monday.AddDays(week * 7 + row);
-            if (day < first || day > data.Today) { Calendar.Children.Add(new Border()); continue; }
-            var bucket = data[day];
-            int level = bucket.Characters switch { 0 => 0, < 100 => 1, < 500 => 2, < 1500 => 3, _ => 4 };
-            var cell = new Border { Background = Brushes.Transparent, Child = Tile(level) };
-            Describe(cell, $"{day:yyyy年M月d日}    {bucket.Characters:N0} 字  ·  {bucket.Sessions} 次", ActivityDetail);
-            Calendar.Children.Add(cell);
+            if (day.Day <= 7 && w <= 50) LabelAt(Months, day.ToString("M月"), w, Math.Min(4, ActivityMap.Weeks - w), HorizontalAlignment.Left);
         }
     }
 }

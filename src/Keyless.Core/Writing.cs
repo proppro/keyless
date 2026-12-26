@@ -11,16 +11,19 @@ public sealed record WordRule(string Heard, string Written);
 public sealed partial class Writing
 {
     public const int MaxRules = 200;
-    private readonly Dictionary<string, WordRule> _rules = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, WordRule> _rules;
     private readonly int[] _lengths;
     private readonly SearchValues<string>? _terms;
     private readonly HashSet<WordRule> _contextual = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<WordRule> _generated = new(ReferenceEqualityComparer.Instance);
 
-    public Writing(IEnumerable<WordRule> rules, bool technicalTerms = false)
+    // Preferences must validate every rule, but should not build a multi-pattern
+    // search index every time a setting is loaded or saved.
+    internal static Dictionary<string, WordRule> ValidateRules(IEnumerable<WordRule> rules)
     {
+        var validated = new Dictionary<string, WordRule>(StringComparer.OrdinalIgnoreCase);
         if (rules.TryGetNonEnumeratedCount(out int count))
-            _rules.EnsureCapacity(Math.Min(MaxRules, count));
+            validated.EnsureCapacity(Math.Min(MaxRules, count));
         foreach (var rule in rules)
         {
             if (rule is null || string.IsNullOrWhiteSpace(rule.Heard) || string.IsNullOrWhiteSpace(rule.Written))
@@ -32,10 +35,16 @@ public sealed partial class Writing
             var item = heard == rule.Heard && written == rule.Written ? rule : new WordRule(heard, written);
             if (item.Heard.Length > 64 || item.Written.Length > 128)
                 throw new ArgumentException("原词最多 64 个字符，写法最多 128 个字符。");
-            if (!_rules.TryAdd(item.Heard, item))
+            if (!validated.TryAdd(item.Heard, item))
                 throw new ArgumentException($"「{item.Heard}」已经有写法了。");
-            if (_rules.Count > MaxRules) throw new ArgumentException($"最多保存 {MaxRules} 个词条。");
+            if (validated.Count > MaxRules) throw new ArgumentException($"最多保存 {MaxRules} 个词条。");
         }
+        return validated;
+    }
+
+    public Writing(IEnumerable<WordRule> rules, bool technicalTerms = false)
+    {
+        _rules = ValidateRules(rules);
         if (technicalTerms)
         {
             // Learn casing and split pronunciations of confirmed names, without adding

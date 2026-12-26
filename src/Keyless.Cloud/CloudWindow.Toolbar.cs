@@ -15,7 +15,7 @@ public partial class CloudWindow
 
     private void VisitPage(string page, string tab)
     {
-        if (page == "Lexicon" && tab == "Input") tab = LexBookView.Visibility == Visibility.Visible ? "Book" : "Chat";
+        if (page == "Lexicon" && tab == "Input") tab = Library.LexBookView.Visibility == Visibility.Visible ? "Book" : "Chat";
         if (!_navigating && _history[_historyIndex] != (page, tab))
         {
             _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
@@ -59,11 +59,11 @@ public partial class CloudWindow
         if (!AnimateSpace) return;
         var offset = new TranslateTransform();
         element.RenderTransform = offset;
-        offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromBelow ? 6 : -6, 0, TimeSpan.FromMilliseconds(190))
+        offset.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromBelow ? 4 : -4, 0, TimeSpan.FromMilliseconds(155))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
         });
-        element.BeginAnimation(OpacityProperty, new DoubleAnimation(.25, 1, TimeSpan.FromMilliseconds(145))
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(.84, 1, TimeSpan.FromMilliseconds(110))
             { FillBehavior = FillBehavior.Stop });
     }
 

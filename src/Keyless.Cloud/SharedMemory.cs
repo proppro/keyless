@@ -44,8 +44,8 @@ public partial class CloudWindow
     {
         if (Busy) { SyncLexiconStyleChips(); return; }
         _watch?.Cancel();
-        bool enabled = AutoLearn.IsChecked == true;
-        SaveVocabulary(_vocabulary with { Enabled = enabled, ShareHotwords = enabled && ShareLearned.IsChecked == true });
+        bool enabled = Library.AutoLearn.IsChecked == true;
+        SaveVocabulary(_vocabulary with { Enabled = enabled, ShareHotwords = enabled && Library.ShareLearned.IsChecked == true });
     }
 
     private async Task WatchInsertion(InputTarget.DictationWatch watch, AppContextInfo context, string inserted)

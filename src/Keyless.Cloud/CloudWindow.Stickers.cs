@@ -32,7 +32,7 @@ public partial class CloudWindow
             button.Click += (_, _) => SelectSticker((int)button.Tag);
             button.MouseEnter += (_, _) => HoverSticker(button, true);
             button.MouseLeave += (_, _) => HoverSticker(button, false);
-            WearChoices.Children.Add(button);
+            ProfileEditor.WearChoices.Children.Add(button);
         }
         for (int i = 0; i < Companions.Accessories.Length; i++)
         {
@@ -48,18 +48,18 @@ public partial class CloudWindow
             item.MouseEnter += (_, _) => PreviewOutfit(id);
             item.MouseLeave += (_, _) => PreviewOutfit(_wear);
             item.Click += (_, _) => SelectSticker(id);
-            StickerGallery.Children.Add(new Border { Child = item, Margin = new Thickness(2), CornerRadius = new CornerRadius(10) });
+            ProfileEditor.StickerGallery.Children.Add(new Border { Child = item, Margin = new Thickness(2), CornerRadius = new CornerRadius(10) });
         }
     }
 
     private void ToggleStickerGallery(object sender, RoutedEventArgs e) =>
-        ShowStickerGallery(StickerGallery.Visibility != Visibility.Visible);
+        ShowStickerGallery(ProfileEditor.StickerGallery.Visibility != Visibility.Visible);
 
     private void ShowStickerGallery(bool open)
     {
-        StickerGallery.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        StickerWheel.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        StickerGalleryLabel.Text = open ? "收起" : "全部贴纸";
+        ProfileEditor.StickerGallery.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ProfileEditor.StickerWheel.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        ProfileEditor.StickerGalleryLabel.Text = open ? "收起" : "全部贴纸";
     }
 
     private static int WrapSticker(int id)
@@ -76,18 +76,18 @@ public partial class CloudWindow
     }
 
     private void RemoveStickerClick(object sender, RoutedEventArgs e) => SelectSticker(0);
-    private void StepSticker(object sender, RoutedEventArgs e) => SelectSticker(_wear + (sender == NextSticker ? 1 : -1));
+    private void StepSticker(object sender, RoutedEventArgs e) => SelectSticker(_wear + (sender == ProfileEditor.NextSticker ? 1 : -1));
 
     private void RollStickers(object sender, MouseWheelEventArgs e)
     {
-        if (StickerGallery.IsVisible) return;
+        if (ProfileEditor.StickerGallery.IsVisible) return;
         SelectSticker(_wear - Math.Sign(e.Delta));
         e.Handled = true;
     }
 
     private void StickerKey(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.None || StickerGallery.IsVisible) return;
+        if (Keyboard.Modifiers != ModifierKeys.None || ProfileEditor.StickerGallery.IsVisible) return;
         switch (e.Key)
         {
             case Key.Left: SelectSticker(_wear - 1); break;
@@ -115,11 +115,11 @@ public partial class CloudWindow
 
     private void RefreshStickerTray()
     {
-        if (_shownSticker == _wear || WearChoices.Children.Count == 0) return;
+        if (_shownSticker == _wear || ProfileEditor.WearChoices.Children.Count == 0) return;
         bool animate = _shownSticker >= 0 && ProfileSection.IsVisible && AnimateSpace;
         int step = WrapSticker(_wear - _shownSticker) <= Companions.Accessories.Length / 2 ? 1 : -1;
         _shownSticker = _wear;
-        RemoveSticker.Visibility = _wear == 0 ? Visibility.Hidden : Visibility.Visible;
+        ProfileEditor.RemoveSticker.Visibility = _wear == 0 ? Visibility.Hidden : Visibility.Visible;
         Color wash = _wear switch
         {
             1 or 3 or 8 or 10 or 12 or 13 or 18 or 19 or 26 => Color.FromArgb(32, 255, 138, 164),
@@ -129,11 +129,11 @@ public partial class CloudWindow
             11 or 21 or 27 => Color.FromArgb(38, 103, 213, 163),
             _ => Colors.Transparent
         };
-        StickerTint.Background = new SolidColorBrush(wash);
-        for (int i = 0; i < WearChoices.Children.Count; i++)
+        ProfileEditor.StickerTint.Background = new SolidColorBrush(wash);
+        for (int i = 0; i < ProfileEditor.WearChoices.Children.Count; i++)
         {
             int id = WrapSticker(_wear + i - 1);
-            var button = (Button)WearChoices.Children[i];
+            var button = (Button)ProfileEditor.WearChoices.Children[i];
             button.Tag = id;
             button.ToolTip = Companions.Accessories[id];
             AutomationProperties.SetName(button, (i == 1 ? "已选择 " : "") + Companions.Accessories[id]);
@@ -153,9 +153,9 @@ public partial class CloudWindow
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         }
-        for (int i = 0; i < StickerGallery.Children.Count; i++)
+        for (int i = 0; i < ProfileEditor.StickerGallery.Children.Count; i++)
         {
-            var tile = (Border)StickerGallery.Children[i];
+            var tile = (Border)ProfileEditor.StickerGallery.Children[i];
             if (i == _wear) tile.SetResourceReference(BackgroundProperty, "SurfaceBrush");
             else tile.Background = Brushes.Transparent;
         }

@@ -28,4 +28,6 @@
   </RadialGradientBrush>
   <SolidColorBrush x:Key="SelectedWash" Color="#F6E7D8"/>
   <SolidColorBrush x:Key="SelectedInk" Color="#954525"/>
+  <SolidColorBrush x:Key="StatsAccent" Color="#BF5E38"/>
+  <SolidColorBrush x:Key="ActionAccent" Color="#A94B26"/>
 </ResourceDictionary>

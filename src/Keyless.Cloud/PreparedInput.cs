@@ -11,11 +11,14 @@ internal sealed class PreparedInput : IAudioInput
     private const int Bytes = 640; // 20 ms at 16 kHz, signed mono PCM
     private static readonly int HeaderSize = Marshal.SizeOf<Header>();
     private readonly AutoResetEvent _signal = new(false);
-    private readonly List<nint> _buffers = [];
+    private readonly Lock _lifecycle = new();
+    private readonly List<nint> _buffers = new(12);
+    private static readonly byte[] Silence = new byte[Bytes];
     private readonly PcmQueue _frames = new(1000);
     private nint _device;
-    private int _stop, _disposed;
-    private Task? _reader;
+    private volatile bool _stop;
+    private bool _disposed;
+    private volatile Task? _reader;
     private volatile float _level;
     private long _last, _firstPacket;
     internal long StartedAt { get; private set; }
@@ -65,10 +68,15 @@ internal sealed class PreparedInput : IAudioInput
 
     public void Start()
     {
-        Interlocked.Exchange(ref _last, Environment.TickCount64);
-        Check(waveInStart(_device));
-        StartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        _reader = Task.Factory.StartNew(Pump, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_stop || _reader != null) throw new InvalidOperationException("录音设备只能启动一次。");
+            Interlocked.Exchange(ref _last, Environment.TickCount64);
+            Check(waveInStart(_device));
+            StartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            _reader = Task.Factory.StartNew(Pump, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
     }
 
     private void Pump()
@@ -80,7 +88,7 @@ internal sealed class PreparedInput : IAudioInput
             while (true)
             {
                 _signal.WaitOne(100);
-                bool ending = Volatile.Read(ref _stop) != 0;
+                bool ending = _stop;
                 if (ending) Check(waveInReset(_device));
                 for (int i = 0; i < _buffers.Count; i++)
                 {
@@ -109,12 +117,25 @@ internal sealed class PreparedInput : IAudioInput
     public IAsyncEnumerable<float[]> Read(CancellationToken token) => _frames.Read(token);
     public void Stop()
     {
-        if (Interlocked.Exchange(ref _stop, 1) == 0) _signal.Set();
+        lock (_lifecycle) RequestStop();
     }
+
+    private void RequestStop()
+    {
+        if (_stop) return;
+        _stop = true;
+        _signal.Set();
+    }
+
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        Stop();
+        lock (_lifecycle)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            RequestStop();
+        }
+        // No new reader can start. Join without holding the lifecycle lock.
         _reader?.GetAwaiter().GetResult();
         _frames.DiscardPending();
         if (_device != 0)
@@ -123,7 +144,7 @@ internal sealed class PreparedInput : IAudioInput
             foreach (var p in _buffers)
                 if (waveInUnprepareHeader(_device, p, HeaderSize) == 0)
                 {
-                    Marshal.Copy(new byte[Bytes], 0, p + HeaderSize, Bytes);
+                    Marshal.Copy(Silence, 0, p + HeaderSize, Bytes);
                     Marshal.FreeHGlobal(p);
                 }
             waveInClose(_device);

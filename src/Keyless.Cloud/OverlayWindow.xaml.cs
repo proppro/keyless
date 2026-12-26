@@ -42,6 +42,14 @@ public partial class OverlayWindow : Window
         };
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        _demo.Stop();
+        _hide.Stop();
+        _pulse?.Remove(this);
+        base.OnClosed(e);
+    }
+
     public void ApplyAppearance(CapsuleStyle style, CapsuleColor tone)
     {
         _style = style;

@@ -7,266 +7,6 @@
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="38" ResizeBorderThickness="5" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
-  <Window.Resources>
-    <BooleanToVisibilityConverter x:Key="ShowWhen"/>
-    <Style x:Key="ProviderTick" TargetType="RadioButton">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Grid Width="14" Height="14">
-              <Ellipse x:Name="Circle" Stroke="{DynamicResource SwitchTrackOffBrush}" StrokeThickness="1.25"/>
-              <Ellipse x:Name="Dot" Width="6" Height="6" Fill="{DynamicResource InkBrush}" Visibility="Collapsed"/>
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Circle" Property="Stroke" Value="{DynamicResource InkBrush}"/>
-                <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Button" x:Key="Plain">
-      <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Padding" Value="8,0"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="Height" Value="32"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Hit" Background="Transparent" CornerRadius="7" Padding="{TemplateBinding Padding}">
-              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hit" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hit" Property="Background" Value="{DynamicResource PressedBrush}"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Hit" Property="Opacity" Value="0.5"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Button" x:Key="StickerButton">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border Background="Transparent">
-              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="RadioButton" x:Key="SpacePill">
-      <Setter Property="Height" Value="30"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Pill" CornerRadius="15" Background="{DynamicResource CardHoverBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" ClipToBounds="True">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
-                <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-                <Setter Property="FontWeight" Value="Medium"/>
-              </Trigger>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource StatsAccent}"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="Border" x:Key="SettingsGroup">
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Background" Value="{DynamicResource SettingSurface}"/>
-      <Setter Property="Padding" Value="14,0"/>
-    </Style>
-    <Style TargetType="RadioButton" x:Key="SideItem">
-      <Setter Property="Height" Value="31"/>
-      <Setter Property="Margin" Value="0,0,0,3"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Row" Background="Transparent" CornerRadius="8" Padding="10,0" BorderBrush="Transparent" BorderThickness="1">
-              <ContentPresenter VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SelectedWash}"/>
-                <Setter TargetName="Row" Property="BorderBrush" Value="Transparent"/>
-                <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
-                <Setter Property="FontWeight" Value="SemiBold"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="RadioButton" x:Key="NavigationItem" BasedOn="{StaticResource SideItem}">
-      <Setter Property="FontSize" Value="{StaticResource UiBodySize}"/>
-      <Setter Property="Height" Value="35"/>
-      <Setter Property="Margin" Value="0,0,0,2"/>
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Visibility, ElementName=SidebarTitle}" Value="Collapsed">
-          <Setter Property="ToolTip" Value="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}"/>
-        </DataTrigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="CostTrack" TargetType="ProgressBar">
-      <Setter Property="Height" Value="4"/>
-      <Setter Property="Maximum" Value="100"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ProgressBar">
-            <Grid x:Name="PART_Track">
-              <Border Background="{DynamicResource WellBrush}" CornerRadius="2"/>
-              <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2" HorizontalAlignment="Left"/>
-            </Grid>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ModelTaskStyle" TargetType="RadioButton">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Height" Value="39"/>
-      <Setter Property="Margin" Value="0,0,24,0"/>
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Underline" Background="Transparent" Padding="2,0" BorderThickness="0,0,0,2">
-              <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource InkBrush}"/></Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Underline" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-                <Setter Property="FontWeight" Value="SemiBold"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ProviderStyle" TargetType="RadioButton">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Face" Background="Transparent" CornerRadius="10" Margin="3" Padding="13,10">
-              <DockPanel>
-                <Path x:Name="Arrow" Data="M1,2 L6,7 11,2" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="12" Height="9" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,3,0"/>
-                <ContentPresenter VerticalAlignment="Center"/>
-              </DockPanel>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource CardBrush}"/><Setter TargetName="Arrow" Property="Data" Value="M1,7 L6,2 11,7"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="PoolCheck" TargetType="CheckBox">
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="CheckBox">
-            <Path x:Name="Mark" Width="14" Height="12" Data="M1,6 L5,10 L13,2" StrokeThickness="1.6" Stroke="{DynamicResource AccentBrush}" StrokeLineJoin="Round" Visibility="Hidden"/>
-            <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="StyleTile" TargetType="RadioButton">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Tile" CornerRadius="12" Padding="6,11" Margin="4,0" Background="{DynamicResource SettingSurface}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
-              <ContentPresenter HorizontalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource CardBrush}"/></Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
-                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource SelectedWash}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="ThemeChoice" TargetType="RadioButton">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Margin" Value="4,0"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="RadioButton">
-            <StackPanel Background="Transparent">
-              <Border x:Name="Outline" CornerRadius="8" BorderThickness="1" Padding="3" BorderBrush="{DynamicResource BorderBrush}">
-                <Grid Height="119">
-                  <Border Background="{TemplateBinding Background}" CornerRadius="5"/>
-                  <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
-                    <Border Background="{TemplateBinding BorderBrush}" CornerRadius="5,0,0,5">
-                      <StackPanel Margin="5,9">
-                        <Border Height="8" CornerRadius="2" Background="{TemplateBinding Background}"/>
-                        <Border Height="3" Opacity=".32" Margin="3,7,3,0" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/>
-                        <Border Height="3" Opacity=".32" Margin="3,7,8,0" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/>
-                        <Border Height="3" Opacity=".32" Margin="3,7,3,0" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/>
-                        <Border Height="3" Opacity=".32" Margin="3,7,3,0" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/>
-                        <Path Data="M2,8 V15 M7,4 V15 M12,9 V15 M17,2 V15 M22,7 V15" Stretch="Fill" Margin="4,24,3,0" Height="16" StrokeThickness="2.5" Stroke="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" StrokeStartLineCap="Round"/>
-                      </StackPanel>
-                    </Border>
-                    <StackPanel Grid.Column="1" Margin="10,10">
-                      <DockPanel>
-                        <Rectangle DockPanel.Dock="Right" Width="27" Height="27" Fill="{Binding DataContext,RelativeSource={RelativeSource TemplatedParent}}"/>
-                        <Border Height="6" Width="33" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2"/>
-                      </DockPanel>
-                      <Border Height="39" Margin="0,4,0,0" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="5" Padding="5">
-                        <DockPanel>
-                          <Border DockPanel.Dock="Bottom" Height="7" Width="19" HorizontalAlignment="Right" Background="{TemplateBinding Foreground}" CornerRadius="3"/>
-                          <Border Height="3" VerticalAlignment="Top" Margin="0,2,11,0" Opacity=".22" Background="{TemplateBinding Foreground}"/>
-                        </DockPanel>
-                      </Border>
-                      <Border Height="3" Width="23" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" Opacity=".35" Margin="0,10,0,0"/>
-                      <Border Height="3" Background="{TemplateBinding BorderBrush}" Margin="0,6,0,0"/>
-                    </StackPanel>
-                  </Grid>
-                </Grid>
-              </Border>
-              <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Margin="0,6,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Ink2Brush}"/>
-            </StackPanel>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/></Trigger>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                <Setter TargetName="Outline" Property="BorderThickness" Value="2"/>
-                <Setter TargetName="Outline" Property="Padding" Value="2"/>
-                <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource InkBrush}"/>
-                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-  </Window.Resources>
   <Grid Background="{DynamicResource BgSolidBrush}">
   <Grid x:Name="WindowBody" Background="{DynamicResource BgSolidBrush}">
     <Grid.ColumnDefinitions>
@@ -317,7 +57,7 @@
                 </DockPanel>
                 <UniformGrid Rows="1" Margin="-6,0">
                   <StackPanel x:Name="GptLine" Margin="6,2,6,1" Visibility="Collapsed">
-                    <DockPanel TextElement.FontSize="{StaticResource UiCaptionSize}">
+                    <DockPanel TextElement.FontSize="13">
                       <TextBlock x:Name="GptNumber" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="3,0,0,0" Typography.NumeralAlignment="Tabular"/>
                       <TextBlock x:Name="GptLabel" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
@@ -392,7 +132,7 @@
         <DockPanel x:Name="WorkspaceNav" LastChildFill="False">
           <Button x:Name="FindPage" DockPanel.Dock="Top" Style="{StaticResource Plain}" Height="35" Padding="0" Margin="1,4,1,12" Click="OpenFinder"
                   HorizontalContentAlignment="Stretch" AutomationProperties.Name="搜索页面" ToolTip="搜索页面  Ctrl+K">
-            <Border Background="{DynamicResource SettingSurface}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" CornerRadius="9" Height="34" Padding="9,0">
+            <Border Background="{DynamicResource WellBrush}" CornerRadius="9" Height="33" Padding="10,0">
               <DockPanel LastChildFill="False">
                 <TextBlock DockPanel.Dock="Right" Text="Ctrl K" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Visibility="{Binding Visibility,ElementName=SidebarTitle}"/>
                 <Path Width="15" Height="15" HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.4" Data="M11,6 A5,5 0 1 1 1,6 A5,5 0 1 1 11,6 M10,10 L14,14" StrokeEndLineCap="Round"/>
@@ -433,7 +173,7 @@
           <Button x:Name="ModelsShortcut" Click="ProviderClick" Tag="Model" Style="{StaticResource Plain}" Height="28" Padding="10,0" HorizontalContentAlignment="Stretch" DockPanel.Dock="Top" ToolTip="模型设置" AutomationProperties.Name="模型设置">
             <DockPanel>
               <Path DockPanel.Dock="Right" Width="16" Height="16" Data="M1,5 H4 M8,5 H15 M1,11 H9 M13,11 H15 M4,5 A2,2 0 1 1 8,5 A2,2 0 1 1 4,5 M9,11 A2,2 0 1 1 13,11 A2,2 0 1 1 9,11" Stroke="{DynamicResource NavIconBrush}" StrokeThickness="1.25" VerticalAlignment="Center"/>
-              <TextBlock Text="模型池" FontWeight="Medium" FontSize="12.5" Visibility="{Binding Visibility,ElementName=SidebarTitle}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ModelsLabel" Text="模型" FontWeight="Medium" FontSize="12.5" Visibility="{Binding Visibility,ElementName=SidebarTitle}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
             </DockPanel>
           </Button>
           <StackPanel DockPanel.Dock="Top" Visibility="{Binding Visibility,ElementName=SidebarTitle}">
@@ -498,10 +238,10 @@
               <StackPanel>
                 <DockPanel>
                   <Ellipse x:Name="StatusLight" Width="7" Height="7" DockPanel.Dock="Right" Margin="4,0"/>
-                  <TextBlock DockPanel.Dock="Right" Text="近 30 天 · 字" FontSize="{StaticResource UiCaptionSize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                  <TextBlock DockPanel.Dock="Right" Text="30 天字数" FontSize="{StaticResource UiCaptionSize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TotalWords" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <UniformGrid x:Name="Heat" Rows="1" Columns="30" Height="29" Margin="-2,6,-2,0"/>
+                <local:DailyBars x:Name="Heat" Foreground="{DynamicResource MeterBrush}" Background="{DynamicResource WellBrush}" Height="29" Margin="-2,6,-2,0"/>
               </StackPanel>
             </Border>
           </Button>
@@ -556,7 +296,7 @@
             </StackPanel>
           </RadioButton>
           <RadioButton x:Name="TabModel" Tag="Model" GroupName="SettingsTabs" Click="SettingsTabClick"
-                       Style="{StaticResource NavigationItem}" AutomationProperties.Name="模型" AutomationProperties.HelpText="Model 豆包 语音识别 Seed ASR 方舟 API 密钥 千问 Qwen ChatGPT 账户 文字整理 DeepSeek 深度求索 SenseVoice 下载 离线">
+                       Style="{StaticResource NavigationItem}" AutomationProperties.Name="模型与服务" AutomationProperties.HelpText="Model 豆包 语音识别 Seed ASR 方舟 API 密钥 千问 Qwen ChatGPT 账户 文字整理 DeepSeek 深度求索 SenseVoice 下载 离线">
             <StackPanel Orientation="Horizontal">
               <Grid Width="16" Height="16"><Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource NavIconBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" Data="M8,1 L15,4.6 8,8 1,4.6 Z M1,8 L8,11.5 15,8 M1,11.5 L8,15 15,11.5"/></Grid>
               <TextBlock Text="模型与服务" Margin="10,0,0,0" Visibility="{Binding Visibility,ElementName=SidebarTitle}" VerticalAlignment="Center"/>
@@ -598,106 +338,8 @@
       </Grid>
     </Border>
     <Grid x:Name="MainContent" Grid.Column="1" Margin="36,49,36,0" MaxWidth="860">
-      <ScrollViewer x:Name="PersonalPane" Visibility="Collapsed" FocusVisualStyle="{x:Null}"
-                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="1,23,6,20">
-        <StackPanel>
-          <Border Background="{DynamicResource CardBrush}" CornerRadius="18" Padding="20,7">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" x:Name="ProfileShortcut" Click="ProfileClick" Style="{StaticResource AuraPrimary}" Content="编辑资料" VerticalAlignment="Center"/>
-              <Rectangle Width="108" Height="108" Fill="{Binding Fill, ElementName=MainAvatar}"/>
-              <StackPanel VerticalAlignment="Center" Margin="18,0">
-                <TextBlock x:Name="MainName" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="个人空间" Margin="0,5,0,0" Foreground="{DynamicResource SelectedInk}"/>
-              </StackPanel>
-            </DockPanel>
-          </Border>
-          <Grid Margin="0,22,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
-            <Border Style="{StaticResource SettingsGroup}" Padding="12,11">
-              <StackPanel>
-                <DockPanel>
-                  <Button x:Name="NextMonth" Click="BrowseMonth" Tag="1" Style="{StaticResource Plain}" Width="27" DockPanel.Dock="Right" AutomationProperties.Name="下个月">
-                    <Path Data="M2,1 L7,6 2,11" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.4" Width="9" Height="12"/>
-                  </Button>
-                  <Button x:Name="PrevMonth" Click="BrowseMonth" Tag="-1" Style="{StaticResource Plain}" Width="27" DockPanel.Dock="Right" AutomationProperties.Name="上个月">
-                    <Path Data="M7,1 L2,6 7,11" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.4" Width="9" Height="12"/>
-                  </Button>
-                  <Button Click="BrowseMonth" Tag="0" DockPanel.Dock="Right" Content="今天" Style="{StaticResource AuraChip}" Height="27" Padding="9,0" FontSize="12"/>
-                  <TextBlock x:Name="MonthTitle" TextTrimming="CharacterEllipsis" Style="{StaticResource SectionTitle}" Margin="4,0"/>
-                </DockPanel>
-                <UniformGrid Columns="7" Margin="0,10,0,4" TextElement.Foreground="{DynamicResource MutedBrush}" TextElement.FontSize="12">
-                  <TextBlock Text="一" HorizontalAlignment="Center"/>
-                  <TextBlock Text="二" HorizontalAlignment="Center"/>
-                  <TextBlock Text="三" HorizontalAlignment="Center"/>
-                  <TextBlock Text="四" HorizontalAlignment="Center"/>
-                  <TextBlock Text="五" HorizontalAlignment="Center"/>
-                  <TextBlock Text="六" HorizontalAlignment="Center"/>
-                  <TextBlock Text="日" HorizontalAlignment="Center"/>
-                </UniformGrid>
-                <UniformGrid x:Name="MonthGrid" Columns="7" Rows="6" Height="202" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                <StackPanel Margin="5,10,0,1" Orientation="Horizontal">
-                  <Ellipse Width="6" Height="6" Fill="{DynamicResource MeterBrush}" Margin="0,0,8,0"/>
-                  <TextBlock Text="有听写记录" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Style="{StaticResource SettingsGroup}" Padding="10,10">
-              <StackPanel VerticalAlignment="Center">
-                <StackPanel Margin="10,0,10,15">
-                  <TextBlock x:Name="DayTitle" Style="{StaticResource SectionTitle}"/>
-                  <TextBlock x:Name="DayWords" Margin="0,7,0,3" FontSize="26" Foreground="{DynamicResource StatsAccent}" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="DayDetails" Style="{StaticResource DetailLine}" TextWrapping="Wrap" FontSize="13"/>
-                </StackPanel>
-                <Border Height="1" Margin="10,0,10,8" Background="{DynamicResource BorderBrush}"/>
-                <Button Style="{StaticResource Plain}" HorizontalContentAlignment="Stretch" Padding="10,7" Height="Auto"
-                        Tag="Stats" Click="ProviderClick" ToolTip="查看听写统计" AutomationProperties.Name="近 30 天听写统计">
-              <StackPanel>
-                <DockPanel>
-                  <Path DockPanel.Dock="Right" Data="M1,9 L9,1 M2,1 H9 V8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.25" Width="11" Height="11" VerticalAlignment="Center"/>
-                  <TextBlock Text="过去 30 天" Style="{StaticResource SectionTitle}"/>
-                </DockPanel>
-                <UniformGrid Columns="3" Margin="0,10,0,0">
-                  <StackPanel>
-                    <TextBlock x:Name="PersonalWords" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="字数" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel>
-                    <TextBlock x:Name="PersonalSessions" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="次数" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel>
-                    <TextBlock x:Name="PersonalDays" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="活跃天" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
-                  </StackPanel>
-                </UniformGrid>
-                <UniformGrid x:Name="PersonalTrend" Rows="1" Height="52" Margin="-2,18,-2,2"/>
-              </StackPanel>
-            </Button>
-            </StackPanel>
-          </Border>
-          </Grid>
-          <TextBlock Style="{StaticResource SectionTitle}" Text="我的资料库" Margin="0,18,0,10"/>
-          <Border Style="{StaticResource SettingsGroup}" Padding="8,5"><UniformGrid Columns="2">
-            <Button Style="{StaticResource Plain}" Height="48" HorizontalContentAlignment="Stretch" Padding="10,0" Click="OpenCollection" Tag="Book">
-              <DockPanel>
-                <Path DockPanel.Dock="Right" Data="M1,1 L5,5 1,9" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" VerticalAlignment="Center" Width="6" Height="10"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Text,ElementName=WordCount}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,12,0"/>
-                <Path Data="M8,4 C6,2.6 3.5,2.4 1.5,3 V13 Q5,12 8,14 Q11,12 14.5,13 V3 Q11,2 8,4 V14" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.25" StrokeLineJoin="Round" Width="16" Height="16" VerticalAlignment="Center"/>
-                <TextBlock Text="我的词典" Margin="10,0" VerticalAlignment="Center"/>
-              </DockPanel>
-            </Button>
-            <Button Style="{StaticResource Plain}" Height="48" HorizontalContentAlignment="Stretch" Padding="10,0" Click="OpenCollection" Tag="Chat">
-              <DockPanel>
-                <Path DockPanel.Dock="Right" Data="M1,1 L5,5 1,9" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.2" VerticalAlignment="Center" Width="6" Height="10"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Text,ElementName=MemoryCount}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,12,0"/>
-                <Path Data="M1.5,5 L8,1.7 14.5,5 8,8.3 Z M1.5,8 L8,11.3 14.5,8 M1.5,11 L8,14.3 14.5,11" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.25" StrokeLineJoin="Round" Width="16" Height="16" VerticalAlignment="Center"/>
-                <TextBlock Text="我的记忆" Margin="10,0" VerticalAlignment="Center"/>
-              </DockPanel>
-            </Button>
-          </UniformGrid></Border>
-        </StackPanel>
-      </ScrollViewer>
-      <local:StatisticsView x:Name="StatsPane" Visibility="Collapsed"/>
+      <Decorator x:Name="PersonalPane" Visibility="Collapsed"/>
+      <Decorator x:Name="StatsHost" Visibility="Collapsed"/>
       <Grid x:Name="DictatePane" Margin="0,10,0,12" MaxWidth="820">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
@@ -706,36 +348,49 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Grid x:Name="Home" Height="140">
-          <StackPanel VerticalAlignment="Center" Margin="1,0,0,3">
-            <TextBlock x:Name="TodayCaption" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
-            <TextBlock x:Name="HomeTitle" Text="听写手稿" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,10"/>
-              <StackPanel x:Name="ShortcutHint" Orientation="Horizontal" HorizontalAlignment="Left">
-              <TextBlock FontSize="{StaticResource UiBodySize}" Text="按住" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}"/>
-              <Border MinWidth="57" Padding="6,0" Height="25" Margin="7,0" Background="{DynamicResource CardBrush}" CornerRadius="5"
-                      BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}">
-                <TextBlock x:Name="TriggerName" Text="右 Ctrl" FontSize="{StaticResource UiBodySize}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Button x:Name="Mic" Width="130" Height="138" Margin="-11,0,7,0" Style="{StaticResource StickerButton}"
+                  Click="Listen" Cursor="Hand" AutomationProperties.Name="试说">
+            <Rectangle x:Name="HomeFriend" Height="128" Width="128" RenderOptions.BitmapScalingMode="HighQuality"/>
+          </Button>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="HomeTitle" Text="语音草稿" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,10"/>
+            <StackPanel x:Name="ShortcutHint" Orientation="Horizontal" HorizontalAlignment="Left">
+              <TextBlock Text="按住" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+              <Border MinWidth="54" Padding="7,0" Height="24" Margin="6,0" Background="{DynamicResource CardBrush}" CornerRadius="6"
+                      BorderThickness="1,1,1,1.5" BorderBrush="{DynamicResource BorderStrongBrush}">
+                <TextBlock x:Name="TriggerName" Text="右 Ctrl" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
-              <TextBlock x:Name="HoldHint" FontSize="{StaticResource UiBodySize}" Text="说话" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}"/>
+              <TextBlock x:Name="HoldHint" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
             </StackPanel>
-              <Button x:Name="StatusBadge" Style="{StaticResource AuraPrimary}" Click="StatusBadgeClick" HorizontalAlignment="Left" Margin="0,4,0,0">
-                <TextBlock x:Name="StatusBadgeText" Text="选择识别模型"/>
-              </Button>
+            <Button x:Name="StatusBadge" Style="{StaticResource AuraPrimary}" Click="StatusBadgeClick" HorizontalAlignment="Left">
+              <TextBlock x:Name="StatusBadgeText" Text="选择识别模型"/>
+            </Button>
           </StackPanel>
-          <Button x:Name="Mic" Width="190" Height="138" HorizontalAlignment="Right" Style="{StaticResource StickerButton}"
-                  Click="Listen" Cursor="Hand" AutomationProperties.Name="试说" Margin="0,0,0,0">
-            <Grid Width="190" Height="138">
-              <Path Data="M6,69 v2 M13,65 v10 M20,60 v20 M27,64 v12 M34,67 v6 M41,62 v16 M149,61 v18 M156,66 v8 M163,58 v24 M170,63 v14 M177,67 v6 M184,69 v2"
-                    Stroke="{DynamicResource MeterBrush}" StrokeThickness="3" Opacity=".48" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-              <Rectangle x:Name="HomeFriend" Height="128" Width="128">
-                  <Rectangle.RenderTransform><TranslateTransform x:Name="PetFloat"/></Rectangle.RenderTransform>
-                  <Rectangle.Effect><DropShadowEffect  BlurRadius="15" ShadowDepth="8" Direction="270" Color="#292A30" Opacity=".13"/></Rectangle.Effect>
-                </Rectangle>
-            </Grid>
+          <Button Grid.Column="2" Click="OpenToday" ToolTip="查看听写日历" Style="{StaticResource Plain}" Padding="7,0">
+            <StackPanel Orientation="Horizontal">
+              <Path Width="16" Height="16" Stretch="Uniform" Data="M2,4 H14 A1,1 0 0 1 15,5 V14 Q15,15 14,15 H2 Q1,15 1,14 V5 Q1,4 2,4 M1,7 H15 M5,2 V5 M11,2 V5"
+                    Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+              <TextBlock x:Name="TodayCaption" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0"/>
+            </StackPanel>
           </Button>
         </Grid>
-        <Border x:Name="Composer" Grid.Row="1" Height="220" Padding="15,14,15,14" BorderThickness="1" CornerRadius="16"
-                Background="{DynamicResource SettingSurface}" BorderBrush="{DynamicResource BorderStrongBrush}">
-          <Border.Effect><DropShadowEffect Color="#0E1015" BlurRadius="22" ShadowDepth="5" Direction="270" Opacity=".07"/></Border.Effect>
+        <Border x:Name="Composer" Grid.Row="1" Height="220" Padding="15,15,15,14" BorderThickness="1" CornerRadius="18"
+                Background="{DynamicResource SettingSurface}">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+              <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                  <Setter Property="BorderBrush" Value="{DynamicResource MeterBrush}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="*"/>
@@ -746,7 +401,7 @@
                      Background="Transparent" Foreground="{DynamicResource InkBrush}" CaretBrush="{DynamicResource InkBrush}"
                      FontSize="{StaticResource UiEditorSize}" TextBlock.LineHeight="27" Padding="0" VerticalContentAlignment="Top"
                      AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="听写文稿"/>
-            <TextBlock x:Name="DraftHint" IsHitTestVisible="False" Text="在这里试说，或粘贴需要整理的文字…" Margin="7,3" FontSize="{StaticResource UiEditorSize}" Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="DraftHint" IsHitTestVisible="False" Text="试说，或粘贴文字…" Margin="7,3" FontSize="{StaticResource UiEditorSize}" Foreground="{DynamicResource MutedBrush}"/>
             <WrapPanel x:Name="ArrangeStrip" Grid.Row="1" Visibility="Collapsed" Margin="0,4">
       <Button Style="{StaticResource AuraChip}" Tag="Correct" Content="纠错" Click="EditClick" Margin="0,0,6,0"/>
       <Button Style="{StaticResource AuraChip}" Tag="Format" Content="排版" Click="EditClick" Margin="0,0,6,0"/>
@@ -759,7 +414,6 @@
               <Button x:Name="Coach" Click="LearnClick" Style="{StaticResource AuraChip}" Content="记住修改" Margin="6,0"/>
               <Button x:Name="RevertBtn" Click="Revert" Style="{StaticResource AuraChip}" Content="还原" Visibility="Collapsed"/>
             </WrapPanel>
-          <Border Grid.Row="2" VerticalAlignment="Top" Height="1" Margin="6,0" Background="{DynamicResource BorderBrush}"/>
             <DockPanel x:Name="TrialBar" Grid.Row="2" Visibility="Collapsed" Margin="6,9,0,0" LastChildFill="False">
               <Button x:Name="TrialStop" DockPanel.Dock="Right" Click="Listen" Style="{StaticResource AuraPrimary}" Height="32" Padding="15,0" Content="结束试说"/>
               <Button DockPanel.Dock="Right" Click="CancelClick" Style="{StaticResource Plain}" Margin="0,0,8,0" Content="取消" ToolTip="Esc"/>
@@ -793,9 +447,9 @@
                   </Border>
                 </Popup>
               </Grid>
-            <Button DockPanel.Dock="Right" x:Name="Again" Click="Listen" ToolTip="试说" AutomationProperties.Name="试说" Style="{StaticResource AuraPrimary}" Padding="14,0" Height="33" Margin="6,0,0,0">
+            <Button DockPanel.Dock="Right" x:Name="Again" Background="{DynamicResource ActionAccent}" Foreground="White" Click="Listen" ToolTip="试说" AutomationProperties.Name="试说" Style="{StaticResource AuraPrimary}" Padding="18,0" Height="34" Margin="8,0,0,0">
               <StackPanel Orientation="Horizontal">
-                  <Path Width="15" Height="15" Stretch="Fill" Data="M3,10 V14 M7.5,6 V18 M12,3 V21 M16.5,7 V17 M21,10 V14" Stroke="{DynamicResource PrimaryFgBrush}" VerticalAlignment="Center" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <Path Width="15" Height="15" Stretch="Fill" Data="M3,10 V14 M7.5,6 V18 M12,3 V21 M16.5,7 V17 M21,10 V14" Stroke="White" VerticalAlignment="Center" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 <TextBlock Text="试说" Margin="8,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
@@ -814,7 +468,7 @@
             </DockPanel>
           </Grid>
         </Border>
-          <DockPanel Grid.Row="2" Margin="0,10,4,0" Height="24" TextElement.FontSize="{StaticResource UiBodySize}" TextElement.Foreground="{DynamicResource MutedBrush}">
+          <DockPanel Grid.Row="2" Margin="1,9,6,0" Height="24" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource MutedBrush}">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
               <Path Width="15" Height="15" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.25" StrokeEndLineCap="Round" StrokeStartLineCap="Round" Data="M1,8 V10 M4,5 V12 M7,2 V14 M10,4 V11 M13,6 V9" Margin="0,0,6,0"/>
               <TextBlock x:Name="DeliveryLabel" VerticalAlignment="Center"/>
@@ -823,235 +477,34 @@
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource MutedBrush}" TextElement.FontSize="{StaticResource UiCaptionSize}">
                 <Path Data="M2,13 V8 M7,13 V2 M12,13 V5" Width="14" Height="15" Stroke="{DynamicResource MeterBrush}" StrokeThickness="2.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,7,0"/>
                 <TextBlock x:Name="DailyCount" VerticalAlignment="Center"/>
-                <TextBlock x:Name="DailyTime" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DailyTime" Margin="12,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <TextBlock x:Name="LastRun" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" ToolTipService.InitialShowDelay="150" VerticalAlignment="Center" Margin="8,0" Visibility="Collapsed"/>
           </DockPanel>
-        <Grid x:Name="Activity" Grid.Row="3" Margin="0,22,0,6">
+        <Grid x:Name="Activity" Grid.Row="3" Margin="0,24,0,8" MaxHeight="298">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <DockPanel Margin="2,0,0,6">
-            <Button Style="{StaticResource Plain}" DockPanel.Dock="Right" Tag="Stats" Click="ProviderClick" Height="30" Padding="6,0" Foreground="{DynamicResource SelectedInk}">
+          <DockPanel Margin="2,0,0,12">
+            <Button Style="{StaticResource Plain}" DockPanel.Dock="Right" Tag="Stats" Click="ProviderClick" Height="30" Padding="8,0">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="全部统计" VerticalAlignment="Center" FontSize="13"/>
-                <Path Margin="8,0,0,0" VerticalAlignment="Center" Data="M1,1 L5,5 1,9" Width="6" Height="11" StrokeThickness="1.35" Stroke="{DynamicResource SelectedInk}"/>
+                <TextBlock Text="全部统计" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}" FontSize="13"/>
+                <Path Margin="8,0,0,0" VerticalAlignment="Center" Data="M1,1 L5,5 1,9" Width="6" Height="11" StrokeThickness="1.35" Stroke="{DynamicResource Ink2Brush}"/>
               </StackPanel>
             </Button>
-            <TextBlock Text="最近听写" Style="{StaticResource SectionTitle}"/>
+            <Button DockPanel.Dock="Right" x:Name="SwitchActivity" Style="{StaticResource Plain}" Click="ToggleActivity"
+                    Width="32" Height="30" ToolTip="最近听写明细" AutomationProperties.Name="最近听写明细">
+              <Path x:Name="ActivityIcon" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.4"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" StrokeLineJoin="Round"/>
+            </Button>
+            <TextBlock x:Name="ActivityTitle" Text="近 7 天" Style="{StaticResource SectionTitle}" FontSize="16"/>
+            <TextBlock x:Name="WeekDetail" Margin="14,0,10,0" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
-          <StackPanel Grid.Row="1" x:Name="ActivityRows" ClipToBounds="True" />
+          <local:WeekChart x:Name="Week" Grid.Row="1" FontSize="13" Foreground="{DynamicResource StatsAccent}"
+                           Background="{DynamicResource BgSolidBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+          <StackPanel Grid.Row="1" x:Name="ActivityRows" Visibility="Collapsed" ClipToBounds="True"/>
         </Grid>
       </Grid>
-      <Grid x:Name="LexiconPane" Visibility="Collapsed" Margin="0,28,0,25">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <DockPanel LastChildFill="False" Margin="0,0,0,18">
-          <TextBlock x:Name="LibraryTitle" Text="记忆" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button x:Name="PeriodCycleBtn" Style="{StaticResource AuraChip}" Height="30" Padding="9,0" FontSize="{StaticResource UiBodySize}"
-                    Content="保留句号" Click="CyclePeriodClick" ToolTip="切换句末句号偏好"/>
-            <Button x:Name="SpaceToggleBtn" Style="{StaticResource AuraChip}" Height="30" Padding="9,0" FontSize="{StaticResource UiBodySize}"
-                    Margin="4,0,0,0" Content="标准间距" Click="ToggleSpacingClick" ToolTip="切换中英文混排间距"/>
-            <Button x:Name="UndoMemoryBtn" Height="30" Padding="7,0" FontSize="{StaticResource UiBodySize}" Margin="2,0,0,0"
-                    Content="撤销" Click="UndoMemoryClick" ToolTip="撤销上一次修改"/>
-            <Button x:Name="BackupToggleBtn" Height="30" Padding="7,0" FontSize="{StaticResource UiBodySize}"
-                    Content="备份与还原" Click="ToggleBackupBarClick" ToolTip="加密备份 / 还原 (.klm)"/>
-          </StackPanel>
-        </DockPanel>
-
-        <!-- Collapsible .klm Backup Bar -->
-        <Border x:Name="BackupBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource CardBrush}"
-                CornerRadius="16" Padding="8,6" Margin="0,0,0,10">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-              <Button Content="备份" Style="{StaticResource AuraPrimary}" Height="28" Padding="12,0" FontSize="{StaticResource UiBodySize}" Click="ExportBackupClick"/>
-              <Button Content="还原" Height="28" Padding="10,0" FontSize="{StaticResource UiBodySize}" Margin="4,0,0,0" Click="ImportBackupClick"/>
-            </StackPanel>
-            <Grid>
-              <PasswordBox x:Name="BackupPassword" Style="{StaticResource AuraPassword}" Height="28" PasswordChanged="BackupPwdChanged"/>
-              <TextBlock x:Name="BackupPwdHint" Text="输入 ≥10 位密码 (.klm)" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                         VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
-            </Grid>
-          </DockPanel>
-        </Border>
-
-        <Grid x:Name="LexChatView" Grid.Row="2">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-          </Grid.RowDefinitions>
-          <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FocusVisualStyle="{x:Null}" Padding="0,0,4,4">
-            <StackPanel>
-              <Border x:Name="MemoryIntro" Background="{DynamicResource CardBrush}" CornerRadius="15" Padding="22,16,22,20">
-                <StackPanel>
-                  <DockPanel>
-                    <Rectangle DockPanel.Dock="Right" Width="82" Height="82" Fill="{Binding Fill,ElementName=MainAvatar}"/>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                      <TextBlock Text="有哪些写法需要记住？" FontWeight="SemiBold" FontSize="19"/>
-                      <TextBlock x:Name="MemoryHint" Style="{StaticResource DetailLine}" Margin="0,6,0,0"/>
-                    </StackPanel>
-                  </DockPanel>
-                  <TextBlock Text="从示例开始" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,14,0,8"/>
-                  <Border Style="{StaticResource SettingsGroup}" Padding="6">
-                    <StackPanel>
-                      <Button Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="把吉米妮写成 Gemini" Click="UseSample">
-                        <DockPanel>
-                          <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                          <TextBlock Width="92" Text="常用词" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                          <TextBlock Text="把吉米妮写成 Gemini" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                      </Button>
-                      <Border Height="1" Margin="9,0" Background="{DynamicResource BorderBrush}"/>
-                      <Button Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="聊天时不要加句号" Click="UseSample">
-                        <DockPanel>
-                          <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                          <TextBlock Width="92" Text="句末标点" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                          <TextBlock Text="聊天时不要加句号" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                      </Button>
-                      <Border Height="1" Margin="9,0" Background="{DynamicResource BorderBrush}"/>
-                      <Button Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="中英文之间不要空格" Click="UseSample">
-                        <DockPanel>
-                          <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                          <TextBlock Width="92" Text="中英混排" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                          <TextBlock Text="中英文之间不要空格" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                      </Button>
-                    </StackPanel>
-                  </Border>
-                </StackPanel>
-              </Border>
-              <StackPanel x:Name="ChatMessages" AutomationProperties.LiveSetting="Polite"/>
-            </StackPanel>
-          </ScrollViewer>
-
-          <Border x:Name="LocalDecision" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
-                  BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12,10" Margin="0,6,0,4">
-            <StackPanel>
-              <CheckBox x:Name="LocalShareCheck" Style="{StaticResource AuraCheck}" Visibility="Collapsed" Margin="0,0,0,8" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiBodySize}">
-                <TextBlock x:Name="LocalShareLabel" TextWrapping="Wrap"/>
-              </CheckBox>
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="LocalConfirmBtn" Content="确认记住" Style="{StaticResource AuraPrimary}" Height="28" Padding="14,0" FontSize="{StaticResource UiBodySize}" Click="LocalConfirmClick"/>
-                <Button Content="忽略" Height="28" Padding="10,0" FontSize="{StaticResource UiBodySize}" Margin="6,0,0,0" Click="LocalCancelClick"/>
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
-          <Border Grid.Row="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                  BorderThickness="1" CornerRadius="14" Padding="10,11" Margin="0,8,0,0">
-            <DockPanel>
-              <Button x:Name="ImportSampleBtn" DockPanel.Dock="Left" Width="34" Height="34" Padding="0"
-                      Background="{DynamicResource SurfaceBrush}" Click="ImportSampleClick" ToolTip="导入写作样本">
-                <Path Data="M6,1 V11 M1,6 H11" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.7" StrokeStartLineCap="Round" Width="10.5" Height="10.5" Stretch="Uniform"/>
-              </Button>
-              <Button x:Name="ChatSendBtn" DockPanel.Dock="Right" Width="34" Height="34" Padding="0"
-                      Style="{StaticResource AuraPrimary}" Click="ChatSendClick" ToolTip="发送 · Enter">
-                <Path x:Name="ChatSendGlyph" Data="M1,6 L6,1 L11,6 M6,1 V12" Stroke="{DynamicResource PrimaryFgBrush}"
-                      StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                      Width="10.5" Height="10.5" Stretch="Uniform"/>
-              </Button>
-              <Grid Margin="8,0">
-                <TextBox x:Name="ChatInput" MaxLength="12000" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="34" MaxHeight="84"
-                         BorderThickness="0" Background="Transparent" Foreground="{DynamicResource InkBrush}" CaretBrush="{DynamicResource InkBrush}"
-                         FontSize="{StaticResource UiEditorSize}" VerticalContentAlignment="Center" PreviewKeyDown="ChatInputKey" TextChanged="ChatInputChanged"
-                         VerticalScrollBarVisibility="Auto"/>
-                <TextBlock x:Name="ChatPlaceholder" Text="描述习惯，或点击 + 导入写作样本…" FontSize="{StaticResource UiEditorSize}"
-                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False"/>
-              </Grid>
-            </DockPanel>
-          </Border>
-        </Grid>
-
-        <Grid x:Name="LexBookView" Grid.Row="2" Visibility="Collapsed">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-          </Grid.RowDefinitions>
-
-          <StackPanel>
-            <Border Background="{DynamicResource CardBrush}" CornerRadius="13" Padding="16,14" Margin="0,0,0,20">
-              <StackPanel>
-                <DockPanel Margin="0,0,0,12">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <CheckBox x:Name="AutoLearn" Style="{StaticResource AuraCheck}" Content="自动学习" Click="ToggleLearning"
-                        ToolTip="跨应用使用词汇。仅在支持的桌面编辑框短时核对本次听写，三次独立纠正后生效。聊天和浏览器不学习。"/>
-              <CheckBox x:Name="ShareLearned" Style="{StaticResource AuraCheck}" Content="提供给千问" Click="ToggleLearning"
-                        Margin="16,0,0,0" ToolTip="按场景向千问提供最多 12 个已学习的标准写法，不提供误听原词。"/>
-                  </StackPanel>
-                  <TextBlock Text="新词条" Style="{StaticResource SectionTitle}"/>
-                </DockPanel>
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="35"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Grid>
-                  <TextBox x:Name="HeardInput" Style="{StaticResource AuraInput}" Height="36" MaxLength="64"
-                           PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
-                  <TextBlock x:Name="HeardHint" Text="误听词，如「无建」" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                             VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
-                </Grid>
-                <TextBlock Grid.Column="1" Text="→" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiBodySize}"/>
-                <Grid Grid.Column="2">
-                  <TextBox x:Name="WrittenInput" Style="{StaticResource AuraInput}" Height="36" MaxLength="128"
-                           PreviewKeyDown="QuickWordKey" TextChanged="QuickWordTextChanged"/>
-                  <TextBlock x:Name="WrittenHint" Text="标准写法，如「无键」" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                             VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
-                </Grid>
-                <Button Grid.Column="3" x:Name="AddWordBtn" Content="添加" Style="{StaticResource AuraPrimary}"
-                        Height="36" Padding="14,0" FontSize="{StaticResource UiBodySize}" Margin="8,0,0,0" Click="AddWordClick"/>
-              </Grid>
-              </StackPanel>
-            </Border>
-            <DockPanel Margin="0,0,0,12">
-              <Grid DockPanel.Dock="Right" Width="180">
-                <TextBox x:Name="BookQuery" Height="33" Style="{StaticResource AuraInput}" Padding="28,0,8,0" TextChanged="FilterBook" AutomationProperties.Name="查找词条"/>
-                <Path VerticalAlignment="Center" HorizontalAlignment="Left" Width="15" Height="15" Margin="9,0,0,0" Data="M11,6 A5,5 0 1 1 1,6 A5,5 0 1 1 11,6 M10,10 L14,14" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" IsHitTestVisible="False"/>
-                <TextBlock x:Name="BookHint" Text="搜索词条" VerticalAlignment="Center" Margin="30,0,0,0" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"/>
-              </Grid>
-              <Border Background="{DynamicResource WellBrush}" CornerRadius="9" Padding="3" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal">
-                  <RadioButton Style="{StaticResource AuraSeg}" GroupName="BookScope" Content="全部" IsChecked="True" Click="FilterBook" x:Name="AllWords"/>
-                  <RadioButton Style="{StaticResource AuraSeg}" GroupName="BookScope" Content="热词" Click="FilterBook" x:Name="HotOnly"/>
-                  <RadioButton Style="{StaticResource AuraSeg}" GroupName="BookScope" Content="记忆" Click="FilterBook" x:Name="NotesOnly"/>
-                </StackPanel>
-              </Border>
-            </DockPanel>
-            <Grid Background="{DynamicResource CardBrush}" Height="34" TextElement.Foreground="{DynamicResource MutedBrush}" TextElement.FontSize="12.5">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="100"/><ColumnDefinition/><ColumnDefinition Width="138"/></Grid.ColumnDefinitions>
-              <TextBlock Text="来源" Margin="12,0" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="1" Text="误听词  →  标准写法 / 记忆内容" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Grid.Column="2" Text="操作" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0"/>
-            </Grid>
-          </StackPanel>
-          <Border x:Name="MemoryEditBar" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource CardBrush}"
-                  CornerRadius="14" Padding="10" Margin="0,0,0,10">
-            <StackPanel>
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.4*"/></Grid.ColumnDefinitions>
-                <TextBox x:Name="EditMemName" Style="{StaticResource AuraInput}" Height="30" MaxLength="48"/>
-                <TextBox x:Name="EditMemVal" Grid.Column="2" Style="{StaticResource AuraInput}" Height="30" MaxLength="160"/>
-              </Grid>
-              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <Button Content="保存" Style="{StaticResource AuraPrimary}" Height="28" Padding="14,0" FontSize="{StaticResource UiBodySize}" Click="SaveMemoryEditClick"/>
-                <Button Content="取消" Height="28" Padding="10,0" FontSize="{StaticResource UiBodySize}" Margin="6,0,0,0" Click="CancelMemoryEditClick"/>
-              </StackPanel>
-            </StackPanel>
-          </Border>
-
-          <ScrollViewer x:Name="BookScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" FocusVisualStyle="{x:Null}" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
-              <StackPanel x:Name="LexiconList"/>
-              <TextBlock x:Name="NoWords" Text="没有匹配的词条" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,30,0,0" Style="{StaticResource DetailLine}"/>
-            </StackPanel>
-          </ScrollViewer>
-        </Grid>
-      </Grid>
+      <Decorator x:Name="LexiconPane" Visibility="Collapsed"/>
       <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="18,4,18,0"
               Padding="14,6" Background="{DynamicResource PrimaryBrush}" Visibility="Collapsed" CornerRadius="14"
               MouseLeftButtonDown="DismissToast">
@@ -1061,800 +514,19 @@
     </Grid>
     <Grid x:Name="SettingsContent" Grid.Column="1" Visibility="Collapsed" Margin="32,75,28,0" MaxWidth="784">
       <Grid x:Name="SettingsBody">
-      <Grid x:Name="CapsulePane" Visibility="Collapsed" Margin="0,0,0,36">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- Clean Minimal Header -->
-        <DockPanel LastChildFill="False" Margin="0,0,0,18">
-          <TextBlock DockPanel.Dock="Left" Text="录音胶囊" FontSize="{StaticResource UiHeadingSize}" FontWeight="SemiBold"
-                     Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center"/>
-          <Border DockPanel.Dock="Right" Background="{DynamicResource CardBrush}"
-                  BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="9" Padding="2" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal">
-              <RadioButton x:Name="CapPrevActive" GroupName="CapPrevState" Style="{StaticResource AuraSeg}"
-                           Height="24" Padding="10,0" FontSize="{StaticResource UiBodySize}" Content="说话" IsChecked="True" Click="CapPrevStateClick"/>
-              <RadioButton x:Name="CapPrevSilent" GroupName="CapPrevState" Style="{StaticResource AuraSeg}"
-                           Height="24" Padding="10,0" FontSize="{StaticResource UiBodySize}" Content="安静" Click="CapPrevStateClick"/>
-            </StackPanel>
-          </Border>
-        </DockPanel>
-
-        <Border Grid.Row="1" Background="{DynamicResource CapsuleStageBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="15" Padding="16">
-          <Grid>
-            <!-- Live Capsule Preview -->
-            <Border x:Name="PreviewCapShell" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Height="38" MinWidth="116" CornerRadius="19" Background="#FFFFFF" BorderBrush="#E2E2DC" BorderThickness="1">
-              <Border.Effect>
-                <DropShadowEffect x:Name="PreviewCapShadow" Color="#0E1117" BlurRadius="18" ShadowDepth="5" Opacity="0.16"/>
-              </Border.Effect>
-              <Border x:Name="PreviewCapRim" CornerRadius="18" BorderThickness="1" BorderBrush="#CCFFFFFF" Padding="14,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                  <Rectangle x:Name="PreviewFriend" Width="43" Height="43" Margin="-8,0,11,0" Visibility="Collapsed"/>
-                  <Ellipse x:Name="PreviewCapDot" Width="7.5" Height="7.5" Fill="#E54557" Margin="0,0,10,0"/>
-                  <local:CapsuleVisual x:Name="PreviewCapVisual" Width="88" Height="18" VerticalAlignment="Center"/>
-                </StackPanel>
-              </Border>
-            </Border>
-
-            <Button HorizontalAlignment="Center" VerticalAlignment="Bottom" Height="26" Padding="12,0" FontSize="{StaticResource UiBodySize}"
-                    Content="桌面试看 ↗" Click="PreviewDesktopClick"/>
-          </Grid>
-        </Border>
-
-        <StackPanel Grid.Row="2" Margin="0,20,0,0">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button x:Name="CapColorWhiteBtn" Click="SelectCapsuleColor" Tag="White" Width="30" Height="30" Padding="0"
-                    ToolTip="白色" AutomationProperties.Name="白色胶囊">
-              <Button.Template>
-                <ControlTemplate TargetType="Button">
-                  <Border x:Name="Ring" CornerRadius="15" BorderBrush="{TemplateBinding BorderBrush}"
-                          BorderThickness="{TemplateBinding BorderThickness}" Padding="2.5">
-                    <Ellipse Fill="#FFFFFF" Stroke="#CBD5E1" StrokeThickness="1"/>
-                  </Border>
-                </ControlTemplate>
-              </Button.Template>
-            </Button>
-            <Button x:Name="CapColorBlackBtn" Click="SelectCapsuleColor" Tag="Black" Width="30" Height="30" Padding="0" Margin="8,0,0,0"
-                    ToolTip="黑色" AutomationProperties.Name="黑色胶囊">
-              <Button.Template>
-                <ControlTemplate TargetType="Button">
-                  <Border x:Name="Ring" CornerRadius="15" BorderBrush="{TemplateBinding BorderBrush}"
-                          BorderThickness="{TemplateBinding BorderThickness}" Padding="2.5">
-                    <Ellipse Fill="#131418" Stroke="#475569" StrokeThickness="1"/>
-                  </Border>
-                </ControlTemplate>
-              </Button.Template>
-            </Button>
-          </StackPanel>
-              <TextBlock Text="胶囊颜色" Style="{StaticResource SectionTitle}"/>
-          </DockPanel>
-          <UniformGrid Rows="1" Columns="5" Margin="-4,18,-4,0">
-            <RadioButton x:Name="CapFriend" GroupName="CapStyle" Style="{StaticResource StyleTile}" Tag="Companion" Click="SelectCapsuleStyle" AutomationProperties.Name="伙伴" ToolTip="伙伴">
-              <StackPanel>
-                <Rectangle Width="29" Height="29" Fill="{Binding Fill,ElementName=MainAvatar}"/>
-                <TextBlock Text="伙伴" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-              </StackPanel>
-            </RadioButton>
-            <RadioButton x:Name="CapStyle01Btn" GroupName="CapStyle" Style="{StaticResource StyleTile}" Tag="Porcelain01" Click="SelectCapsuleStyle" AutomationProperties.Name="声纹" ToolTip="声纹">
-              <StackPanel>
-                <Path Width="45" Height="29" Data="M2,12 V16 M7,9 V19 M12,5 V23 M17,10 V18 M22,4 V24 M27,7 V21 M32,11 V17 M37,9 V19 M42,13 V15" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                <TextBlock Text="声纹" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-              </StackPanel>
-            </RadioButton>
-            <RadioButton x:Name="CapStyle02Btn" GroupName="CapStyle" Style="{StaticResource StyleTile}" Tag="Ribbon02" Click="SelectCapsuleStyle" AutomationProperties.Name="丝带" ToolTip="丝带">
-              <StackPanel>
-                <Path Width="45" Height="29" Data="M1,14 C8,13 11,4 21,14 S37,19 43,14 M1,14 C7,11 14,23 22,14 S35,10 43,14" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                <TextBlock Text="丝带" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-              </StackPanel>
-            </RadioButton>
-            <RadioButton x:Name="CapStyle06Btn" GroupName="CapStyle" Style="{StaticResource StyleTile}" Tag="Frosted06" Click="SelectCapsuleStyle" AutomationProperties.Name="磨砂" ToolTip="磨砂">
-              <StackPanel>
-                <Path Width="45" Height="29" Data="M2,13 V15 M7,11 V17 M12,9 V19 M17,10 V18 M22,8 V20 M27,10 V18 M32,9 V19 M37,11 V17 M42,13 V15" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                <TextBlock Text="磨砂" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-              </StackPanel>
-            </RadioButton>
-            <RadioButton x:Name="CapStyle08Btn" GroupName="CapStyle" Style="{StaticResource StyleTile}" Tag="Slim08" Click="SelectCapsuleStyle" AutomationProperties.Name="超薄" ToolTip="超薄">
-              <StackPanel>
-                <Path Width="45" Height="29" Data="M2,14 H42" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                <TextBlock Text="超薄" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-              </StackPanel>
-            </RadioButton>
-          </UniformGrid>
-        </StackPanel>
-      </Grid>
+      <Decorator x:Name="CapsulePane" Visibility="Collapsed"/>
       <ScrollViewer FocusVisualStyle="{x:Null}" x:Name="SettingsPane" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled" Padding="4,0,8,16">
         <StackPanel>
           <DockPanel Margin="0,0,0,18">
-            <Button x:Name="RefreshUsage" DockPanel.Dock="Right" Style="{StaticResource AuraChip}" Content="刷新" Click="RefreshUsageClick" Visibility="{Binding Visibility,ElementName=UsageSection}"/>
+            <Button x:Name="RefreshUsage" DockPanel.Dock="Right" Style="{StaticResource AuraChip}" Content="刷新" Click="RefreshUsageClick" Visibility="Collapsed"/>
             <TextBlock x:Name="SettingsHeading" Style="{StaticResource PageTitle}"/>
           </DockPanel>
-          <StackPanel x:Name="ModelPicker" Visibility="Collapsed" Margin="0,6,0,0">
-            <Grid Margin="0,0,0,16">
-              <Border VerticalAlignment="Bottom" Height="1" Background="{DynamicResource BorderBrush}"/>
-              <StackPanel Orientation="Horizontal">
-                <RadioButton x:Name="ModelSpeech" Tag="Recognition" GroupName="ModelTask" Style="{StaticResource ModelTaskStyle}" Click="SettingsTabClick" AutomationProperties.Name="识别模型">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Width="16" Height="16" VerticalAlignment="Center" Data="M1,6 V10 M4.5,3 V13 M8,1 V15 M11.5,4 V12 M15,6 V10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                    <TextBlock Margin="8,0,0,0" Text="语音识别" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="ModelText" Tag="Editing" GroupName="ModelTask" Style="{StaticResource ModelTaskStyle}" Click="SettingsTabClick" AutomationProperties.Name="整理模型">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Width="16" Height="16" VerticalAlignment="Center" Data="M2,3 H14 M2,7 H10 M2,11 H7 M9,14 L10,11 14,7 16,9 12,13 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                    <TextBlock Margin="8,0,0,0" Text="文字整理" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </RadioButton>
-              </StackPanel>
-            </Grid>
-            <Border Style="{StaticResource SettingsGroup}" Padding="0">
-              <StackPanel x:Name="ModelChoices">
-                <RadioButton x:Name="ChooseDoubao" ToolTip="doubao-seed-asr-2.0" Tag="Doubao" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="豆包 流式语音识别 2.0">
-                  <DockPanel>
-                    <StackPanel x:Name="AsrActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Image Width="22" Height="22" Margin="0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/doubao-color.png"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="豆包" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="流式语音识别 2.0" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <StackPanel x:Name="DoubaoSection" Visibility="Collapsed" Margin="62,0,18,16">
-                  <StackPanel x:Name="SeedFields">
-                    <DockPanel Margin="0,0,0,5">
-                      <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Tag="Speech" Content="获取密钥 ↗" Click="OpenConsole" FontSize="{StaticResource UiBodySize}" Height="24" Foreground="{DynamicResource MutedBrush}"/>
-                      <TextBlock x:Name="SeedHint" VerticalAlignment="Center" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource Ink2Brush}"/>
-                    </DockPanel>
-                    <PasswordBox x:Name="SeedKey" Style="{StaticResource AuraPassword}" MaxLength="2048" AutomationProperties.Name="豆包语音 API Key"/>
-                        <CheckBox x:Name="SeedTerms" Margin="0,10,0,0" Style="{StaticResource AuraCheck}" Content="向豆包同步已授权的千问热词" FontSize="{StaticResource UiBodySize}"/>
-                    <TextBlock x:Name="SeedWarning" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0"
-                               FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource RecBrush}"/>
-
-                  </StackPanel>
-                  <StackPanel x:Name="ArkFields">
-                    <DockPanel Margin="0,0,0,5">
-                      <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Tag="Ark" Content="获取密钥 ↗" Click="OpenConsole" FontSize="{StaticResource UiBodySize}" Height="24" Foreground="{DynamicResource MutedBrush}"/>
-                      <TextBlock x:Name="ArkHint" VerticalAlignment="Center" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource Ink2Brush}"/>
-                    </DockPanel>
-                    <PasswordBox x:Name="ArkKey" Style="{StaticResource AuraPassword}" MaxLength="2048" AutomationProperties.Name="火山方舟 API Key"/>
-                    <TextBlock Text="模型 ID 或推理接入点" Margin="0,10,0,5" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource Ink2Brush}"/>
-                    <TextBox x:Name="ArkModel" Style="{StaticResource AuraInput}" MaxLength="128"/>
-                  </StackPanel>
-                  <DockPanel Margin="0,14,0,0">
-                    <Button x:Name="SeedSave" DockPanel.Dock="Right" Style="{StaticResource AuraPrimary}" Content="保存并使用" Height="31" Click="ConnectSeed"/>
-                    <Button x:Name="ForgetProvider" HorizontalAlignment="Left" Style="{StaticResource Plain}" Height="31" FontSize="{StaticResource UiBodySize}" Content="清除密钥" Foreground="{DynamicResource MutedBrush}" Click="ForgetSeed"/>
-                  </DockPanel>
-                </StackPanel>
-                <RadioButton x:Name="ChooseSpeech" ToolTip="qwen-audio-3.1-asr-flash-streaming" Tag="Speech" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="千问 3.1 Flash  ·  流式语音识别">
-                  <DockPanel>
-                    <StackPanel x:Name="QwenActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Image Width="22" Height="22" Margin="0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/qwen-color.png"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="千问" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="3.1 Flash  ·  流式语音识别" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <StackPanel x:Name="SpeechSection" Visibility="Collapsed">
-            <Border x:Name="Setup" Padding="0" Margin="62,0,18,16">
-        <StackPanel>
-          <DockPanel LastChildFill="False">
-            <StackPanel x:Name="QwenHeaderRow" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-              <Ellipse x:Name="QwenDot" Width="7" Height="7" Fill="{DynamicResource RecBrush}" Margin="0,0,8,0"/>
-              <TextBlock FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Text="语音服务"/>
-              <TextBlock x:Name="QwenStateText" Text="未连接" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource RecBrush}" Margin="8,1,0,0"/>
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button x:Name="Help" Content="获取密钥 ↗" Click="HelpClick" Height="26" Padding="8,0" FontSize="{StaticResource UiBodySize}"/>
-              <Button x:Name="UseQwen" Content="使用千问" Tag="Qwen" Style="{StaticResource AuraChip}" Click="ProviderClick" Margin="4,0"/>
-                    <Button x:Name="QwenEditToggle" Visibility="Collapsed" Content="配置" Click="ToggleQwenEditClick" Height="26" Padding="8,0" FontSize="{StaticResource UiBodySize}"/>
-            </StackPanel>
-          </DockPanel>
-
-          <StackPanel x:Name="QwenEditorPanel" Margin="0,12,0,0">
-            <Grid Margin="0,0,0,8">
-              <PasswordBox x:Name="SpeechKey" Style="{StaticResource AuraPassword}" MaxLength="2048"
-                           PasswordChanged="SpeechKeyChanged" AutomationProperties.Name="千问 API Key"/>
-              <TextBlock x:Name="SpeechKeyPlaceholder" Text="千问 API Key" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                         VerticalAlignment="Center" Margin="13,0,0,0" IsHitTestVisible="False"/>
-              <TextBlock x:Name="StoredHint" Visibility="Collapsed" Text="留空沿用" FontSize="{StaticResource UiBodySize}"
-                         Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                         Margin="0,0,12,0" IsHitTestVisible="False"/>
-            </Grid>
-            <Grid Margin="0,0,0,10">
-              <TextBox x:Name="Workspace" Style="{StaticResource AuraInput}" MaxLength="63"
-                       TextChanged="WorkspaceChanged" AutomationProperties.Name="北京地域业务空间 ID"/>
-              <TextBlock x:Name="WorkspacePlaceholder" Text="业务空间 ID（北京地域）" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                         VerticalAlignment="Center" Margin="13,0,0,0" IsHitTestVisible="False"/>
-            </Grid>
-
-            <TextBlock x:Name="Warning" Visibility="Collapsed" Foreground="{DynamicResource RecBrush}" FontSize="{StaticResource UiBodySize}"
-                       TextWrapping="Wrap" Margin="2,0,2,8" AutomationProperties.LiveSetting="Assertive"/>
-
-            <DockPanel LastChildFill="False">
-              <Button x:Name="Submit" DockPanel.Dock="Right" Content="连接千问" Style="{StaticResource AuraPrimary}"
-                      Height="32" Padding="16,0" FontSize="{StaticResource UiBodySize}" Click="SubmitClick"/>
-              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="DisconnectBtn" Visibility="Collapsed" Content="断开并删除密钥" Click="AskDisconnectClick"
-                        Height="28" Padding="6,0" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource RecBrush}"/>
-                <StackPanel x:Name="DisconnectConfirmPanel" Visibility="Collapsed" Orientation="Horizontal">
-                  <Button Content="确认删除" Click="ConfirmDisconnectClick" Height="28" Padding="10,0" FontSize="{StaticResource UiBodySize}"
-                          Background="{DynamicResource RecSoftBrush}" Foreground="{DynamicResource RecBrush}" FontWeight="SemiBold"/>
-                  <Button Content="取消" Click="CancelDisconnectClick" Height="28" Padding="8,0" FontSize="{StaticResource UiBodySize}" Margin="4,0,0,0"/>
-                </StackPanel>
-              </StackPanel>
-            </DockPanel>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-          </StackPanel>
-                <RadioButton x:Name="ChooseOffline" Tag="Offline" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="SenseVoice 本机识别  ·  按停顿逐句显示">
-                  <DockPanel>
-                    <StackPanel x:Name="OfflineActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Path Width="16" Height="16" Stroke="{DynamicResource InkBrush}" StrokeThickness="1.25" StrokeLineJoin="Round" Data="M3,3 H13 V13 H3 Z M6,6 H10 V10 H6 Z M5,1 V3 M8,1 V3 M11,1 V3 M5,13 V15 M8,13 V15 M11,13 V15 M1,5 H3 M1,8 H3 M1,11 H3 M13,5 H15 M13,8 H15 M13,11 H15"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="SenseVoice" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="本机识别  ·  按停顿逐句显示" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <StackPanel x:Name="OfflinePane" Margin="62,0,16,16" Visibility="Collapsed">
-                  <TextBlock x:Name="OfflineStatus" Text="约 156 MB · 从 GitHub 下载。音频留在本机，在线整理仍会发送文字。" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-                  <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                    <Button x:Name="OfflineGet" Style="{StaticResource AuraChip}" Content="下载模型" Click="DownloadOffline"/>
-                    <Button x:Name="OfflineUse" Style="{StaticResource AuraPrimary}" Margin="8,0,0,0" Content="使用模型" Tag="Offline" Click="ProviderClick"/>
-                  </StackPanel>
-                </StackPanel>
-                <RadioButton x:Name="ChooseArk" Tag="Ark" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="豆包 Seed  ·  火山方舟">
-                  <DockPanel>
-                    <StackPanel x:Name="ArkActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Image Width="22" Height="22" Margin="0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/doubao-color.png"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="豆包" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="Seed  ·  火山方舟" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <RadioButton x:Name="ChoosePlan" Tag="Plan" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="ChatGPT OpenAI  ·  订阅账户">
-                  <DockPanel>
-                    <StackPanel x:Name="PlanActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Image Width="22" Height="22" Margin="0" RenderOptions.BitmapScalingMode="HighQuality" Source="{DynamicResource GptLogo}"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="ChatGPT" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="OpenAI  ·  订阅账户" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <StackPanel x:Name="PlanSection" Visibility="Collapsed">
-            <Border Padding="0" Margin="62,0,18,16">
-        <StackPanel>
-          <DockPanel LastChildFill="False">
-            <StackPanel x:Name="PlanHeaderRow" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-              <Ellipse x:Name="PlanDot" Width="7" Height="7" Fill="{DynamicResource MutedBrush}" Margin="0,0,8,0"/>
-              <TextBlock x:Name="PlanSummary" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              <TextBlock x:Name="PlanStateLabel" Height="0" Width="0" Text="未连接" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="8,1,0,0"/>
-            </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button Content="用量 ↗" Click="UsageClick" Height="26" Padding="7,0" FontSize="{StaticResource UiBodySize}"/>
-              <Button x:Name="PlanAccountBtn" Content="账户" Click="OpenAccountPageClick"
-                      Height="26" Padding="7,0" FontSize="{StaticResource UiBodySize}" ToolTip="管理或更新 ChatGPT 账户"/>
-              <Button x:Name="PlanLogoutBtn" Visibility="Collapsed" Content="退出" Click="SignOutPlanClick"
-                      Height="26" Padding="7,0" FontSize="{StaticResource UiBodySize}"/>
-            </StackPanel>
-          </DockPanel>
-
-          <!-- Compact Single Bar: OpenAI-Icon Model Dropdown (Left) + Connect Button when needed (Right) -->
-          <DockPanel LastChildFill="False" Margin="0,10,0,0">
-            <Grid x:Name="ModelDropdownHost" DockPanel.Dock="Left" VerticalAlignment="Center">
-              <ToggleButton x:Name="ModelDropdownToggle" Height="31" MinWidth="156" MaxWidth="216" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                            FontFamily="{StaticResource UiFace}"
-                            PreviewMouseLeftButtonDown="ModelDropdownPreviewDown"
-                            Checked="ModelDropdownOpened" Unchecked="ModelDropdownClosed"
-                            AutomationProperties.Name="选择 ChatGPT 模型">
-                <ToggleButton.Template>
-                  <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="TriggerShell" Background="{DynamicResource SurfaceBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                            CornerRadius="10" Padding="10,0" SnapsToDevicePixels="True">
-                      <Grid>
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="Auto"/>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <!-- Official OpenAI / ChatGPT Hexagonal Blossom Logo -->
-                        <Path Data="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855l-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5Z"
-                              Fill="{DynamicResource Ink2Brush}" Width="13.5" Height="13.5" Stretch="Uniform"
-                              VerticalAlignment="Center" Margin="0,0,7,0"/>
-                        <TextBlock x:Name="SelectedModelText" Grid.Column="1" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-                                   FontFamily="{TemplateBinding FontFamily}" FontSize="{StaticResource UiBodySize}" FontWeight="Medium"
-                                   Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <!-- Minimalist rotating chevron -->
-                        <Path x:Name="Chevron" Grid.Column="2" Data="M1,1.5 L4.8,5.3 L8.6,1.5"
-                              Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              VerticalAlignment="Center" Margin="8,0,0,0" RenderTransformOrigin="0.5,0.5"/>
-                      </Grid>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                      <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="TriggerShell" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
-                      </Trigger>
-                      <Trigger Property="IsChecked" Value="True">
-                        <Setter TargetName="TriggerShell" Property="BorderBrush" Value="{DynamicResource InkBrush}"/>
-                        <Setter TargetName="Chevron" Property="RenderTransform">
-                          <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
-                        </Setter>
-                      </Trigger>
-                      <Trigger Property="IsEnabled" Value="False">
-                        <Setter TargetName="TriggerShell" Property="Opacity" Value="0.52"/>
-                      </Trigger>
-                    </ControlTemplate.Triggers>
-                  </ControlTemplate>
-                </ToggleButton.Template>
-              </ToggleButton>
-
-              <!-- Floating Elevated Designer Popover Menu -->
-              <Popup x:Name="ModelDropdownPopup" PlacementTarget="{Binding ElementName=ModelDropdownToggle}"
-                     Placement="Bottom" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True"
-                     PopupAnimation="None" Opened="AnimatePopup" Closed="ModelPopupClosed">
-                <Border x:Name="ModelDropdownCard" MinWidth="212"
-                        Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
-                        BorderThickness="1" CornerRadius="14" Padding="6" Margin="6,2,6,10">
-                  <Border.Effect>
-                    <DropShadowEffect Color="#0E1117" BlurRadius="20" ShadowDepth="6" Opacity="0.18"/>
-                  </Border.Effect>
-                  <StackPanel>
-                    <DockPanel LastChildFill="False" Margin="6,2,4,6">
-                      <TextBlock DockPanel.Dock="Left" Text="文字模型" FontSize="{StaticResource UiBodySize}" FontWeight="SemiBold"
-                                 Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                      <Button x:Name="PlanRefreshBtn" DockPanel.Dock="Right" Content="↻ 刷新" Click="ReloadPlanClick"
-                              Height="22" Padding="7,0" FontSize="{StaticResource UiBodySize}"/>
-                    </DockPanel>
-                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,5"/>
-                    <ScrollViewer FocusVisualStyle="{x:Null}" MaxHeight="180" VerticalScrollBarVisibility="Auto">
-                      <StackPanel x:Name="ModelDropdownItems"/>
-                    </ScrollViewer>
-                  </StackPanel>
-                </Border>
-              </Popup>
-            </Grid>
-
-            <Button x:Name="UseGpt" Content="使用 ChatGPT" Tag="GPT" DockPanel.Dock="Right" Style="{StaticResource AuraPrimary}" Click="ProviderClick" Height="31"/>
-            <Button x:Name="PlanConnectBtn" DockPanel.Dock="Right" Content="连接 ChatGPT" Style="{StaticResource AuraPrimary}"
-                    Height="31" Padding="14,0" FontSize="{StaticResource UiBodySize}" VerticalAlignment="Center" Click="ConnectPlanClick"/>
-          </DockPanel>
-
-          <TextBlock x:Name="PlanInfoText" Visibility="Collapsed" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"
-                     TextWrapping="Wrap" Margin="2,8,2,0"/>
-        </StackPanel>
-      </Border>
-          </StackPanel>
-                <RadioButton x:Name="ChooseDeep" Tag="Deep" GroupName="ModelProvider" Style="{StaticResource ProviderStyle}" Click="SettingsTabClick" AutomationProperties.Name="DeepSeek Flash  ·  深度求索">
-                  <DockPanel>
-                    <StackPanel x:Name="DeepActive" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                      <Ellipse Fill="#53956D" Width="6" Height="6" Margin="0,0,6,0"/>
-                      <TextBlock Text="使用中" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                    </StackPanel>
-                    <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Margin="0,0,12,0">
-                      <Image Source="pack://application:,,,/Keyless;component/Icons/deepseek-color.png" Width="21" Height="21" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="DeepSeek" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium"/>
-                      <TextBlock Text="Flash  ·  深度求索" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                  </DockPanel>
-                </RadioButton>
-                <StackPanel x:Name="DeepPane" Margin="62,0,16,16" Visibility="Collapsed">
-                  <DockPanel Margin="0,0,0,8">
-                    <Button DockPanel.Dock="Right" Tag="Deep" Content="获取密钥 ↗" Click="OpenConsole" Style="{StaticResource Plain}"/>
-                    <TextBlock x:Name="DeepHint" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
-                  </DockPanel>
-                  <PasswordBox x:Name="DeepKey" MaxLength="2048" Style="{StaticResource AuraPassword}" AutomationProperties.Name="DeepSeek API Key"/>
-                  <DockPanel Margin="0,12,0,0">
-                    <Button x:Name="DeepSave" DockPanel.Dock="Right" Style="{StaticResource AuraPrimary}" Content="保存并使用" Click="ConnectDeep"/>
-                    <Button x:Name="DeepForget" HorizontalAlignment="Left" Style="{StaticResource Plain}" Content="清除密钥" Click="ForgetDeep"/>
-                  </DockPanel>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-            <DockPanel Margin="2,14,0,0">
-              <Path Data="M4,6 V4 a3,3 0 0 1 6,0 V6 M2,6 H12 V14 H2 Z M7,9 V11" Width="15" Height="16" StrokeThickness="1.2" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Top"/>
-              <TextBlock Text="密钥在本机加密保存。在线识别发送音频，在线整理发送文字。" Margin="6,0,0,0" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-            </DockPanel>
-          </StackPanel>
-          <StackPanel x:Name="ProfileSection" Visibility="Collapsed">
-            <StackPanel x:Name="DressingRoom" Margin="0,0,0,16">
-              <Border Style="{StaticResource SettingsGroup}" Background="{DynamicResource CardBrush}" CornerRadius="16" Padding="14,8,20,8" Margin="0,0,0,14">
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="182"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Rectangle x:Name="EditAvatar" Width="152" Height="152" RenderTransformOrigin="0.5,0.75" RenderOptions.BitmapScalingMode="HighQuality">
-                <Rectangle.RenderTransform><ScaleTransform x:Name="AvatarScale"/></Rectangle.RenderTransform>
-              </Rectangle>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="显示名称" Style="{StaticResource SectionTitle}" Margin="0,0,0,9"/>
-                    <TextBox x:Name="ProfileName" Style="{StaticResource AuraInput}" MaxLength="32" AutomationProperties.Name="显示名称" TextChanged="NameChanged"/>
-                    <DockPanel Margin="0,12,0,0">
-                      <Button x:Name="SaveProfile" DockPanel.Dock="Right" Click="SaveProfileClick" Content="保存更改" Style="{StaticResource AuraPrimary}" Height="32" Padding="15,0"/>
-                      <TextBlock Text="仅在本机显示" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="13"/>
-                    </DockPanel>
-                  </StackPanel>
-                </Grid>
-              </Border>
-              <TextBlock Text="伙伴" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
-              <UniformGrid x:Name="FriendChoices" Columns="8" Margin="-2,0,-2,16"/>
-              <DockPanel Margin="0,0,0,4">
-                <Button DockPanel.Dock="Right" x:Name="StickerGalleryToggle" Style="{StaticResource Plain}" Height="22" Click="ToggleStickerGallery">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Fill="{DynamicResource Ink2Brush}" VerticalAlignment="Center" Data="M0,0 H4 V4 H0 Z M6,0 H10 V4 H6 Z M0,6 H4 V10 H0 Z M6,6 H10 V10 H6 Z"/>
-                    <TextBlock x:Name="StickerGalleryLabel" Text="全部贴纸" Margin="5,0,0,0"/>
-                  </StackPanel>
-                </Button>
-                <Button DockPanel.Dock="Right" x:Name="RemoveSticker" Style="{StaticResource Plain}" Height="22" Content="取下" Click="RemoveStickerClick" Foreground="{DynamicResource MutedBrush}"/>
-                <TextBlock Text="贴纸" FontWeight="Medium" VerticalAlignment="Center"/>
-                <TextBlock x:Name="WearName" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
-              </DockPanel>
-              <Border x:Name="StickerTray" Background="{DynamicResource CardBrush}" CornerRadius="16"
-                      PreviewKeyDown="StickerKey" PreviewMouseWheel="RollStickers" ClipToBounds="True">
-                <Border x:Name="StickerTint" CornerRadius="16">
-                  <Grid>
-                    <UniformGrid x:Name="StickerGallery" Columns="7" Visibility="Collapsed" Margin="10,5"/>
-                    <Grid x:Name="StickerWheel" Height="92" Margin="10,0">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
-                      <Button Style="{StaticResource Plain}" x:Name="PreviousSticker" Click="StepSticker" AutomationProperties.Name="上一张贴纸">
-                        <Path Data="M10,1 L4,7 10,13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      </Button>
-                      <UniformGrid Grid.Column="1" x:Name="WearChoices" Columns="3" MaxWidth="442" KeyboardNavigation.TabNavigation="Once"/>
-                      <Button Grid.Column="2" Style="{StaticResource Plain}" x:Name="NextSticker" Click="StepSticker" AutomationProperties.Name="下一张贴纸">
-                        <Path Data="M4,1 L10,7 4,13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      </Button>
-                    </Grid>
-                  </Grid>
-                </Border>
-              </Border>
-            </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="InputSection" Visibility="Collapsed">
-            <Border Style="{StaticResource SettingsGroup}">
-              <StackPanel>
-                <CheckBox Height="39" x:Name="DirectMode" Style="{StaticResource AuraSwitch}" Click="SwitchDelivery"
-                          ToolTip="边说边写，结束时自动整理。不支持实时输入时一次写入。">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Text="边说边写"/>
-                    <TextBlock Text="光标处实时输入" VerticalAlignment="Center"/>
-                  </DockPanel>
-                </CheckBox>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <CheckBox Height="39" x:Name="PasteMode" Style="{StaticResource AuraSwitch}" Click="SwitchPaste">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="Ctrl + V" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiCaptionSize}" VerticalAlignment="Center"/>
-                    <TextBlock Text="兼容粘贴" VerticalAlignment="Center"/>
-                  </DockPanel>
-                </CheckBox>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <CheckBox Height="39" x:Name="CommandMode" Style="{StaticResource AuraSwitch}" Click="ToggleCommand">
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" x:Name="CommandHint" Text="右 Ctrl + 空格" FontSize="{StaticResource UiCaptionSize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="语音改写" VerticalAlignment="Center"/>
-                  </DockPanel>
-                </CheckBox>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <CheckBox Height="39" x:Name="StartWithNote" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Click="RuleClick" Content="启动时展开手稿"/>
-              </StackPanel>
-            </Border>
-            <DockPanel Margin="0,15,0,10" LastChildFill="False">
-              <TextBlock x:Name="RulesHeading" Text="整理方式" FontSize="{StaticResource UiLabelSize}" FontWeight="Medium" VerticalAlignment="Center"/>
-              <Button x:Name="CompactPreview" Style="{StaticResource AuraChip}" Margin="10,0,0,0" Content="看示例" Visibility="Collapsed" Click="TogglePreview"/>
-              <Border DockPanel.Dock="Right" Background="{DynamicResource CardBrush}" CornerRadius="9" Padding="3">
-                <StackPanel Orientation="Horizontal">
-                  <RadioButton x:Name="SettingRaw" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Original" Click="SetMode" Content="原文" ToolTip="只输出识别结果"/>
-                  <RadioButton x:Name="SettingSmart" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Smart" Click="SetMode" Content="智能整理" ToolTip="短句精简，长文按话题排版"/>
-                  <RadioButton x:Name="SettingLong" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Structured" Click="SetMode" Content="长文排版" ToolTip="优先按话题分段，保留句间关系"/>
-                </StackPanel>
-              </Border>
-            </DockPanel>
-            <Border Style="{StaticResource SettingsGroup}" x:Name="FormattingOptions">
-              <StackPanel>
-                <CheckBox Height="39" x:Name="CleanOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Click="RuleClick" Content="精简口语与修复断句"/>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <CheckBox Height="39" x:Name="GroupOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Click="RuleClick" Content="列举分组"/>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <CheckBox Height="39" x:Name="SplitOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Click="RuleClick" Content="按话题分段"/>
-              </StackPanel>
-            </Border>
-            <StackPanel x:Name="WritingPreview" Margin="0,18,0,0">
-              <DockPanel Margin="0,0,0,9">
-                <Border DockPanel.Dock="Right" Background="{DynamicResource WellBrush}" CornerRadius="8" Padding="3">
-                  <StackPanel Orientation="Horizontal">
-                    <RadioButton Style="{StaticResource AuraSeg}" GroupName="Example" Content="分段" x:Name="PreviewTopic" IsChecked="True" Click="PreviewSample"/>
-                    <RadioButton Style="{StaticResource AuraSeg}" GroupName="Example" Content="清单" x:Name="PreviewList" Click="PreviewSample"/>
-                  </StackPanel>
-                </Border>
-                <TextBlock Text="本地排版预览" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
-              </DockPanel>
-              <Border CornerRadius="12" Background="{DynamicResource CardBrush}" Padding="16,12">
-                <StackPanel>
-                  <DockPanel>
-                    <TextBlock Width="56" Foreground="{DynamicResource MutedBrush}" Text="口述"/>
-                    <TextBlock x:Name="SpokenExample" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="21"/>
-                  </DockPanel>
-                  <Border Height="1" Margin="0,10" Background="{DynamicResource BorderBrush}"/>
-                  <DockPanel>
-                    <TextBlock Width="56" Foreground="{DynamicResource MutedBrush}" Text="写入"/>
-                    <TextBlock x:Name="WrittenExample" TextWrapping="Wrap" LineHeight="21"/>
-                  </DockPanel>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-          </StackPanel>
-          <StackPanel x:Name="DeviceSection" Visibility="Collapsed">
-            <TextBlock Text="输入设备" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="16,14">
-              <StackPanel>
-                <DockPanel>
-                  <Button x:Name="TestMic" DockPanel.Dock="Right" Margin="10,0,0,0" Style="{StaticResource AuraPrimary}" Content="本机试音" Click="TestMicClick"/>
-            <ComboBox x:Name="Devices" Height="32" SelectionChanged="DeviceChanged" DropDownOpened="RefreshDevices"
-                      VerticalContentAlignment="Center" AutomationProperties.Name="麦克风" Foreground="{DynamicResource InkBrush}">
-              <ComboBox.Template>
-                <ControlTemplate TargetType="ComboBox">
-                  <Grid>
-                    <ToggleButton Focusable="False" Cursor="Hand"
-                                  IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-                      <ToggleButton.Template>
-                        <ControlTemplate TargetType="ToggleButton">
-                          <Border x:Name="Field" Background="{DynamicResource SurfaceBrush}" CornerRadius="8"
-                                  BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
-                            <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
-                                  Data="M1,1 L5,5 9,1" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
-                          </Border>
-                          <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                              <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/>
-                            </Trigger>
-                          </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                      </ToggleButton.Template>
-                    </ToggleButton>
-                    <TextBlock VerticalAlignment="Center" Margin="11,0,32,0" TextTrimming="CharacterEllipsis"
-                               Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False"/>
-                    <Popup Opened="AnimatePopup" x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
-                           AllowsTransparency="True" Focusable="False" VerticalOffset="3">
-                      <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Padding="4"
-                              CornerRadius="9" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"
-                              Background="{DynamicResource SurfaceBrush}">
-                        <ScrollViewer FocusVisualStyle="{x:Null}" MaxHeight="192" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                          <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
-                        </ScrollViewer>
-                      </Border>
-                    </Popup>
-                  </Grid>
-                </ControlTemplate>
-              </ComboBox.Template>
-              <ComboBox.ItemContainerStyle>
-                <Style TargetType="ComboBoxItem">
-                  <Setter Property="Template">
-                    <Setter.Value>
-                      <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="Item" Padding="8,6" Background="Transparent" CornerRadius="5">
-                          <TextBlock Text="{Binding}" Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource WellBrush}"/></Trigger>
-                          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-                        </ControlTemplate.Triggers>
-                      </ControlTemplate>
-                    </Setter.Value>
-                  </Setter>
-                </Style>
-              </ComboBox.ItemContainerStyle>
-            </ComboBox>
-          </DockPanel>
-          <ProgressBar x:Name="TestMeter" Visibility="Collapsed" Margin="0,8,0,0" Maximum="1" Height="6"/>
-                <Border Height="1" Margin="0,16,0,4" Background="{DynamicResource BorderBrush}"/>
-            <CheckBox x:Name="PrepareOption" Style="{StaticResource AuraSwitch}" Click="PrepareClick" Content="提前初始化麦克风" ToolTip="提前打开设备并准备缓冲区，按键后开始收音。"/>
-            <TextBlock Text="按键前不录音。若设备被占用，可关闭此选项。" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,1"/>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="听写按键" Style="{StaticResource SectionTitle}" Margin="0,22,0,10"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="16,14">
-              <StackPanel>
-                <Border Background="{DynamicResource WellBrush}" CornerRadius="10" Padding="3">
-                  <UniformGrid Columns="4">
-              <RadioButton x:Name="Bind0" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="右 Ctrl" Click="SelectTrigger"/>
-              <RadioButton x:Name="Bind1" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="F8" Click="SelectTrigger"/>
-              <RadioButton x:Name="Bind2" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="侧键 4" Click="SelectTrigger"/>
-              <RadioButton x:Name="Bind3" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="侧键 5" Click="SelectTrigger"/>
-                  </UniformGrid>
-                </Border>
-                <TextBlock Style="{StaticResource DetailLine}" Margin="0,12,0,0" Text="按住说话，双击连续听写。F8 和鼠标侧键可能触发当前应用的操作。"/>
-              </StackPanel>
-            </Border>
-            <TextBlock Style="{StaticResource DetailLine}" Text="试音持续 5 秒，声音仅在本机处理。" Margin="2,14,0,0"/>
-          </StackPanel>
-          <StackPanel x:Name="UsageSection" Visibility="Collapsed" Margin="0,0,0,0">
-            <Border Style="{StaticResource SettingsGroup}" Padding="18,16">
-              <StackPanel>
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" x:Name="QuotaStamp" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                  <Image Width="21" Height="21" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality" Source="{DynamicResource GptLogo}"/>
-                  <TextBlock Text="Codex 剩余额度 · 本机账号" FontSize="{StaticResource UiLabelSize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </DockPanel>
-                <UniformGrid Columns="2" Margin="-10,0">
-                <StackPanel x:Name="PrimaryRow" Margin="10,15,10,4" Visibility="Collapsed">
-                  <DockPanel>
-                    <TextBlock x:Name="PrimaryValue" FontSize="{StaticResource UiEditorSize}" FontWeight="SemiBold" DockPanel.Dock="Right"/>
-                    <TextBlock x:Name="PrimaryPeriod" VerticalAlignment="Center" FontWeight="Medium"/>
-                    <TextBlock x:Name="PrimaryReset" Margin="7,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                  </DockPanel>
-                  <ProgressBar x:Name="PrimaryBar" Style="{StaticResource CostTrack}" Height="6" Foreground="{DynamicResource MeterBrush}" Margin="0,6,0,0"/>
-                </StackPanel>
-                <StackPanel x:Name="SecondaryRow" Margin="10,15,10,4" Visibility="Collapsed">
-                  <DockPanel>
-                    <TextBlock x:Name="SecondaryValue" FontSize="{StaticResource UiEditorSize}" FontWeight="SemiBold" DockPanel.Dock="Right"/>
-                    <TextBlock x:Name="SecondaryPeriod" VerticalAlignment="Center" FontWeight="Medium"/>
-                    <TextBlock x:Name="SecondaryReset" Margin="7,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-                  </DockPanel>
-                  <ProgressBar x:Name="SecondaryBar" Style="{StaticResource CostTrack}" Height="6" Foreground="{DynamicResource SecondaryTrackBrush}" Margin="0,6,0,0"/>
-                </StackPanel>
-                </UniformGrid>
-              </StackPanel>
-            </Border>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="本月服务用量" Margin="0,21,0,10"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="18,0">
-              <StackPanel>
-              <StackPanel Margin="0,15">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" x:Name="BillStamp" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                  <Image Width="21" Height="21" Margin="0,0,7,0" RenderOptions.BitmapScalingMode="HighQuality" Source="pack://application:,,,/Keyless;component/Icons/doubao-color.png"/>
-                  <TextBlock Text="豆包 · 本月应付" FontSize="{StaticResource UiLabelSize}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </DockPanel>
-                <DockPanel Margin="0,12,0,0">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="DisconnectBilling" Style="{StaticResource Plain}" Content="断开" Visibility="Collapsed" Click="ForgetBilling" Margin="0,0,6,0"/>
-                    <Button x:Name="BillingToggle" Style="{StaticResource AuraChip}" Content="连接账单" Click="OpenBilling"/>
-                  </StackPanel>
-                  <TextBlock x:Name="BillTotal" FontSize="{StaticResource UiHeadingSize}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                </DockPanel>
-                <TextBlock x:Name="BillBreakdown" FontSize="{StaticResource UiBodySize}" Margin="0,5,0,0"/>
-                <TextBlock x:Name="SeedUsage" FontSize="{StaticResource UiBodySize}" Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}"/>
-                <StackPanel x:Name="BillingForm" Visibility="Collapsed" Margin="0,14,0,0">
-                  <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                  <TextBlock FontSize="{StaticResource UiBodySize}" Margin="0,12,0,6" Text="火山引擎 Access Key ID"/>
-                  <PasswordBox x:Name="BillingAccess" AutomationProperties.Name="Access Key ID" Style="{StaticResource AuraPassword}" MaxLength="256"/>
-                  <TextBlock FontSize="{StaticResource UiBodySize}" Margin="0,10,0,6" Text="Secret Access Key"/>
-                  <PasswordBox x:Name="BillingSecret" AutomationProperties.Name="Secret Access Key" Style="{StaticResource AuraPassword}" MaxLength="256"/>
-                  <DockPanel Margin="0,12,0,0">
-                    <Button x:Name="BillingSave" DockPanel.Dock="Right" Style="{StaticResource AuraPrimary}" Height="32" Content="验证并连接" Click="AuthorizeBilling" Margin="12,0,0,0"/>
-                    <TextBlock FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Text="使用仅授予 ListBillOverviewByProd 权限的子账号密钥，在本机加密保存。"/>
-                  </DockPanel>
-                </StackPanel>
-              </StackPanel>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-              <StackPanel Margin="0,13">
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="管理账号" Style="{StaticResource AuraChip}" Click="OpenAccountPageClick"/>
-                  <Image Width="21" Height="21" Margin="0,0,7,0" Source="{DynamicResource GptLogo}"/>
-                  <TextBlock Text="ChatGPT · Keyless 授权账号" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="{StaticResource UiLabelSize}"/>
-                </DockPanel>
-                <TextBlock x:Name="KeylessIdentity" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="IdentityHint" Margin="0,6,0,0" FontSize="{StaticResource UiBodySize}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-                <TextBlock x:Name="DirectQuota" Visibility="Collapsed" FontSize="{StaticResource UiBodySize}" Margin="0,12,0,0"/>
-                <TextBlock x:Name="GptUsage" FontSize="{StaticResource UiBodySize}" Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-              </StackPanel>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-              <StackPanel Margin="0,14">
-                <StackPanel Orientation="Horizontal">
-                  <Image Source="pack://application:,,,/Keyless;component/Icons/deepseek-color.png" Width="21" Height="21" Margin="0,0,7,0"/>
-                  <TextBlock Text="DeepSeek" FontSize="{StaticResource UiLabelSize}" FontWeight="SemiBold"/>
-                </StackPanel>
-                <TextBlock x:Name="DeepUsage" Margin="0,8,0,0" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}"/>
-              </StackPanel>
-              </StackPanel>
-            </Border>
-            <DockPanel Margin="0,10,0,0">
-              <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource Plain}" FontSize="{StaticResource UiBodySize}" Content="ChatGPT 用量 ↗" Click="UsageClick"/>
-                <Button Style="{StaticResource Plain}" FontSize="{StaticResource UiBodySize}" Content="火山账单 ↗" Tag="Bill" Click="OpenConsole"/>
-              </StackPanel>
-            </DockPanel>
-            <TextBlock FontSize="{StaticResource UiBodySize}" Margin="4,8,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Text="额度来自本机 Codex 登录账户。豆包按账户汇总语音和大模型已出账费用，可能有延迟。"/>
-          </StackPanel>
-          <StackPanel x:Name="PrivacySection" Visibility="Collapsed">
-            <Border Style="{StaticResource SettingsGroup}" Padding="18,4,18,16">
-              <StackPanel>
-          <CheckBox Height="48" x:Name="StatsOption" Style="{StaticResource AuraSwitch}" Click="ToggleStats" Content="记录本机听写统计"/>
-                <TextBlock Style="{StaticResource DetailLine}" Text="每天只记录字数、次数和时长。关闭后保留已有统计。"/>
-              </StackPanel>
-            </Border>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="数据去向" Margin="0,24,0,12"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="18,3">
-              <StackPanel>
-                <DockPanel Margin="0,15">
-                  <TextBlock Width="104" Text="语音识别" FontWeight="Medium"/>
-                  <TextBlock Text="在线识别会将音频发送至所选服务。使用 SenseVoice 时，音频留在本机。" Style="{StaticResource DetailLine}"/>
-                </DockPanel>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <DockPanel Margin="0,15">
-                  <TextBlock Width="104" Text="文字整理" FontWeight="Medium"/>
-                  <TextBlock Text="开启在线整理后，文字会发送至所选服务。使用 ChatGPT 记忆时，适用的记忆也会发给 OpenAI。" Style="{StaticResource DetailLine}"/>
-                </DockPanel>
-                <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-                <DockPanel Margin="0,15">
-                  <TextBlock Width="104" Text="本机存储" FontWeight="Medium"/>
-                  <TextBlock Text="不保存录音或逐条听写历史。使用兼容粘贴时，会临时使用剪贴板。" Style="{StaticResource DetailLine}"/>
-                </DockPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-          <StackPanel x:Name="AppearanceSection" Visibility="Collapsed">
-            <Border Style="{StaticResource SettingsGroup}">
-              <StackPanel>
-                <DockPanel Height="56">
-                  <TextBlock Text="界面主题" VerticalAlignment="Center" FontSize="{StaticResource UiLabelSize}"/>
-                  <Button x:Name="ThemeButton" HorizontalAlignment="Right" Margin="0,0,-6,0" Style="{StaticResource AuraCircleIcon}" Click="ToggleThemeClick"
-                          ToolTip="切换黑夜模式" AutomationProperties.Name="切换白天黑夜">
-                    <Grid>
-                      <Path x:Name="MoonIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                            StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                            Data="M11.5,8.2 A5.3,5.3 0 1 1 5.8,2.5 A4.1,4.1 0 0 0 11.5,8.2 Z"
-                            Width="13.5" Height="13.5" Stretch="Uniform"/>
-                      <Canvas x:Name="SunIcon" Width="15" Height="15" Visibility="Collapsed">
-                        <Ellipse Width="5.6" Height="5.6" Canvas.Left="4.7" Canvas.Top="4.7"
-                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
-                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="1.5" StrokeStartLineCap="Round"
-                              Data="M7.5,1.2 V2.7 M7.5,12.3 V13.8 M1.2,7.5 H2.7 M12.3,7.5 H13.8 M3.1,3.1 L4.1,4.1 M10.9,10.9 L11.9,11.9 M11.9,3.1 L10.9,4.1 M4.1,10.9 L3.1,11.9"/>
-                      </Canvas>
-                    </Grid>
-                  </Button>
-                </DockPanel>
-                <UniformGrid Columns="3" Margin="-4,0,-4,14">
-                  <RadioButton x:Name="Day" GroupName="Theme" DataContext="{Binding Fill,ElementName=MainAvatar}" Style="{StaticResource ThemeChoice}" Click="ChooseTheme"
-                               Content="浅色" Background="#FFFFFF" BorderBrush="#F2F2F4" Foreground="#202124" Tag="#1677E8"/>
-                  <RadioButton x:Name="Warm" GroupName="Theme" DataContext="{Binding Fill,ElementName=MainAvatar}" Style="{StaticResource ThemeChoice}" Click="ChooseTheme"
-                               Content="暖色" Background="#FDFCF8" BorderBrush="#EFEDE1" Foreground="#23221E" Tag="#BF5E38"/>
-                  <RadioButton x:Name="Night" GroupName="Theme" DataContext="{Binding Fill,ElementName=MainAvatar}" Style="{StaticResource ThemeChoice}" Click="ChooseTheme"
-                               Content="深色" Background="#171719" BorderBrush="#303032" Foreground="#F1F1F1" Tag="#89B8FF"/>
-                </UniformGrid>
-              </StackPanel></Border>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="交互" Margin="0,24,0,12"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="16,4,16,15"><StackPanel>
-              <CheckBox Height="48" x:Name="CompactMotion" Style="{StaticResource AuraSwitch}" Click="RuleClick" Content="减少动效"/>
-              <TextBlock Text="关闭界面切换、菜单展开和伙伴悬浮动画。" Style="{StaticResource DetailLine}"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
+          <Decorator x:Name="ModelPicker" Visibility="Collapsed"/>
+          <Decorator x:Name="ProfileSection" Visibility="Collapsed"/>
+          <Decorator x:Name="DeviceSection" Visibility="Collapsed"/>
+          <Decorator x:Name="UsageSection" Visibility="Collapsed"/>
+          <Decorator x:Name="OptionsHost" Visibility="Collapsed"/>
         </StackPanel>
       </ScrollViewer>
       <Grid x:Name="PlanAccountPane" Visibility="Collapsed" Margin="0,0,0,24">
@@ -1923,7 +595,7 @@
         <Grid Margin="10,0">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0" Visibility="{Binding Visibility,ElementName=SidebarTitle}">
             <Image x:Name="BrandMark" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock Margin="9,0,0,0" Text="Keyless" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Margin="9,0,0,0" Text="Keyless" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
           <Button x:Name="SidebarButton" Click="ToggleSidebar" Style="{StaticResource Plain}" Width="34" Height="32"
                   HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -1951,25 +623,25 @@
         Width="10.5" Height="10.5" Stretch="Uniform"/>
 </Button>
     </StackPanel>
-          <Border DockPanel.Dock="Right" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="9" VerticalAlignment="Center" Margin="0,0,12,0">
+          <Border DockPanel.Dock="Right" Background="{DynamicResource CardBrush}" CornerRadius="10" VerticalAlignment="Center" Margin="0,0,12,0">
           <StackPanel x:Name="Routes" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="PoolAsr" Style="{StaticResource Plain}" Height="30" Padding="7,0" Click="PoolPage" HorizontalContentAlignment="Stretch" AutomationProperties.Name="切换识别模型">
                   <DockPanel>
                     <Path x:Name="PoolAsrArrow" DockPanel.Dock="Right" Data="M1,2 L5,6 9,2" Width="10" Height="8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    <TextBlock Width="30" Text="识别" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <Image x:Name="PoolAsrIcon" RenderOptions.BitmapScalingMode="HighQuality" Width="14" Height="14" Margin="0,0,6,0"/>
+                    <TextBlock Width="34" Text="识别" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Image x:Name="PoolAsrIcon" RenderOptions.BitmapScalingMode="HighQuality" Width="14" Height="14" Margin="0,0,7,0"/>
 
-                    <TextBlock x:Name="PoolAsrName" FontSize="{StaticResource UiBodySize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PoolAsrName" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                   </DockPanel>
                 </Button>
             <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="3,0"/>
                 <Button x:Name="PoolText" Style="{StaticResource Plain}" Height="30" Padding="7,0" Click="PoolPage" HorizontalContentAlignment="Stretch" AutomationProperties.Name="切换整理模型">
                   <DockPanel>
                     <Path x:Name="PoolTextArrow" DockPanel.Dock="Right" Data="M1,2 L5,6 9,2" Width="10" Height="8" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    <TextBlock Width="30" Text="整理" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <Image x:Name="PoolTextIcon" RenderOptions.BitmapScalingMode="HighQuality" Width="14" Height="14" Margin="0,0,6,0"/>
-                    <Path x:Name="LocalRuleIcon" Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" Data="M3,1 H10 L14,5 V15 H3 Z M10,1 V5 H14 M6,8 H11 M6,11 H9" Stroke="{DynamicResource NavIconBrush}" StrokeThickness="1.2" StrokeLineJoin="Round"/>
-                    <TextBlock x:Name="PoolTextName" FontSize="{StaticResource UiBodySize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock Width="34" Text="整理" FontSize="13" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                    <Image x:Name="PoolTextIcon" RenderOptions.BitmapScalingMode="HighQuality" Width="14" Height="14" Margin="0,0,7,0"/>
+                    <Path x:Name="LocalRuleIcon" Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0" Data="M3,1 H10 L14,5 V15 H3 Z M10,1 V5 H14 M6,8 H11 M6,11 H9" Stroke="{DynamicResource NavIconBrush}" StrokeThickness="1.2" StrokeLineJoin="Round"/>
+                    <TextBlock x:Name="PoolTextName" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                   </DockPanel>
                 </Button>
           </StackPanel>

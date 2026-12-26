@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -9,19 +10,22 @@ public static partial class AutomaticWriting
     [GeneratedRegex(@"(^|[，,。！？；]\s*)[嗯呃]+[，,、 ]+(?=\S)")]
     private static partial Regex Hesitation();
 
-    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))\s*第([一二三四五六七八九十]|10|[1-9])(?:[点项条步个](?:是|为)?[，、：:, ]*|[，、：:, ]+|(?=修复|优化|添加|增加|检查|确认|修改|完成|整理|更新|准备|提交|联系|需要|要))")]
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))第([一二三四五六七八九十]|10|[1-9])(?:[点项条步个](?:是|为)?[，、：:, ]*|[，、：:, ]+|(?=修复|优化|添加|增加|检查|确认|修改|完成|整理|更新|准备|提交|联系|需要|要))")]
     private static partial Regex Ordinal();
 
-    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))[ ]*(首先|其次|然后|再者|最后)[，、：:, ]*")]
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？：:\s]))(首先|其次|然后|再者|最后)[，、：:, ]*")]
     private static partial Regex Step();
 
-    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？\s]))\s*(已完成|已解决|进行中|待处理|待办(?:事项)?|下一步|计划|风险|问题|原因|建议|解决方案|结论|背景|目标|需求|限制|前端|后端|测试|设计|今天|明天|本周|下周)(?:方面|部分)?(?:是|为)?[：:，, ]+")]
+    private const string Labels = "已完成|已解决|进行中|待处理|待办事项|待办|下一步|计划|风险|问题|原因|建议|解决方案|结论|背景|目标|需求|限制|前端|后端|测试|设计|今天|明天|本周|下周";
+    private static readonly SearchValues<string> SectionLabels = SearchValues.Create(Labels.Split('|'), StringComparison.Ordinal);
+
+    [GeneratedRegex(@"(?:^|(?<=[，,；;。！？\s]))(" + Labels + @")(?:方面|部分)?(?:是|为)?[：:，, ]+")]
     private static partial Regex Section();
 
     [GeneratedRegex(@"^(?:修复|优化|添加|增加|检查|确认|修改|完成|整理|更新|准备|提交|联系|安排|购买|发送|编写|实现|删除|测试|验证|支持|跟进|设计|发布|部署|开发|处理|调整|保留|取消|移除|重构|创建|补充|记录|通知|对接|导出|安装|下载|上传|同步|汇总|复核|买|写|查|做|改|发|开|关|看|清理|关闭|打开).+")]
     private static partial Regex ActionItem();
 
-    [GeneratedRegex(@"(?:清单|待办(?:事项)?|要做的事|需要做的事|购物单|采购单|要买的东西|[二两三四五六七八九十\d]+(?:件事|个任务|项任务|个要求|点要求|个问题|个改动|个目标))(?:有|是|包括)?[：:，,] *")]
+    [GeneratedRegex(@"(?:清单|待办(?:事项)?|要做的事|需要做的事|购物单|采购单|要买的东西|(?<![二两三四五六七八九十\d])[二两三四五六七八九十\d]+(?:件事|个任务|项任务|个要求|点要求|个问题|个改动|个目标))(?:有|是|包括)?[：:，,] *")]
     private static partial Regex ListIntro();
 
     [GeneratedRegex(@"[，,；;。！？、](?!\d)")]
@@ -39,7 +43,7 @@ public static partial class AutomaticWriting
         if (lines || text.AsSpan().ContainsAny("`“”「」\"") || text.Contains("://"))
         {
             if (prefs.SimplifySpeech) text = RepairProse(text);
-            return !lines && prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
+            return !lines && prefs.SplitParagraphs ? Paragraphs(text, prefs, protectLiterals: true) : text;
         }
         if (prefs.SimplifySpeech)
         {
@@ -48,8 +52,8 @@ public static partial class AutomaticWriting
         }
         if (prefs.GroupLists)
         {
-            var sections = Section().Matches(text);
-            if (sections.Count >= 2 && sections.Select(m => m.Groups[1].Value).Distinct().Skip(1).Any())
+            var sections = text.AsSpan().ContainsAny(SectionLabels) ? Section().Matches(text) : null;
+            if (sections is { Count: >= 2 } && sections.Select(m => m.Groups[1].Value).Distinct().Skip(1).Any())
             {
                 var parts = new List<string>();
                 var intro = text[..sections[0].Index].Trim();
@@ -91,21 +95,23 @@ public static partial class AutomaticWriting
     [GeneratedRegex(@"(?:并且|但是|所以|如果|因为|虽然|或者|以及|而且|就是|为了|假如|还是|关于|是否|只要|即使|需要|希望|我觉得|我感觉|我想|想要|比如说|例如)[，,。\s]*$")]
     private static partial Regex Hanging();
 
-    private static string Paragraphs(string text, Preferences prefs)
+    private static string Paragraphs(string text, Preferences prefs, bool protectLiterals = false)
     {
         bool structured = prefs.Mode == DictationMode.Structured;
         int target = structured ? 42 : 78;
         if (text.Length < target) return text;
-        var masked = Literal().Replace(text, m => new string('·', m.Length));
-        var topics = Transition().Matches(masked).Select(m => m.Index).ToHashSet();
-        var output = new StringBuilder(text.Length + 32);
+        var masked = protectLiterals ? Literal().Replace(text, m => new string('·', m.Length)) : text;
+        Span<bool> topics = text.Length <= 512 ? stackalloc bool[text.Length] : new bool[text.Length];
+        topics.Clear();
+        foreach (var topic in Transition().EnumerateMatches(masked)) topics[topic.Index] = true;
+        StringBuilder? output = null;
         int start = 0;
         while (text.Length - start > target)
         {
             int cut = -1, best = int.MinValue;
             for (int i = start + (structured ? 12 : 23); i <= text.Length - 6; i++)
             {
-                bool topic = topics.Contains(i);
+                bool topic = topics[i];
                 bool end = masked[i - 1] is '。' or '！' or '？' or '!' or '?' or '；' or ';';
                 bool comma = masked[i - 1] is '，' or ',' && !char.IsDigit(masked[i]);
                 if (!topic && !end) continue;
@@ -118,13 +124,15 @@ public static partial class AutomaticWriting
             if (cut < 0) break; // Never split a word or a protected literal just to fill a line.
             char last = text[cut - 1];
             bool replace = last is '，' or ',';
+            output ??= new StringBuilder(text.Length + 32);
             output.Append(text, start, cut - start - (replace ? 1 : 0));
             if (replace || last is '”' or '」' || !char.IsPunctuation(last) && !char.IsWhiteSpace(last)) output.Append('。');
             output.Append("\n\n");
             start = cut;
         }
+        if (output == null) return text;
         output.Append(text.AsSpan(start));
-        if (start != 0 && !prefs.OmitDictationPeriod && !prefs.OmitChatPeriod && masked[^1] is >= '一' and <= '鿿')
+        if (!prefs.OmitDictationPeriod && !prefs.OmitChatPeriod && masked[^1] is >= '一' and <= '鿿')
             output.Append('。');
         return output.ToString();
     }
@@ -181,6 +189,7 @@ public static partial class AutomaticWriting
     {
         var intro = ListIntro().Match(text);
         int offset = intro.Success ? intro.Index + intro.Length : 0;
+        if (!intro.Success && !ActionItem().IsMatch(text)) return null;
         var parts = new List<string>();
         var boundaries = Boundary().EnumerateMatches(text, offset);
         while (offset < text.Length)

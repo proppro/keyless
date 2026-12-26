@@ -34,12 +34,12 @@ public partial class CloudWindow
         {
             Notify("无法读取个人资料，已使用默认头像");
         }
-        BuildFriends();
         RenderProfile();
     }
 
-    private void BuildFriends()
+    private void EnsureProfileEditor()
     {
+        if (ProfileEditor.FriendChoices.Children.Count != 0) return;
         BuildStickerTray();
         var names = Companions.Names;
         for (int i = 0; i < names.Length; i++)
@@ -80,9 +80,10 @@ public partial class CloudWindow
                 UpdateProfileEditor();
                 PopAvatar();
             };
-            FriendChoices.Children.Add(new Border { Child = button, CornerRadius = new CornerRadius(11),
+            ProfileEditor.FriendChoices.Children.Add(new Border { Child = button, CornerRadius = new CornerRadius(11),
                 Margin = new Thickness(2), BorderThickness = new Thickness(1.5) });
         }
+        ResetProfileEditor();
     }
 
     private ImageBrush FriendArt => Companions.Art(_profile.Friend, _profile.Wear);
@@ -95,47 +96,57 @@ public partial class CloudWindow
             EasingFunction = new BackEase { Amplitude = 1.5, EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.Stop
         };
-        AvatarScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
-        AvatarScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        ProfileEditor.AvatarScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        ProfileEditor.AvatarScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
     }
+
+    private string ProfileHeading => _profile.Name.Length == 0 ? "我的主页" : _profile.Name;
 
     private void RenderProfile()
     {
-        MainName.Text = _profile.Name.Length == 0 ? "我的主页" : _profile.Name;
+        if (PersonalPane.Child != null)
+        {
+            Overview.MainName.Text = ProfileHeading;
+            Overview.DataContext = FriendArt;
+        }
+        if (LexiconPane.Child != null) Library.DataContext = FriendArt;
+        if (OptionsHost.Child != null) Options.DataContext = FriendArt;
+        if (CapsulePane.Child != null) Capsules.DataContext = Capsules.PreviewFriend.Fill = FriendArt;
         SettingsName.Text = _profile.Name.Length == 0 ? "个人资料" : _profile.Name;
-        MainAvatar.Fill = SettingsAvatar.Fill = HomeFriend.Fill = PreviewFriend.Fill = FriendArt;
+        MainAvatar.Fill = SettingsAvatar.Fill = HomeFriend.Fill = FriendArt;
         if (_overlay != null) _overlay.Friend.Fill = FriendArt;
         ResetProfileEditor();
     }
 
     private void ResetProfileEditor()
     {
+        if (ProfileSection.Child == null || ProfileEditor.FriendChoices.Children.Count == 0) return;
         ShowStickerGallery(false);
         _friend = _profile.Friend;
         _wear = _profile.Wear;
-        ProfileName.Text = _profile.Name;
+        ProfileEditor.ProfileName.Text = _profile.Name;
         UpdateProfileEditor();
     }
 
     private void NameChanged(object sender, TextChangedEventArgs e)
     {
-        if (SaveProfile != null) UpdateProfileEditor();
+        if (ProfileEditor.SaveProfile != null) UpdateProfileEditor();
     }
 
     private void PreviewOutfit(int wear)
     {
-        EditAvatar.Fill = Companions.Art(_friend, wear);
-        WearName.Text = Companions.Accessories[wear];
+        ProfileEditor.EditAvatar.Fill = Companions.Art(_friend, wear);
+        ProfileEditor.WearName.Text = Companions.Accessories[wear];
     }
 
     private void UpdateProfileEditor()
     {
-        string name = ProfileName.Text.Trim();
+        string name = ProfileEditor.ProfileName.Text.Trim();
         PreviewOutfit(_wear);
-        for (int i = 0; i < FriendChoices.Children.Count; i++)
-            MarkChoice((Border)FriendChoices.Children[i], i + 1 == _friend);
+        for (int i = 0; i < ProfileEditor.FriendChoices.Children.Count; i++)
+            MarkChoice((Border)ProfileEditor.FriendChoices.Children[i], i + 1 == _friend);
         RefreshStickerTray();
-        SaveProfile.IsEnabled = name != _profile.Name || _friend != _profile.Friend || _wear != _profile.Wear;
+        ProfileEditor.SaveProfile.IsEnabled = name != _profile.Name || _friend != _profile.Friend || _wear != _profile.Wear;
 
         void MarkChoice(Border ring, bool selected)
         {
@@ -146,7 +157,7 @@ public partial class CloudWindow
 
     private void SaveProfileClick(object sender, RoutedEventArgs e)
     {
-        var next = new LocalProfile(ProfileName.Text.Trim(), _friend, _wear);
+        var next = new LocalProfile(ProfileEditor.ProfileName.Text.Trim(), _friend, _wear);
         string temp = _profilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {

@@ -12,7 +12,8 @@ internal sealed class OfflineSpeech(string directory) : ISpeechApi, IDisposable
     private SpeechEngine? _engine;
     private SpeechLanguage _language;
     private readonly SemaphoreSlim _gate = new(1);
-    private bool _closed;
+    private int _closed;
+    private static readonly Lock ModelAccess = new();
 
     public static bool Installed(string directory) =>
         File.Exists(Path.Combine(directory, "model.int8.onnx")) &&
@@ -25,13 +26,17 @@ internal sealed class OfflineSpeech(string directory) : ISpeechApi, IDisposable
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_closed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed) != 0, this);
             if (_engine == null || _language != prefs.Language)
             {
                 _engine?.Dispose();
                 _engine = null;
                 _language = prefs.Language;
-                _engine = new SpeechEngine(directory, language: _language == SpeechLanguage.Auto ? "auto" : "zh");
+                lock (ModelAccess)
+                {
+                    token.ThrowIfCancellationRequested();
+                    _engine = new SpeechEngine(directory, language: _language == SpeechLanguage.Auto ? "auto" : "zh");
+                }
             }
             return await _engine.TranscribeAsync(frames, preview, token).ConfigureAwait(false);
         }
@@ -44,8 +49,7 @@ internal sealed class OfflineSpeech(string directory) : ISpeechApi, IDisposable
 
     public void Dispose()
     {
-        _closed = true;
-        _ = ReleaseAsync();
+        if (Interlocked.Exchange(ref _closed, 1) == 0) _ = ReleaseAsync();
     }
 
     private async Task ReleaseAsync()
@@ -79,17 +83,20 @@ internal sealed class OfflineSpeech(string directory) : ISpeechApi, IDisposable
                 start.ArgumentList.Add(name + "/" + entry.Name);
             using var unpack = Process.Start(start)!;
             try { await unpack.WaitForExitAsync(ct); }
-            catch (OperationCanceledException) { if (!unpack.HasExited) unpack.Kill(); throw; }
+            catch (OperationCanceledException)
+            {
+                try { if (!unpack.HasExited) unpack.Kill(); }
+                catch (InvalidOperationException) when (unpack.HasExited) { }
+                await unpack.WaitForExitAsync(CancellationToken.None);
+                throw;
+            }
             if (unpack.ExitCode != 0) throw new InvalidDataException();
             string extracted = Path.Combine(temp, name);
             foreach (var entry in manifest.Files.Where(x => !x.InArchive))
                 await Fetch(entry.Name, Path.Combine(extracted, entry.Name), entry.Sha256);
             progress.Report("正在校验文件…");
             await Task.Run(() => ModelFiles.VerifyRecognizer(extracted), ct);
-            ct.ThrowIfCancellationRequested();
-            if (!Directory.Exists(directory)) Directory.Move(extracted, directory);
-            else foreach (var entry in manifest.Files)
-                File.Move(Path.Combine(extracted, entry.Name), Path.Combine(directory, entry.Name), true);
+            InstallVerified(extracted, directory, manifest.Files.Select(x => x.Name).ToArray(), ct);
         }
         finally
         {
@@ -120,6 +127,58 @@ internal sealed class OfflineSpeech(string directory) : ISpeechApi, IDisposable
             }
             if (!Convert.ToHexString(hash.GetHashAndReset()).Equals(expected, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException();
+        }
+    }
+    // Installation can race the first utterance. Keep the network and verification
+    // outside the gate, and change only files named in the embedded manifest.
+    internal static void InstallVerified(string extracted, string directory, string[] files, CancellationToken ct)
+    {
+        lock (ModelAccess)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!Directory.Exists(directory)) { Directory.Move(extracted, directory); return; }
+
+            var changes = new Stack<(string Target, string? Backup)>(files.Length);
+            try
+            {
+                foreach (var name in files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string source = Path.Combine(extracted, name);
+                    string target = Path.Combine(directory, name);
+                    string? backup = null;
+                    if (File.Exists(target))
+                    {
+                        backup = target + "." + Guid.NewGuid().ToString("N") + ".bak";
+                        File.Replace(source, target, backup);
+                    }
+                    else File.Move(source, target);
+                    changes.Push((target, backup));
+                }
+            }
+            catch
+            {
+                // On a second I/O error leave the affected backup beside the model
+                // instead of letting cleanup of the staging folder destroy it.
+                Exception? failure = null;
+                foreach (var (target, backup) in changes)
+                {
+                    try
+                    {
+                        if (backup != null) File.Move(backup, target, true);
+                        else File.Delete(target);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failure ??= e; }
+                }
+                if (failure != null) throw new IOException("模型还原失败，已保留可用的备份。", failure);
+                throw;
+            }
+            foreach (var (_, backup) in changes)
+                if (backup != null)
+                {
+                    try { File.Delete(backup); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
         }
     }
 }

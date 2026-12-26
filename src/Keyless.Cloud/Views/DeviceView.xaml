@@ -1,0 +1,87 @@
+<StackPanel x:Class="Keyless.App.DeviceView" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Keyless.App">
+  <TextBlock Text="输入设备" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+  <Border Style="{StaticResource SettingsGroup}" Padding="16,14">
+    <StackPanel>
+      <DockPanel>
+        <Button x:Name="TestMic" DockPanel.Dock="Right" Margin="10,0,0,0" Style="{StaticResource AuraPrimary}" Content="本机试音"/>
+  <ComboBox x:Name="Devices" Height="32"
+            VerticalContentAlignment="Center" AutomationProperties.Name="麦克风" Foreground="{DynamicResource InkBrush}">
+    <ComboBox.Template>
+      <ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton Focusable="False" Cursor="Hand"
+                        IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="Field" Background="{DynamicResource SurfaceBrush}" CornerRadius="8"
+                        BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
+                  <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
+                        Data="M1,1 L5,5 9,1" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.3" StrokeLineJoin="Round"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource MutedBrush}"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <TextBlock VerticalAlignment="Center" Margin="11,0,32,0" TextTrimming="CharacterEllipsis"
+                     Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False"/>
+          <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                 AllowsTransparency="True" Focusable="False" VerticalOffset="3">
+            <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Padding="4"
+                    CornerRadius="9" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1"
+                    Background="{DynamicResource SurfaceBrush}">
+              <ScrollViewer FocusVisualStyle="{x:Null}" MaxHeight="192" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+              </ScrollViewer>
+            </Border>
+          </Popup>
+        </Grid>
+      </ControlTemplate>
+    </ComboBox.Template>
+    <ComboBox.ItemContainerStyle>
+      <Style TargetType="ComboBoxItem">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ComboBoxItem">
+              <Border x:Name="Item" Padding="8,6" Background="Transparent" CornerRadius="5">
+                <TextBlock Text="{Binding}" Foreground="{DynamicResource InkBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource WellBrush}"/></Trigger>
+                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </ComboBox.ItemContainerStyle>
+  </ComboBox>
+</DockPanel>
+<ProgressBar x:Name="TestMeter" Visibility="Collapsed" Margin="0,8,0,0" Maximum="1" Height="6"/>
+      <Border Height="1" Margin="0,16,0,4" Background="{DynamicResource BorderBrush}"/>
+  <CheckBox x:Name="PrepareOption" Style="{StaticResource AuraSwitch}" Content="提前初始化麦克风" ToolTip="提前打开设备并准备缓冲区，按键后开始收音。"/>
+  <TextBlock Text="按键前不录音。若设备被占用，可关闭此选项。" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,1"/>
+    </StackPanel>
+  </Border>
+  <TextBlock Text="听写按键" Style="{StaticResource SectionTitle}" Margin="0,22,0,10"/>
+  <Border Style="{StaticResource SettingsGroup}" Padding="16,14">
+    <StackPanel>
+      <Border Background="{DynamicResource WellBrush}" CornerRadius="10" Padding="3">
+        <UniformGrid Columns="4">
+    <RadioButton x:Name="Bind0" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="右 Ctrl"/>
+    <RadioButton x:Name="Bind1" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="F8"/>
+    <RadioButton x:Name="Bind2" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="侧键 4"/>
+    <RadioButton x:Name="Bind3" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="侧键 5"/>
+        </UniformGrid>
+      </Border>
+      <TextBlock Style="{StaticResource DetailLine}" Margin="0,12,0,0" Text="按住说话，双击连续听写。F8 和鼠标侧键可能触发当前应用的操作。"/>
+    </StackPanel>
+  </Border>
+  <TextBlock Style="{StaticResource DetailLine}" Text="试音持续 5 秒，声音仅在本机处理。" Margin="2,14,0,0"/>
+</StackPanel>

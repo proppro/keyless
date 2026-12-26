@@ -48,6 +48,7 @@ public partial class CloudWindow
     {
         _usageTimer.Stop();
         _syncStop.Cancel();
+        _syncStop.Dispose();
     }
 
     private static string CodexBinary()
@@ -139,7 +140,8 @@ public partial class CloudWindow
         bool bill = account != null && (force || now >= _nextBill || _bill != null && _bill.Period != VolcBilling.CurrentPeriod);
         if (!quota && !bill) return;
         _syncing = true;
-        RefreshUsage.IsEnabled = BillingSave.IsEnabled = DisconnectBilling.IsEnabled = false;
+        RefreshUsage.IsEnabled = false;
+        if (UsageSection.Child != null) Costs.BillingSave.IsEnabled = Costs.DisconnectBilling.IsEnabled = false;
         try
         {
             var q = quota ? ReadQuotaAsync() : Task.CompletedTask;
@@ -150,7 +152,8 @@ public partial class CloudWindow
         finally
         {
             _syncing = false;
-            RefreshUsage.IsEnabled = BillingSave.IsEnabled = DisconnectBilling.IsEnabled = true;
+            RefreshUsage.IsEnabled = true;
+            if (UsageSection.Child != null) Costs.BillingSave.IsEnabled = Costs.DisconnectBilling.IsEnabled = true;
             if (!_exiting) RenderUsage();
         }
     }
@@ -159,29 +162,30 @@ public partial class CloudWindow
 
     private void OpenBilling(object sender, RoutedEventArgs e)
     {
-        if (BillingForm.IsVisible) { CloseBillingForm(); return; }
-        BillingForm.Visibility = Visibility.Visible;
-        BillingToggle.Content = "取消";
-        BillingAccess.Focus();
+        if (Costs.BillingForm.IsVisible) { CloseBillingForm(); return; }
+        Costs.BillingForm.Visibility = Visibility.Visible;
+        Costs.BillingToggle.Content = "取消";
+        Costs.BillingAccess.Focus();
     }
 
     private void CloseBillingForm()
     {
-        BillingAccess.Clear();
-        BillingSecret.Clear();
-        BillingForm.Visibility = Visibility.Collapsed;
-        BillingToggle.Content = _billing == null ? "连接账单" : "更换授权";
+        if (UsageSection.Child == null) return;
+        Costs.BillingAccess.Clear();
+        Costs.BillingSecret.Clear();
+        Costs.BillingForm.Visibility = Visibility.Collapsed;
+        Costs.BillingToggle.Content = _billing == null ? "连接账单" : "更换授权";
     }
 
     private async void AuthorizeBilling(object sender, RoutedEventArgs e)
     {
-        var login = new BillingLogin { Access = BillingAccess.Password.Trim(), Secret = BillingSecret.Password.Trim() };
+        var login = new BillingLogin { Access = Costs.BillingAccess.Password.Trim(), Secret = Costs.BillingSecret.Password.Trim() };
         if (login.Access.Length == 0 || login.Secret.Length == 0 ||
             !login.Access.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
         { Notify("请填写有效的账单 Access Key 与 Secret Key"); return; }
-        BillingToggle.IsEnabled = false;
+        Costs.BillingToggle.IsEnabled = false;
         await SyncUsageAsync(true, login);
-        BillingToggle.IsEnabled = true;
+        Costs.BillingToggle.IsEnabled = true;
     }
 
     private void ForgetBilling(object sender, RoutedEventArgs e)
@@ -219,13 +223,6 @@ public partial class CloudWindow
         static string Reset(QuotaWindow w) => w.Reset is { } time ? $"{time.LocalDateTime:MM-dd HH:mm} 重置" : "";
         static string Stamp(DateTimeOffset at) => $"{at.LocalDateTime:HH:mm} 同步";
         static string Price(decimal v) => v is > 0 and < 0.01m ? "< ¥0.01" : $"¥{v:N2}";
-        var codexEmail = _quota?.AccountEmail;
-        var connectedEmail = _ai == null ? null : _space.Plan.Profiles.Active?.Email;
-        bool comparable = !string.IsNullOrEmpty(codexEmail) && !string.IsNullOrEmpty(connectedEmail);
-        IdentityHint.Text = comparable
-            ? (string.Equals(codexEmail, connectedEmail, StringComparison.OrdinalIgnoreCase)
-                ? "浏览器授权的邮箱与本机 Codex 相同。" : "浏览器授权的邮箱与本机 Codex 不同。") + "切换网页账号后需重新授权。"
-            : "文字整理使用上次通过浏览器授权的账号。切换网页账号后需重新授权。";
         var a = _quota?.Primary;
         var b = _quota?.Secondary;
         GptRow.ToolTip = "本机 Codex 账户 · " + (a == null ? _quotaStatus :
@@ -244,32 +241,44 @@ public partial class CloudWindow
             WeekNumber.Text = $"{b.Remaining:0.#}%";
             WeekBar.Value = b.Remaining;
         }
-        GptBar.Value = PrimaryBar.Value = a?.Remaining ?? 0;
-        GptBar.Visibility = PrimaryRow.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
-        SecondaryRow.Visibility = b == null ? Visibility.Collapsed : Visibility.Visible;
-        if (a != null)
-        {
-            PrimaryPeriod.Text = Period(a);
-            PrimaryReset.Text = Reset(a);
-            PrimaryValue.Text = $"{a.Remaining:0.#}%";
-        }
-        if (b != null)
-        {
-            SecondaryPeriod.Text = Period(b);
-            SecondaryReset.Text = Reset(b);
-            SecondaryValue.Text = $"{b.Remaining:0.#}%";
-            SecondaryBar.Value = b.Remaining;
-        }
-        QuotaStamp.Text = _quota == null || _quotaStatus.Length > 0 ? _quotaStatus : Stamp(_quota.ReadAt);
+        GptBar.Value = a?.Remaining ?? 0;
+        GptBar.Visibility = a == null ? Visibility.Collapsed : Visibility.Visible;
         var bill = _bill?.Period == VolcBilling.CurrentPeriod ? _bill : null;
         string state = _billStatus.Length > 0 ? _billStatus : bill == null ? "待授权" : bill.Matched == 0 ? "暂无账单" : Price(bill.Amount);
         SeedBrief.Text = state.Length > 8 && _billStatus.Length > 0 ? "同步异常" : state;
         SeedRow.ToolTip = "豆包 · 本月已出账应付金额  " + state;
-        BillTotal.Text = state;
-        BillStamp.Text = bill != null && _billStatus.Length == 0 ? Stamp(bill.ReadAt) : "火山引擎";
-        BillBreakdown.Visibility = bill?.Matched > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (bill != null) BillBreakdown.Text = $"语音  {Price(bill.Voice)}     文字  {Price(bill.Text)}";
-        DisconnectBilling.Visibility = _billing == null ? Visibility.Collapsed : Visibility.Visible;
-        if (BillingForm.Visibility != Visibility.Visible) BillingToggle.Content = _billing == null ? "连接账单" : "更换授权";
+
+        if (UsageSection.Child == null) return;
+        var codexEmail = _quota?.AccountEmail;
+        var connectedEmail = _ai == null ? null : _space.Plan.Profiles.Active?.Email;
+        bool comparable = !string.IsNullOrEmpty(codexEmail) && !string.IsNullOrEmpty(connectedEmail);
+        Costs.IdentityHint.Text = comparable
+            ? (string.Equals(codexEmail, connectedEmail, StringComparison.OrdinalIgnoreCase)
+                ? "浏览器授权的邮箱与本机 Codex 相同。" : "浏览器授权的邮箱与本机 Codex 不同。") + "切换网页账号后需重新授权。"
+            : "文字整理使用浏览器授权的账号。切换账号后需重新授权。";
+        Costs.PrimaryBar.Value = GptBar.Value;
+        Costs.PrimaryRow.Visibility = GptBar.Visibility;
+        Costs.SecondaryRow.Visibility = b == null ? Visibility.Collapsed : Visibility.Visible;
+        if (a != null)
+        {
+            Costs.PrimaryPeriod.Text = Period(a);
+            Costs.PrimaryReset.Text = Reset(a);
+            Costs.PrimaryValue.Text = $"{a.Remaining:0.#}%";
+        }
+        if (b != null)
+        {
+            Costs.SecondaryPeriod.Text = Period(b);
+            Costs.SecondaryReset.Text = Reset(b);
+            Costs.SecondaryValue.Text = $"{b.Remaining:0.#}%";
+            Costs.SecondaryBar.Value = b.Remaining;
+        }
+        Costs.QuotaStamp.Text = _quota == null || _quotaStatus.Length > 0 ? _quotaStatus : Stamp(_quota.ReadAt);
+        Costs.BillTotal.Text = state;
+        Costs.BillTotal.FontSize = bill?.Matched > 0 && _billStatus.Length == 0 ? 23 : 16;
+        Costs.BillStamp.Text = bill != null && _billStatus.Length == 0 ? Stamp(bill.ReadAt) : "火山引擎";
+        Costs.BillBreakdown.Visibility = bill?.Matched > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (bill != null) Costs.BillBreakdown.Text = $"语音  {Price(bill.Voice)}     文字  {Price(bill.Text)}";
+        Costs.DisconnectBilling.Visibility = _billing == null ? Visibility.Collapsed : Visibility.Visible;
+        if (Costs.BillingForm.Visibility != Visibility.Visible) Costs.BillingToggle.Content = _billing == null ? "连接账单" : "更换授权";
     }
 }

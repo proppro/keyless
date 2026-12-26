@@ -151,12 +151,12 @@ public partial class CloudWindow
 
     private void FillProviderFields()
     {
-        ArkModel.Text = _providers.Model;
-        SeedWarning.Visibility = Visibility.Collapsed;
-        SeedTerms.IsChecked = _providers.SeedHotwords;
-        SeedHint.Text = _providers.Speech.Length > 0 ? "已保存 · 留空沿用" : "豆包语音专用 API Key";
-        ArkHint.Text = _providers.Ark.Length > 0 ? "已保存 · 留空沿用" : "方舟 API Key";
-        ForgetProvider.Visibility = (ArkFields.Visibility == Visibility.Visible ? _providers.Ark : _providers.Speech).Length > 0
+        Models.ArkModel.Text = _providers.Model;
+        Models.SeedWarning.Visibility = Visibility.Collapsed;
+        Models.SeedTerms.IsChecked = _providers.SeedHotwords;
+        Models.SeedHint.Text = _providers.Speech.Length > 0 ? "已保存 · 留空沿用" : "豆包语音专用 API Key";
+        Models.ArkHint.Text = _providers.Ark.Length > 0 ? "已保存 · 留空沿用" : "方舟 API Key";
+        Models.ForgetProvider.Visibility = (Models.ArkFields.Visibility == Visibility.Visible ? _providers.Ark : _providers.Speech).Length > 0
             ? Visibility.Visible : Visibility.Collapsed;
         RefreshPool();
     }
@@ -164,19 +164,19 @@ public partial class CloudWindow
     private async void ConnectSeed(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        bool edit = ArkFields.IsVisible;
-        string key = (edit ? ArkKey : SeedKey).Password.Trim();
+        bool edit = Models.ArkFields.IsVisible;
+        string key = (edit ? Models.ArkKey : Models.SeedKey).Password.Trim();
         if (key.Length == 0) key = edit ? _providers.Ark : _providers.Speech;
-        string model = ArkModel.Text.Trim();
+        string model = Models.ArkModel.Text.Trim();
         if (key.Length is < 1 or > 2048 || key.Any(c => c < 33 || c > 126) ||
             edit && (model.Length is < 1 or > 128 || model.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '.' or '_'))))
         { Notify(edit ? "请填写有效的方舟密钥和模型 ID" : "请填写有效的语音密钥"); return; }
         if (!edit)
         {
             using var check = _checking = new CancellationTokenSource();
-            SeedSave.IsEnabled = SeedKey.IsEnabled = false;
-            SeedSave.Content = "验证中…";
-            SeedWarning.Visibility = Visibility.Collapsed;
+            Models.SeedSave.IsEnabled = Models.SeedKey.IsEnabled = false;
+            Models.SeedSave.Content = "验证中…";
+            Models.SeedWarning.Visibility = Visibility.Collapsed;
             try
             {
                 await _verifySeed(new DoubaoSpeech(key, _ => { }), check.Token);
@@ -187,32 +187,32 @@ public partial class CloudWindow
             {
                 if (!check.IsCancellationRequested)
                 {
-                    SeedWarning.Text = ex is OnlineSpeechException ? ex.Message : "验证失败，请检查网络和语音密钥。";
-                    SeedWarning.Visibility = Visibility.Visible;
+                    Models.SeedWarning.Text = ex is OnlineSpeechException ? ex.Message : "验证失败，请检查网络和语音密钥。";
+                    Models.SeedWarning.Visibility = Visibility.Visible;
                 }
                 return;
             }
             finally
             {
                 _checking = null;
-                SeedSave.Content = "保存并使用";
-                SeedSave.IsEnabled = SeedKey.IsEnabled = true;
+                Models.SeedSave.Content = "保存并使用";
+                Models.SeedSave.IsEnabled = Models.SeedKey.IsEnabled = true;
             }
         }
         if (!SaveProviders(edit
             ? _providers with { Ark = key, Model = model, PreferGpt = false, PreferDeepSeek = false, LocalOnly = false }
-            : _providers with { Speech = key, SeedHotwords = SeedTerms.IsChecked == true, PreferQwen = false, Offline = false })) return;
-        SeedKey.Clear(); ArkKey.Clear();
+            : _providers with { Speech = key, SeedHotwords = Models.SeedTerms.IsChecked == true, PreferQwen = false, Offline = false })) return;
+        Models.SeedKey.Clear(); Models.ArkKey.Clear();
         FillProviderFields();
         Notify(edit ? "已保存，首次调用时验证授权" : "已连接豆包流式语音识别 2.0");
     }
 
     private void ForgetSeed(object sender, RoutedEventArgs e)
     {
-        if (Busy || !SaveProviders(ArkFields.IsVisible
+        if (Busy || !SaveProviders(Models.ArkFields.IsVisible
             ? _providers with { Ark = "", PreferGpt = true, LocalOnly = _providers.LocalOnly || _seedEditor != null && !_providers.PreferDeepSeek }
             : _providers with { Speech = "", PreferQwen = true, SeedHotwords = false })) return;
-        SeedKey.Clear(); ArkKey.Clear();
+        Models.SeedKey.Clear(); Models.ArkKey.Clear();
         FillProviderFields();
         Notify("已清除豆包密钥");
     }
@@ -244,16 +244,9 @@ public partial class CloudWindow
         SeedState.IsChecked = _speech is DoubaoSpeech;
         QwenState.IsChecked = _speech is QwenRealtime;
         OfflineState.IsChecked = _speech is OfflineSpeech;
-        OfflineActive.Visibility = _speech is OfflineSpeech ? Visibility.Visible : Visibility.Collapsed;
-        OfflineUse.Visibility = OfflineSpeech.Installed(_offlineFolder) ? Visibility.Visible : Visibility.Collapsed;
-        OfflineGet.Content = _download != null ? "取消下载" : OfflineUse.Visibility == Visibility.Visible ? "重新下载" : "下载模型";
         ArkState.IsChecked = _seedEditor != null && !_providers.PreferDeepSeek;
         GPTState.IsChecked = EditorAI != null && _seedEditor == null;
-        UseGpt.Visibility = _ai != null && GPTState.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
-        UseQwen.Visibility = _connection != null && QwenState.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
         DeepState.IsChecked = _seedEditor != null && _providers.PreferDeepSeek;
-        DeepHint.Text = _providers.DeepSeekKey.Length > 0 ? "已保存 · 留空沿用" : "DeepSeek API Key";
-        DeepForget.Visibility = _providers.DeepSeekKey.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PauseEdit.Visibility = EditorAI == null ? Visibility.Collapsed : Visibility.Visible;
         PoolAsrIcon.Source = _speech is DoubaoSpeech ? AsrBrand.Source : QwenBrand.Source;
         PoolAsrIcon.Visibility = _speech is null or OfflineSpeech ? Visibility.Collapsed : Visibility.Visible;
@@ -267,49 +260,43 @@ public partial class CloudWindow
         PoolText.ToolTip = EditorAI == null ? "未启用在线整理" : EditorName;
         WordCount.Text = _prefs.Words.Length.ToString("N0");
         MemoryCount.Text = (_ai?.Memory.Notes.Length ?? 0).ToString("N0");
-        var u = _usage.Month == Month ? _usage : new Usage(Month);
         RenderUsage();
+        if (UsageSection.Child != null) RefreshLocalUsage();
+        if (ModelPicker.Child != null) RefreshModelSelections();
+        StatusLight.Fill = _speech == null ? Brushes.Silver : Brushes.SeaGreen;
+        SyncDeliveryLabel();
+        RefreshActivity();
+    }
+
+    private void RefreshModelSelections()
+    {
+        Models.OfflineActive.Visibility = _speech is OfflineSpeech ? Visibility.Visible : Visibility.Collapsed;
+        Models.OfflineUse.Visibility = OfflineSpeech.Installed(_offlineFolder) ? Visibility.Visible : Visibility.Collapsed;
+        Models.OfflineGet.Content = _download != null ? "取消下载" : Models.OfflineUse.Visibility == Visibility.Visible ? "重新下载" : "下载模型";
+        Models.UseGpt.Visibility = _ai != null && GPTState.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        Models.UseQwen.Visibility = _connection != null && QwenState.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        Models.DeepHint.Text = _providers.DeepSeekKey.Length > 0 ? "已保存 · 留空沿用" : "DeepSeek API Key";
+        Models.DeepForget.Visibility = _providers.DeepSeekKey.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Models.AsrActive.Visibility = SeedState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Models.QwenActive.Visibility = QwenState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Models.ArkActive.Visibility = ArkState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Models.PlanActive.Visibility = GPTState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Models.DeepActive.Visibility = DeepState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshLocalUsage()
+    {
+        var u = _usage.Month == Month ? _usage : new Usage(Month);
         if (_directQuota is { } direct && _ai != null && _space.Plan.Profiles.Active?.ClientId == direct.Client)
         {
-            DirectQuota.Text = $"Keyless · ChatGPT 返回的剩余额度  {direct.Percent:0.#}%  ·  {direct.Time:MM-dd HH:mm}";
-            DirectQuota.Visibility = Visibility.Visible;
+            Costs.DirectQuota.Text = $"Keyless · ChatGPT 返回的剩余额度  {direct.Percent:0.#}%  ·  {direct.Time:MM-dd HH:mm}";
+            Costs.DirectQuota.Visibility = Visibility.Visible;
         }
-        else DirectQuota.Visibility = Visibility.Collapsed;
+        else Costs.DirectQuota.Visibility = Visibility.Collapsed;
         var account = _ai == null ? null : _space.Plan.Profiles.Active?.Email;
-        KeylessIdentity.Text = _ai == null ? "未授权" : string.IsNullOrWhiteSpace(account) ? "浏览器已授权" : account;
-        DeepUsage.Text = $"Keyless 本月用量   {u.DeepTokens:N0} tokens";
-        GptUsage.Text = $"Keyless 本月调用 {u.Calls:N0} 次 · {u.Tokens:N0} tokens";
-        SeedUsage.Text = $"Keyless 语音 {u.Ms / 60000d:0.##} 分钟 · 文字 {u.Input + u.Output:N0} tokens";
-        AsrActive.Visibility = SeedState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        QwenActive.Visibility = QwenState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        ArkActive.Visibility = ArkState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        PlanActive.Visibility = GPTState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        DeepActive.Visibility = DeepState.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        DateOnly today = DateOnly.FromDateTime(DateTime.Now);
-        var stats = _statistics.Load(today);
-        var todayStats = stats?[today] ?? default;
-        DrawActivity(stats, today);
-        DailyCount.Text = !_prefs.CollectStats ? "统计已关闭" : stats == null ? "统计暂不可用" : $"今日  {todayStats.Characters:N0} 字";
-        var elapsed = TimeSpan.FromMilliseconds(todayStats.Milliseconds);
-        DailyTime.Text = _prefs.CollectStats && stats != null ? $"{todayStats.Sessions:N0} 次   ·   " +
-            (elapsed.TotalMinutes < 1 ? $"{elapsed.TotalSeconds:0} 秒" : $"{elapsed.TotalMinutes:0.#} 分钟") : "";
-        if (!_prefs.CollectStats) { LastRun.Visibility = Visibility.Collapsed; LastRun.ToolTip = null; }
-        SyncDeliveryLabel();
-        int days = Heat.Columns;
-        TotalWords.Text = stats == null ? "—" : stats.Total(days).Characters.ToString("N0");
-        StatusLight.Fill = _speech == null ? Brushes.Silver : Brushes.SeaGreen;
-        if (Heat.Children.Count == 0)
-            for (int i = 0; i < days; i++) Heat.Children.Add(new Border { Margin = new Thickness(.8, 0, .8, 0), VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(2) });
-        double peak = Math.Max(1, Enumerable.Range(0, days).Max(i => stats?[today.AddDays(-i)].Characters ?? 0));
-        for (int i = 0; i < days; i++)
-        {
-            var day = today.AddDays(i + 1 - days);
-            var chars = stats?[day].Characters ?? 0;
-            var cell = (Border)Heat.Children[i];
-            cell.SetResourceReference(Border.BackgroundProperty, chars == 0 ? "WellBrush" : "MeterBrush");
-            cell.Height = chars == 0 ? 3 : 4 + 24 * chars / peak;
-            cell.Opacity = chars == 0 ? 1 : .48 + .52 * chars / peak;
-            cell.ToolTip = $"{day:MM-dd} · {chars:N0} 字";
-        }
+        Costs.KeylessIdentity.Text = _ai == null ? "未授权" : string.IsNullOrWhiteSpace(account) ? "浏览器已授权" : account;
+        Costs.DeepUsage.Text = $"Keyless 本月用量   {u.DeepTokens:N0} tokens";
+        Costs.GptUsage.Text = $"Keyless 本月调用 {u.Calls:N0} 次 · {u.Tokens:N0} tokens";
+        Costs.SeedUsage.Text = $"Keyless 语音 {u.Ms / 60000d:0.##} 分钟 · 文字 {u.Input + u.Output:N0} tokens";
     }
 }

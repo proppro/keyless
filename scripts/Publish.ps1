@@ -72,6 +72,7 @@ try {
     $stage = Join-Path $run $kind
     $flags = @('-p:DebugType=None', '-p:DebugSymbols=false', '-p:PublishSingleFile=true',
         '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=false',
+        '-p:PublishReadyToRun=true',
         '-p:NuGetLockFilePath=obj/Portable.publish.lock.json')
     # Let the ZIP handle compression. Keep assemblies file-backed for the runtime
     # so that startup does not allocate private copies of the WPF framework.

@@ -4,6 +4,37 @@ namespace Keyless.Tests;
 
 public sealed class PcmQueueTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(17)]
+    [InlineData(320)]
+    [InlineData(641)]
+    public async Task UnalignedPcmMatchesReferenceAndClearsAfterRead(int samples)
+    {
+        var bytes = new byte[samples * 2 + 1];
+        new Random(42).NextBytes(bytes);
+        var expected = new float[samples];
+        float power = 0;
+        for (int i = 0; i < samples; i++)
+        {
+            short value = (short)(((bytes[2 * i + 1] << 8) | bytes[2 * i]) / 8 - 4096);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(2 * i), value);
+            expected[i] = value / 32768f;
+            power += expected[i] * expected[i];
+        }
+        float rms = 10 * MathF.Log10(Math.Max(1e-9f, power / samples));
+        var queue = new PcmQueue();
+        var level = queue.Push(bytes);
+        queue.Complete();
+        Assert.InRange(Math.Abs(level - Math.Clamp((rms + 58f) / 46f, 0, 1)), 0, .00001f);
+        await using var reader = queue.Read().GetAsyncEnumerator();
+        Assert.True(await reader.MoveNextAsync());
+        var decoded = reader.Current;
+        Assert.Equal(expected, decoded);
+        Assert.False(await reader.MoveNextAsync());
+        Assert.All(decoded, value => Assert.Equal(0f, value));
+    }
+
     [Fact]
     public async Task PreservesPcmAndShortFinalFrameWithoutReusingLiveBuffers()
     {

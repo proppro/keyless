@@ -1,27 +1,26 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <BitmapImage x:Key="GptLogo" UriSource="pack://application:,,,/Keyless;component/Icons/openai-dark.png"/>
-  <!-- Aura Glass 02 — Smoked Obsidian Glass (Night Theme) -->
   <LinearGradientBrush x:Key="BgBrush" StartPoint="0.5,0" EndPoint="0.5,1">
     <GradientStop Color="#12141B" Offset="0"/>
     <GradientStop Color="#0E1016" Offset="1"/>
   </LinearGradientBrush>
-  <SolidColorBrush x:Key="BgSolidBrush" Color="#17191F"/>
-  <SolidColorBrush x:Key="SurfaceBrush" Color="#242830"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#1D2027"/>
+  <SolidColorBrush x:Key="BgSolidBrush" Color="#151517"/>
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#29292D"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#1C1C1F"/>
   <SolidColorBrush x:Key="CardHoverBrush" Color="#272729"/>
   <SolidColorBrush x:Key="DockBrush" Color="#E81C1F2A"/>
-  <SolidColorBrush x:Key="WellBrush" Color="#353538"/>
+  <SolidColorBrush x:Key="WellBrush" Color="#303034"/>
   <SolidColorBrush x:Key="HoverBrush" Color="#14FFFFFF"/>
   <SolidColorBrush x:Key="PressedBrush" Color="#22FFFFFF"/>
-  <SolidColorBrush x:Key="BorderBrush" Color="#303032"/>
+  <SolidColorBrush x:Key="BorderBrush" Color="#333337"/>
   <SolidColorBrush x:Key="BorderStrongBrush" Color="#414143"/>
-  <SolidColorBrush x:Key="InkBrush" Color="#F2F2F3"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#F6F6F8"/>
   <SolidColorBrush x:Key="Ink2Brush" Color="#CCCCCE"/>
   <SolidColorBrush x:Key="MutedBrush" Color="#A5A5A8"/>
   <SolidColorBrush x:Key="PrimaryBrush" Color="#F1F1F2"/>
-  <SolidColorBrush x:Key="PrimaryFgBrush" Color="#0E1016"/>
-  <SolidColorBrush x:Key="StatsAccent" Color="#5AA9FF"/>
+  <SolidColorBrush x:Key="PrimaryFgBrush" Color="#171719"/>
+  <SolidColorBrush x:Key="StatsAccent" Color="#68AAFF"/>
   <SolidColorBrush x:Key="RecBrush" Color="#F45B69"/>
   <SolidColorBrush x:Key="RecSoftBrush" Color="#24F45B69"/>
   <SolidColorBrush x:Key="OkBrush" Color="#34D399"/>
@@ -32,48 +31,19 @@
   <SolidColorBrush x:Key="PopupBgBrush" Color="#1B1F2A"/>
   <SolidColorBrush x:Key="PopupSelectedBrush" Color="#262B3A"/>
 
-  <!-- 3D Sculpted Smoked Obsidian PBT Keycap (Harmonized to Aura Glass Dark) -->
-  <LinearGradientBrush x:Key="KeySideBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-    <GradientStop Color="#282C3A" Offset="0"/>
-    <GradientStop Color="#1D202B" Offset="0.72"/>
-    <GradientStop Color="#151821" Offset="1"/>
-  </LinearGradientBrush>
-  <RadialGradientBrush x:Key="KeyDishBrush" Center="0.5,0.40" GradientOrigin="0.5,0.32" RadiusX="0.72" RadiusY="0.72">
-    <GradientStop Color="#202431" Offset="0"/>
-    <GradientStop Color="#282D3C" Offset="0.68"/>
-    <GradientStop Color="#1B1E29" Offset="1"/>
-  </RadialGradientBrush>
-  <SolidColorBrush x:Key="KeyRimBrush" Color="#3B4154"/>
-  <SolidColorBrush x:Key="KeyBaseBrush" Color="#0A0B0F"/>
-  <SolidColorBrush x:Key="KeyLedIdleBrush" Color="#3A4052"/>
 
-  <!-- Preview Stage Glow -->
   <RadialGradientBrush x:Key="CapsuleStageBrush" Center="0.5,0.46" RadiusX="0.68" RadiusY="0.72">
     <GradientStop Color="#222736" Offset="0"/>
     <GradientStop Color="#161922" Offset="1"/>
   </RadialGradientBrush>
 
-  <!-- Legacy / shared dialog aliases -->
-  <SolidColorBrush x:Key="Graphite" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Ink" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Muted" Color="#7F879B"/>
-  <SolidColorBrush x:Key="Blue" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="DeepBlue" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Tint" Color="#191C25"/>
-  <SolidColorBrush x:Key="Paper" Color="#12141B"/>
-  <SolidColorBrush x:Key="Wash" Color="#191C25"/>
-  <SolidColorBrush x:Key="Stroke" Color="#242836"/>
-  <SolidColorBrush x:Key="WindowEdge" Color="#242836"/>
-  <SolidColorBrush x:Key="FieldEdge" Color="#353B4E"/>
-  <SolidColorBrush x:Key="Success" Color="#34D399"/>
-  <SolidColorBrush x:Key="Alert" Color="#F45B69"/>
-  <SolidColorBrush x:Key="Recording" Color="#F45B69"/>
   <SolidColorBrush x:Key="NavIconBrush" Color="#A6A6AA"/>
   <SolidColorBrush x:Key="ShadeBrush" Color="#87000000"/>
-  <SolidColorBrush x:Key="SettingSurface" Color="#171719"/>
+  <SolidColorBrush x:Key="SettingSurface" Color="#1E1E21"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#89B8FF"/>
-  <SolidColorBrush x:Key="MeterBrush" Color="#89B8FF"/>
+  <SolidColorBrush x:Key="MeterBrush" Color="#68AAFF"/>
   <SolidColorBrush x:Key="SecondaryTrackBrush" Color="#84B6A1"/>
-  <SolidColorBrush x:Key="SelectedWash" Color="#243956"/>
-  <SolidColorBrush x:Key="SelectedInk" Color="#AFD1FF"/>
+  <SolidColorBrush x:Key="SelectedWash" Color="#37373D"/>
+  <SolidColorBrush x:Key="SelectedInk" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="ActionAccent" Color="#1765CA"/>
 </ResourceDictionary>

@@ -15,14 +15,19 @@ internal static partial class Companions
     ];
     private static readonly DrawingBrush?[] Stickers = new DrawingBrush[Accessories.Length];
     private static readonly Lazy<DrawingBrush> SeatedDog = new(() => MakeSticker(17, true));
-    private static readonly ImageBrush?[,] Cache = new ImageBrush[Names.Length, Accessories.Length];
+    // Pins only the eight base tiles. A preview may keep its own outfit alive, but browsing
+    // 8 × 27 combinations must not pin a 320 × 320 render target for each one.
+    private static readonly WeakReference<ImageBrush>?[,] Cache = new WeakReference<ImageBrush>[Names.Length, Accessories.Length];
     private static readonly BitmapImage Sheet = new(new Uri("pack://application:,,,/Keyless;component/Companions.jpg"));
 
     public static ImageBrush Art(int character, int wear)
     {
         int index = Math.Clamp(character - 1, 0, 7);
         if (wear < 0 || wear >= Accessories.Length) wear = 0;
-        return Cache[index,wear] ??= Render(index, wear);
+        if (Cache[index, wear] is { } cached && cached.TryGetTarget(out var hit)) return hit;
+        var brush = Render(index, wear);
+        Cache[index, wear] = new(brush);
+        return brush;
     }
 
     // The supplied sheet has eight 320px tiles. Key out only the neutral paper and corner indices.
@@ -77,11 +82,17 @@ internal static partial class Companions
     private static ImageBrush Render(int index, int wear)
     {
         var bitmap = Tiles[index] ??= ExtractTile(index);
+        if (wear == 0)
+        {
+            var plain = new ImageBrush(bitmap) { Stretch = Stretch.Uniform };
+            plain.Freeze();
+            return plain;
+        }
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
             dc.DrawImage(bitmap,new Rect(0,0,320,320));
-            if (wear != 0) Dress(dc, index, wear);
+            Dress(dc, index, wear);
         }
         var rendered = new RenderTargetBitmap(320,320,96,96,PixelFormats.Pbgra32);
         rendered.Render(visual);

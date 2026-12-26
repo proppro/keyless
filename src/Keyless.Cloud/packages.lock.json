@@ -100,7 +100,7 @@
       "keyless.speech": {
         "type": "Project",
         "dependencies": {
-          "Keyless.Core": "[0.1.22, )",
+          "Keyless.Core": "[0.1.23, )",
           "org.k2fsa.sherpa.onnx": "[2.0.4, )"
         }
       }

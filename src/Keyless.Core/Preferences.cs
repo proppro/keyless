@@ -124,9 +124,12 @@ public sealed record Preferences
             throw new ArgumentException("句号偏好无效。");
         if (!Enum.IsDefined(Theme) || !Enum.IsDefined(Capsule) || !Enum.IsDefined(CapsuleTone))
             throw new ArgumentException("界面与胶囊外观设置无效。");
-        _ = new Writing(Words);
-        if (SharedNames is null || SharedNames.Length > Writing.MaxRules ||
-            SharedNames.Any(name => !QwenRealtime.ValidName(name) || !Words.Any(rule => rule.Written == name)))
+        Writing.ValidateRules(Words);
+        if (SharedNames is null || SharedNames.Length > Writing.MaxRules)
+            throw new ArgumentException("热词无效，请核对词典。");
+        if (SharedNames.Length == 0) return;
+        var spellings = Words.Select(rule => rule.Written).ToHashSet(StringComparer.Ordinal);
+        if (SharedNames.Any(name => !QwenRealtime.ValidName(name) || !spellings.Contains(name)))
             throw new ArgumentException("热词无效，请核对词典。");
     }
 }

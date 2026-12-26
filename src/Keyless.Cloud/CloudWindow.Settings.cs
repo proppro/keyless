@@ -36,7 +36,7 @@ public partial class CloudWindow
         SyncQwenSettingsPanel();
         SyncPlanUI();
         SyncOptions();
-        SyncAmbientTimer();
+
     }
 
     internal void HideSettings()
@@ -48,17 +48,25 @@ public partial class CloudWindow
         StopCapsulePreview();
         CloseModelDropdown();
         SettingsSearch.Clear();
-        SpeechKey.Clear();
-        SeedKey.Clear();
-        ArkKey.Clear();
-        DeepKey.Clear();
-        CloseBillingForm();
+        ClearCredentials();
         ResetProfileEditor();
         _settingsPage = "";
         if (!_openingPage) VisitPage(_activePage, "Input");
         SetSettingsSpace(false);
-        SyncAmbientTimer();
+
         if (Personal) RefreshPersonalSummary();
+    }
+
+    private void ClearCredentials()
+    {
+        if (ModelPicker.Child != null)
+        {
+            Models.SpeechKey.Clear();
+            Models.SeedKey.Clear();
+            Models.ArkKey.Clear();
+            Models.DeepKey.Clear();
+        }
+        CloseBillingForm();
     }
 
     private void SetSettingsSpace(bool active)

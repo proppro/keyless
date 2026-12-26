@@ -4,20 +4,20 @@
   <SolidColorBrush x:Key="BgBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="BgSolidBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#F7F8FA"/>
-  <SolidColorBrush x:Key="CardHoverBrush" Color="#E9EDF3"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#F6F6F8"/>
+  <SolidColorBrush x:Key="CardHoverBrush" Color="#EBEBEF"/>
   <SolidColorBrush x:Key="DockBrush" Color="#EEFFFFFF"/>
-  <SolidColorBrush x:Key="WellBrush" Color="#E9EEF5"/>
+  <SolidColorBrush x:Key="WellBrush" Color="#EBECF0"/>
   <SolidColorBrush x:Key="HoverBrush" Color="#0A0E1117"/>
   <SolidColorBrush x:Key="PressedBrush" Color="#140E1117"/>
-  <SolidColorBrush x:Key="BorderBrush" Color="#E3E8EF"/>
-  <SolidColorBrush x:Key="BorderStrongBrush" Color="#D4DBE5"/>
-  <SolidColorBrush x:Key="InkBrush" Color="#171B25"/>
-  <SolidColorBrush x:Key="Ink2Brush" Color="#465162"/>
-  <SolidColorBrush x:Key="MutedBrush" Color="#667184"/>
+  <SolidColorBrush x:Key="BorderBrush" Color="#E7E7EB"/>
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#D4D5DB"/>
+  <SolidColorBrush x:Key="InkBrush" Color="#191A20"/>
+  <SolidColorBrush x:Key="Ink2Brush" Color="#474952"/>
+  <SolidColorBrush x:Key="MutedBrush" Color="#686B76"/>
   <SolidColorBrush x:Key="PrimaryBrush" Color="#202229"/>
   <SolidColorBrush x:Key="PrimaryFgBrush" Color="#FFFFFF"/>
-  <Color x:Key="DataBlue">#1677E8</Color>
+  <Color x:Key="DataBlue">#1975EC</Color>
   <SolidColorBrush x:Key="StatsAccent" Color="{StaticResource DataBlue}"/>
   <SolidColorBrush x:Key="RecBrush" Color="#E54557"/>
   <SolidColorBrush x:Key="RecSoftBrush" Color="#1AE54557"/>
@@ -29,48 +29,19 @@
   <SolidColorBrush x:Key="PopupBgBrush" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="PopupSelectedBrush" Color="#EFF2F3"/>
 
-  <!-- 3D Sculpted Cool Porcelain PBT Keycap (Harmonized to Aura Glass Light) -->
-  <LinearGradientBrush x:Key="KeySideBrush" StartPoint="0.5,0" EndPoint="0.5,1">
-    <GradientStop Color="#F8FAFD" Offset="0"/>
-    <GradientStop Color="#EAEFF6" Offset="0.72"/>
-    <GradientStop Color="#DCE3EE" Offset="1"/>
-  </LinearGradientBrush>
-  <RadialGradientBrush x:Key="KeyDishBrush" Center="0.5,0.40" GradientOrigin="0.5,0.32" RadiusX="0.72" RadiusY="0.72">
-    <GradientStop Color="#F9FBFE" Offset="0"/>
-    <GradientStop Color="#FFFFFF" Offset="0.65"/>
-    <GradientStop Color="#F2F5FA" Offset="1"/>
-  </RadialGradientBrush>
-  <SolidColorBrush x:Key="KeyRimBrush" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="KeyBaseBrush" Color="#CFD7E4"/>
-  <SolidColorBrush x:Key="KeyLedIdleBrush" Color="#D3DBE6"/>
 
-  <!-- Preview Stage Glow -->
   <RadialGradientBrush x:Key="CapsuleStageBrush" Center="0.5,0.46" RadiusX="0.68" RadiusY="0.72">
     <GradientStop Color="#EAEBED" Offset="0"/>
     <GradientStop Color="#F8F8F9" Offset="1"/>
   </RadialGradientBrush>
 
-  <!-- Legacy / shared dialog aliases -->
-  <SolidColorBrush x:Key="Graphite" Color="#0E1117"/>
-  <SolidColorBrush x:Key="Ink" Color="#0E1117"/>
-  <SolidColorBrush x:Key="Muted" Color="#7C8496"/>
-  <SolidColorBrush x:Key="Blue" Color="#0E1117"/>
-  <SolidColorBrush x:Key="DeepBlue" Color="#0E1117"/>
-  <SolidColorBrush x:Key="Tint" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Paper" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="Wash" Color="#F5F7FA"/>
-  <SolidColorBrush x:Key="Stroke" Color="#EAEFF5"/>
-  <SolidColorBrush x:Key="WindowEdge" Color="#E2E8F0"/>
-  <SolidColorBrush x:Key="FieldEdge" Color="#D6DDE8"/>
-  <SolidColorBrush x:Key="Success" Color="#10B981"/>
-  <SolidColorBrush x:Key="Alert" Color="#E54557"/>
-  <SolidColorBrush x:Key="Recording" Color="#E54557"/>
-  <SolidColorBrush x:Key="NavIconBrush" Color="#556379"/>
+  <SolidColorBrush x:Key="NavIconBrush" Color="#646670"/>
   <SolidColorBrush x:Key="ShadeBrush" Color="#5014161B"/>
   <SolidColorBrush x:Key="SettingSurface" Color="#FFFFFF"/>
-  <SolidColorBrush x:Key="AccentBrush" Color="#2262D5"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#1763CD"/>
   <SolidColorBrush x:Key="MeterBrush" Color="{StaticResource DataBlue}"/>
   <SolidColorBrush x:Key="SecondaryTrackBrush" Color="{StaticResource DataBlue}"/>
-  <SolidColorBrush x:Key="SelectedWash" Color="#E7E9ED"/>
-  <SolidColorBrush x:Key="SelectedInk" Color="#1A2130"/>
+  <SolidColorBrush x:Key="SelectedWash" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="SelectedInk" Color="#15161B"/>
+  <SolidColorBrush x:Key="ActionAccent" Color="#1168DE"/>
 </ResourceDictionary>

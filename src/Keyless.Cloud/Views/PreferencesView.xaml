@@ -1,0 +1,145 @@
+<StackPanel x:Class="Keyless.App.PreferencesView" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Keyless.App">
+  <StackPanel x:Name="InputSection" Visibility="Collapsed">
+    <Border Style="{StaticResource OptionGroup}">
+      <StackPanel>
+        <CheckBox Height="39" x:Name="DirectMode" Style="{StaticResource AuraSwitch}"
+                  ToolTip="边说边写，结束时自动整理。不支持实时输入时一次写入。">
+          <TextBlock Text="在光标处实时输入" VerticalAlignment="Center"/>
+        </CheckBox>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="PasteMode" Style="{StaticResource AuraSwitch}">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="Ctrl + V" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiCaptionSize}" VerticalAlignment="Center"/>
+            <TextBlock Text="兼容粘贴" VerticalAlignment="Center"/>
+          </DockPanel>
+        </CheckBox>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="CommandMode" Style="{StaticResource AuraSwitch}">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" x:Name="CommandHint" Text="右 Ctrl + 空格" FontSize="{StaticResource UiCaptionSize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Text="语音改写" VerticalAlignment="Center"/>
+          </DockPanel>
+        </CheckBox>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="StartWithNote" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="启动时展开草稿"/>
+      </StackPanel>
+    </Border>
+    <DockPanel Margin="0,15,0,10" LastChildFill="False">
+      <TextBlock x:Name="RulesHeading" Text="文字整理" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+      <Button x:Name="CompactPreview" Style="{StaticResource AuraChip}" Margin="10,0,0,0" Content="看示例" Visibility="Collapsed"/>
+      <Border DockPanel.Dock="Right" Background="{DynamicResource CardBrush}" CornerRadius="9" Padding="3">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="SettingRaw" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Original" Content="原文" ToolTip="只输出识别结果"/>
+          <RadioButton x:Name="SettingSmart" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Smart" Content="智能整理" ToolTip="短句精简，长文按话题排版"/>
+          <RadioButton x:Name="SettingLong" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Structured" Content="长文排版" ToolTip="优先按话题分段，保留句间关系"/>
+        </StackPanel>
+      </Border>
+    </DockPanel>
+    <Border Style="{StaticResource OptionGroup}" x:Name="FormattingOptions">
+      <StackPanel>
+        <CheckBox Height="39" x:Name="CleanOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="精简口语、修正断句"/>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="GroupOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="把列举内容整理成清单"/>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="SplitOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="按话题分段"/>
+      </StackPanel>
+    </Border>
+    <StackPanel x:Name="WritingPreview" Margin="0,18,0,0">
+      <DockPanel Margin="0,0,0,9">
+        <Border DockPanel.Dock="Right" Background="{DynamicResource WellBrush}" CornerRadius="8" Padding="3">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource AuraSeg}" GroupName="Example" Content="分段" x:Name="PreviewTopic" IsChecked="True"/>
+            <RadioButton Style="{StaticResource AuraSeg}" GroupName="Example" Content="清单" x:Name="PreviewList"/>
+          </StackPanel>
+        </Border>
+        <TextBlock Text="效果预览" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
+      </DockPanel>
+      <Border Style="{StaticResource SettingsGroup}" ClipToBounds="True" Padding="0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition/>
+            <ColumnDefinition/>
+          </Grid.ColumnDefinitions>
+          <Border CornerRadius="12,0,0,12" Background="{DynamicResource CardBrush}" Padding="16,12">
+            <StackPanel>
+              <TextBlock Text="口述" FontSize="12" Foreground="{DynamicResource MutedBrush}" FontWeight="SemiBold"/>
+              <TextBlock x:Name="SpokenExample" Margin="0,6,0,0" Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" LineHeight="21"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Column="1" Margin="16,12">
+            <TextBlock Text="写入" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12"/>
+            <TextBlock x:Name="WrittenExample" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="21"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+  <StackPanel x:Name="PrivacySection" Visibility="Collapsed">
+    <Border Style="{StaticResource OptionGroup}" Padding="18,4,18,16">
+      <StackPanel>
+  <CheckBox Height="48" x:Name="StatsOption" Style="{StaticResource AuraSwitch}" Content="记录本机听写统计"/>
+        <TextBlock Style="{StaticResource DetailLine}" Text="每天只记录字数、次数和时长。关闭后保留已有统计。"/>
+      </StackPanel>
+    </Border>
+    <TextBlock Style="{StaticResource SectionTitle}" Text="数据去向" Margin="0,24,0,12"/>
+    <Border Style="{StaticResource OptionGroup}" Padding="18,3">
+      <StackPanel>
+        <DockPanel Margin="0,15">
+          <TextBlock Width="104" Text="语音识别" FontWeight="Medium"/>
+          <TextBlock Text="在线识别会将音频发送至所选服务。使用 SenseVoice 时，音频留在本机。" Style="{StaticResource DetailLine}"/>
+        </DockPanel>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <DockPanel Margin="0,15">
+          <TextBlock Width="104" Text="文字整理" FontWeight="Medium"/>
+          <TextBlock Text="开启在线整理后，文字会发送至所选服务。使用 ChatGPT 记忆时，适用的记忆也会发给 OpenAI。" Style="{StaticResource DetailLine}"/>
+        </DockPanel>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <DockPanel Margin="0,15">
+          <TextBlock Width="104" Text="本机存储" FontWeight="Medium"/>
+          <TextBlock Text="不保存录音或逐条听写历史。使用兼容粘贴时，会临时使用剪贴板。" Style="{StaticResource DetailLine}"/>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+  <StackPanel x:Name="AppearanceSection" Visibility="Collapsed">
+    <Border Style="{StaticResource OptionGroup}">
+      <StackPanel>
+        <DockPanel Height="56">
+          <TextBlock Text="界面主题" VerticalAlignment="Center" FontSize="{StaticResource UiLabelSize}"/>
+          <Button x:Name="ThemeButton" HorizontalAlignment="Right" Margin="0,0,-6,0" Style="{StaticResource AuraCircleIcon}"
+                  ToolTip="切换黑夜模式" AutomationProperties.Name="切换白天黑夜">
+            <Grid>
+              <Path x:Name="MoonIcon" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Data="M11.5,8.2 A5.3,5.3 0 1 1 5.8,2.5 A4.1,4.1 0 0 0 11.5,8.2 Z"
+                    Width="13.5" Height="13.5" Stretch="Uniform"/>
+              <Canvas x:Name="SunIcon" Width="15" Height="15" Visibility="Collapsed">
+                <Ellipse Width="5.6" Height="5.6" Canvas.Left="4.7" Canvas.Top="4.7"
+                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
+                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      StrokeThickness="1.5" StrokeStartLineCap="Round"
+                      Data="M7.5,1.2 V2.7 M7.5,12.3 V13.8 M1.2,7.5 H2.7 M12.3,7.5 H13.8 M3.1,3.1 L4.1,4.1 M10.9,10.9 L11.9,11.9 M11.9,3.1 L10.9,4.1 M4.1,10.9 L3.1,11.9"/>
+              </Canvas>
+            </Grid>
+          </Button>
+        </DockPanel>
+        <UniformGrid Columns="3" Margin="-4,0,-4,14">
+          <RadioButton x:Name="Day" GroupName="Theme" DataContext="{Binding Path=DataContext, RelativeSource={RelativeSource AncestorType=local:PreferencesView}}" Style="{StaticResource ThemeChoice}"
+                       Content="浅色" Background="#FFFFFF" BorderBrush="#F2F2F4" Foreground="#202124" Tag="#1677E8"/>
+          <RadioButton x:Name="Warm" GroupName="Theme" DataContext="{Binding Path=DataContext, RelativeSource={RelativeSource AncestorType=local:PreferencesView}}" Style="{StaticResource ThemeChoice}"
+                       Content="暖色" Background="#FDFCF8" BorderBrush="#EFEDE1" Foreground="#23221E" Tag="#BF5E38"/>
+          <RadioButton x:Name="Night" GroupName="Theme" DataContext="{Binding Path=DataContext, RelativeSource={RelativeSource AncestorType=local:PreferencesView}}" Style="{StaticResource ThemeChoice}"
+                       Content="深色" Background="#171719" BorderBrush="#303032" Foreground="#F1F1F1" Tag="#89B8FF"/>
+        </UniformGrid>
+      </StackPanel></Border>
+    <TextBlock Style="{StaticResource SectionTitle}" Text="交互" Margin="0,24,0,12"/>
+    <Border Style="{StaticResource OptionGroup}" Padding="16,4,16,15"><StackPanel>
+      <CheckBox Height="48" x:Name="CompactMotion" Style="{StaticResource AuraSwitch}" Content="减少动效"/>
+      <TextBlock Text="减少页面、菜单和头像的过渡动画。" Style="{StaticResource DetailLine}"/>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</StackPanel>

@@ -13,6 +13,31 @@ namespace Keyless.App;
 
 public partial class CloudWindow
 {
+    // A provider may retain its callback after completion. Keep it separate from the
+    // session so a late result cannot hold on to the input control or the window.
+    private sealed class PreviewBuffer
+    {
+        private readonly Lock _gate = new();
+        private string? _pending;
+        private bool _closed;
+
+        internal void Publish(string text)
+        {
+            lock (_gate) if (!_closed) _pending = text;
+        }
+
+        internal string? Take(bool close = false)
+        {
+            lock (_gate)
+            {
+                if (close) _closed = true;
+                var snapshot = _pending;
+                _pending = null;
+                return snapshot;
+            }
+        }
+    }
+
     private sealed class Session(bool held, InputTarget.DictationTarget? target, TextBox? inAppTarget)
     {
         internal IAudioInput? Input { get; set; }
@@ -28,7 +53,7 @@ public partial class CloudWindow
         internal string DisplayTime { get; set; } = "";
         internal bool SlowDevice { get; set; }
         internal bool Editing { get; set; }
-        internal string? Pending;
+        internal PreviewBuffer Previews { get; } = new();
         internal bool Live;
         internal Task Writing { get; set; } = Task.CompletedTask;
         internal TextBoxStream? Local { get; set; }
@@ -53,7 +78,7 @@ public partial class CloudWindow
 
     private TextBox? FocusedInAppTextBox()
     {
-        if (Keyboard.FocusedElement is TextBox tb && tb != Workspace && tb.IsVisible && tb.IsEnabled && !tb.IsReadOnly)
+        if (Keyboard.FocusedElement is TextBox tb && (ModelPicker.Child == null || tb != Models.Workspace) && tb.IsVisible && tb.IsEnabled && !tb.IsReadOnly)
             return tb;
         return null;
     }
@@ -85,7 +110,7 @@ public partial class CloudWindow
         if (_prepared is { } task)
         {
             _prepared = null;
-            _ = Task.Run(async () => (await task)?.Dispose());
+            _ = Task.Run(async () => TryRelease(await task));
         }
     }
 
@@ -99,11 +124,11 @@ public partial class CloudWindow
             if (input != null)
             {
                 try { input.Start(); return input; }
-                catch { input.Dispose(); }
+                catch { TryRelease(input); }
             }
             input = _input();
             try { input.Start(); return input; }
-            catch { input.Dispose(); throw; }
+            catch { TryRelease(input); throw; }
         });
     }
 
@@ -136,6 +161,12 @@ public partial class CloudWindow
             _ = DisposeLateCaptureAsync(open);
             throw;
         }
+    }
+
+    private static bool TryRelease(IAudioInput? input)
+    {
+        try { input?.Dispose(); return true; }
+        catch (Exception) { return false; }
     }
 
     private static async Task DisposeLateCaptureAsync(Task<IAudioInput> open)
@@ -187,7 +218,13 @@ public partial class CloudWindow
         if (run.Stopped.IsRunning) return;
         run.Clock.Stop();
         run.Stopped.Start();
-        run.Input.Stop();
+        try { run.Input.Stop(); }
+        catch (Exception)
+        {
+            run.Fault = "麦克风未能正常结束，请重试";
+            run.Cancel.Cancel();
+            return;
+        }
         if (_exiting) return;
         if (run.Trial)
         {
@@ -232,7 +269,7 @@ public partial class CloudWindow
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
         // Coalesce snapshots while a slow accessibility provider is busy.
-        if (run.Writing.IsCompleted && Interlocked.Exchange(ref run.Pending, null) is { } snapshot)
+        if (run.Writing.IsCompleted && run.Previews.Take() is { } snapshot)
         {
             if (run.Local != null) run.Live |= run.Local.Update(snapshot);
             else if (run.Target != null)
@@ -250,7 +287,6 @@ public partial class CloudWindow
         {
             TrialTime.Text = run.DisplayTime;
             TrialMeter.Push(run.Input.Level);
-        PetFloat.Y = 0;
         }
         else Overlay.UpdateLevel(run.Input.Level, run.DisplayTime);
     }
@@ -326,6 +362,7 @@ public partial class CloudWindow
         if (!external && (_activePage is "Stats" or "Personal" || InSettings)) { CancelPending(); return; }
         var inAppTarget = forceInApp ?? (!external && (held || continuous) ? FocusedInAppTextBox() : null);
         int characters = 0;
+        bool showDraft = false;
         using var target = external ? new InputTarget.DictationTarget(window, InputTrace) : null;
         void Feedback(string message)
         {
@@ -382,14 +419,10 @@ public partial class CloudWindow
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             bool stream = !command && (session.Local != null || target != null && _prefs.InsertAtCursor);
             if (stream) target?.StartStreaming(held && _prefs.CloudKey == DictationKey.RightControl);
-            void Preview(string text)
-            {
-                if (stream && !token.IsCancellationRequested)
-                    Interlocked.Exchange(ref session.Pending, text);
-            }
+            Action<string> preview = stream ? session.Previews.Publish : static _ => { };
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
-                speechOptions, style, Preview, token), token);
-            var pending = Interlocked.Exchange(ref session.Pending, null);
+                speechOptions, style, preview, token), token);
+            var pending = session.Previews.Take(close: true);
             await session.Writing;
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
@@ -462,13 +495,14 @@ public partial class CloudWindow
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
 
-            int count = command || !_prefs.CollectStats ? 0 : DictationStats.CountCharacters(text);
+            int words = _prefs.CollectStats ? DictationStats.CountCharacters(text) : 0;
+            int count = command ? 0 : words;
             if (_prefs.CollectStats)
             {
                 var mode = command ? "指令" : _prefs.Mode == DictationMode.Original ? "原文"
                     : onlineApplied ? EditorName : alert != null ? "本地回退" : "基础排版";
                 var status = live ? "实时写入" : !stream ? "预览" : "结束写入";
-                LastRun.Text = $"上次  {DictationStats.CountCharacters(text)} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
+                LastRun.Text = $"上次  {words} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
                 LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {status}" +
                     (!live && stream && target != null ? "  ·  " + target.StreamStatus : "") +
                     (alert == null ? "" : "  ·  " + alert);
@@ -521,8 +555,7 @@ public partial class CloudWindow
             if (!external) return;
             if (delivery == DeliveryResult.Preview && target?.Moved != true)
             {
-                SelectPage("Dictate");
-                Restore();
+                showDraft = true;
             }
             else Overlay.ShowNotice(delivery switch
             {
@@ -543,12 +576,19 @@ public partial class CloudWindow
             var run = _run;
             if (run != null)
             {
-                await run.Writing;
-                run.Local?.Rollback();
-                if (target != null) await target.RollbackAsync();
+                run.Previews.Take(close: true);
+                try { await run.Writing; }
+                catch (OperationCanceledException) { }
+                catch (Exception) { Feedback("实时写入中断，请核对输入框"); }
+                try
+                {
+                    run.Local?.Rollback();
+                    if (target != null) await target.RollbackAsync();
+                }
+                catch (Exception) { Feedback("未能撤回临时文字，请核对输入框"); }
                 run.Cancel.Dispose();
-                try { if (run.Input is PreparedInput ready) _ = Task.Run(ready.Dispose); else run.Input?.Dispose(); }
-                catch (Exception) { Feedback("麦克风未正常关闭，请重启"); }
+                if (run.Input is PreparedInput ready) _ = Task.Run(() => TryRelease(ready));
+                else if (!TryRelease(run.Input)) Feedback("麦克风未正常关闭，请重试");
             }
             _run = null;
             _control.Reset();
@@ -563,6 +603,7 @@ public partial class CloudWindow
                     Editor.IsReadOnly = false;
                 }
                 else if (!external && inAppTarget == null) _overlay?.Dismiss();
+                if (showDraft) { SelectPage("Dictate"); Restore(); }
                 Idle();
                 if (characters > 0 && run != null)
                 {

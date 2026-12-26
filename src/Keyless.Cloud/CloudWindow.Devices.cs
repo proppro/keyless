@@ -16,21 +16,23 @@ public partial class CloudWindow
     private void RefreshDevices(object? sender, EventArgs e)
     {
         if (_selectingDevice) return;
+        if (sender == AudioOptions.Devices && AudioOptions.Devices.Template.FindName("PART_Popup", AudioOptions.Devices) is System.Windows.Controls.Primitives.Popup popup)
+            AnimatePopup(popup, EventArgs.Empty);
         _selectingDevice = true;
         try
         {
             var list = MicDevice.Available();
             if (list.All(x => x.Id != _prefs.Device))
                 list.Add(new MicDevice(_prefs.Device, "已选麦克风不可用，请重新选择", -2));
-            Devices.ItemsSource = list;
-            Devices.SelectedItem = list.First(x => x.Id == _prefs.Device);
+            AudioOptions.Devices.ItemsSource = list;
+            AudioOptions.Devices.SelectedItem = list.First(x => x.Id == _prefs.Device);
         }
         finally { _selectingDevice = false; }
     }
 
     private void DeviceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_selectingDevice || Devices.SelectedItem is not MicDevice device || device.Id == _prefs.Device) return;
+        if (_selectingDevice || AudioOptions.Devices.SelectedItem is not MicDevice device || device.Id == _prefs.Device) return;
         StopTest();
         if (SavePreferences(_prefs with { Device = device.Id }) is { } error)
         {
@@ -41,8 +43,8 @@ public partial class CloudWindow
 
     private void SelectTrigger(object sender, RoutedEventArgs e)
     {
-        var key = sender == Bind1 ? DictationKey.F8 : sender == Bind2 ? DictationKey.Mouse4
-            : sender == Bind3 ? DictationKey.Mouse5 : DictationKey.RightControl;
+        var key = sender == AudioOptions.Bind1 ? DictationKey.F8 : sender == AudioOptions.Bind2 ? DictationKey.Mouse4
+            : sender == AudioOptions.Bind3 ? DictationKey.Mouse5 : DictationKey.RightControl;
         if (Busy) { SyncOptions(); return; }
         Notify(SavePreferences(_prefs with { CloudKey = key }) ?? "");
     }
@@ -50,15 +52,22 @@ public partial class CloudWindow
     private void SyncTrigger()
     {
         _control.SetTrigger(_prefs.CloudKey);
-        var buttons = new[] { Bind0, Bind1, Bind2, Bind3 };
+        TriggerName.Text = _prefs.CloudKey switch
+        {
+            DictationKey.F8 => "F8",
+            DictationKey.Mouse4 => "侧键 4",
+            DictationKey.Mouse5 => "侧键 5",
+            _ => "右 Ctrl"
+        };
+        if (OptionsHost.Child != null) Options.CommandHint.Text = TriggerName.Text + " + 空格";
+        if (DeviceSection.Child == null) return;
+        var buttons = new[] { AudioOptions.Bind0, AudioOptions.Bind1, AudioOptions.Bind2, AudioOptions.Bind3 };
         var chosen = buttons[(int)_prefs.CloudKey];
         chosen.IsChecked = true;
-        TriggerName.Text = (string)chosen.Content;
-        CommandHint.Text = TriggerName.Text + " + 空格";
     }
 
     private void PrepareClick(object sender, RoutedEventArgs e) =>
-        Notify(SavePreferences(_prefs with { PrepareInput = PrepareOption.IsChecked == true }) ?? "");
+        Notify(SavePreferences(_prefs with { PrepareInput = AudioOptions.PrepareOption.IsChecked == true }) ?? "");
 
     private void TestMicClick(object sender, RoutedEventArgs e)
     {
@@ -69,8 +78,8 @@ public partial class CloudWindow
             _testInput = _input();
             _testInput.Start();
             _meterSince = Environment.TickCount64;
-            TestMic.Content = "停止试音";
-            TestMeter.Visibility = Visibility.Visible;
+            AudioOptions.TestMic.Content = "停止试音";
+            AudioOptions.TestMeter.Visibility = Visibility.Visible;
             _meterTimer.Start();
         }
         catch (Exception)
@@ -87,7 +96,7 @@ public partial class CloudWindow
             StopTest();
             return;
         }
-        TestMeter.Value = _testInput.Level;
+        AudioOptions.TestMeter.Value = _testInput.Level;
     }
 
     private void StopTest()
@@ -96,9 +105,9 @@ public partial class CloudWindow
         _meterTimer.Stop();
         var input = _testInput;
         _testInput = null;
-        TestMic.Content = "本机试音";
-        TestMeter.Visibility = Visibility.Collapsed;
-        TestMeter.Value = 0;
+        AudioOptions.TestMic.Content = "本机试音";
+        AudioOptions.TestMeter.Visibility = Visibility.Collapsed;
+        AudioOptions.TestMeter.Value = 0;
         try { input.Dispose(); }
         catch (Exception) { Notify("麦克风未正常关闭，请重启。"); }
     }

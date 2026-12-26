@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -12,7 +13,10 @@ public static partial class DictationPunctuation
     [GeneratedRegex(@"((?:如果|假如|只要|因为|虽然|即使|既然)[^。，！？；\r\n]{2,28})。[ ]*(?=那么|那就|就|也|但|所以|因此|它|他|我们|我会|你|应该|可以|需要)")]
     private static partial Regex DependentClause();
 
-    [GeneratedRegex(@"(?:^|(?<=[。！？\n]))((?:那|那么|请问|所以|还有|到底|你|我|现在|它|这|我们|你们|我这|这样){0,3}(?:为什么|是不是|能不能|有没有|会不会|该怎么)[^。！？\n]{1,65})。")]
+    private const string Questions = "为什么|是不是|能不能|有没有|会不会|该怎么";
+    private static readonly SearchValues<string> QuestionWords = SearchValues.Create(Questions.Split('|'), StringComparison.Ordinal);
+
+    [GeneratedRegex(@"(?:^|(?<=[。！？\n]))((?:那|那么|请问|所以|还有|到底|你|我|现在|它|这|我们|你们|我这|这样){0,3}(?:" + Questions + @")[^。！？\n]{1,65})。")]
     private static partial Regex Interrogative();
 
     [GeneratedRegex(@"(?<=[一-鿿]),[ ]*(?=[一-鿿])")]
@@ -73,10 +77,14 @@ public static partial class DictationPunctuation
         if (text.AsSpan().ContainsAny('.', '?', '!'))
             text = ChineseStop().Replace(text, m => m.Value switch { "?" => "？", "!" => "！", _ => "。" });
         if (!text.Contains('。')) return text;
-        text = IncompleteClause().Replace(text, m => m.Groups[1].Value +
-            (m.Groups[1].Value == "我想说的是" ? "，" : ""));
-        text = DependentClause().Replace(text, "$1，");
-        text = Question().Replace(text, "$1？");
-        return Interrogative().Replace(text, "$1？");
+        // A trailing full stop has no following clause to reconnect.
+        if (text.AsSpan(0, text.Length - 1).Contains('。'))
+        {
+            text = IncompleteClause().Replace(text, m => m.Groups[1].Value +
+                (m.Groups[1].Value == "我想说的是" ? "，" : ""));
+            text = DependentClause().Replace(text, "$1，");
+        }
+        if (text.AsSpan().ContainsAny('吗', '不')) text = Question().Replace(text, "$1？");
+        return text.AsSpan().ContainsAny(QuestionWords) ? Interrogative().Replace(text, "$1？") : text;
     }
 }

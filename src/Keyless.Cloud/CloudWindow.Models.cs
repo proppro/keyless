@@ -10,18 +10,18 @@ public partial class CloudWindow
         if (_download != null) { _download.Cancel(); return; }
         if (Busy) return;
         using var cancel = _download = new CancellationTokenSource(TimeSpan.FromMinutes(30));
-        OfflineGet.Content = "取消下载";
-        OfflineStatus.Text = "正在连接 GitHub…";
-        var progress = new Progress<string>(s => { if (_download == cancel) OfflineStatus.Text = s; });
+        Models.OfflineGet.Content = "取消下载";
+        Models.OfflineStatus.Text = "正在连接 GitHub…";
+        var progress = new Progress<string>(s => { if (_download == cancel) Models.OfflineStatus.Text = s; });
         try
         {
             await Task.Run(() => OfflineSpeech.DownloadAsync(_offlineFolder, progress, cancel.Token));
-            OfflineStatus.Text = "已通过完整性校验，可以离线识别";
+            Models.OfflineStatus.Text = "已通过完整性校验，可以离线识别";
         }
-        catch (OperationCanceledException) { OfflineStatus.Text = "已取消下载"; }
+        catch (OperationCanceledException) { Models.OfflineStatus.Text = "已取消下载"; }
         catch (Exception ex)
         {
-            OfflineStatus.Text = ex is InvalidDataException ? "模型校验未通过，请重试" : "下载失败，请检查 GitHub 连接和磁盘空间";
+            Models.OfflineStatus.Text = ex is InvalidDataException ? "模型校验未通过，请重试" : "下载失败，请检查 GitHub 连接和磁盘空间";
         }
         finally
         {
@@ -33,20 +33,20 @@ public partial class CloudWindow
     private async void ConnectDeep(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        var key = DeepKey.Password.Trim();
+        var key = Models.DeepKey.Password.Trim();
         if (key.Length == 0) key = _providers.DeepSeekKey;
         if (key.Length is 0 or > 2048 || key.Any(c => c is < '!' or > '~'))
         { Notify("请填写 DeepSeek API Key"); return; }
         using var check = _checking = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-        DeepSave.IsEnabled = DeepKey.IsEnabled = false;
-        DeepSave.Content = "验证中…";
+        Models.DeepSave.IsEnabled = Models.DeepKey.IsEnabled = false;
+        Models.DeepSave.Content = "验证中…";
         try
         {
             await DeepSeekEditor.VerifyAsync(key, check.Token);
             check.Token.ThrowIfCancellationRequested();
-            if (_exiting || !DeepPane.IsVisible) return;
+            if (_exiting || !Models.DeepPane.IsVisible) return;
             if (!SaveProviders(_providers with { DeepSeekKey = key, PreferDeepSeek = true, LocalOnly = false })) return;
-            DeepKey.Clear();
+            Models.DeepKey.Clear();
             Notify("已启用 DeepSeek 整理");
         }
         catch (OperationCanceledException) { if (!_exiting) Notify("验证已取消或超时"); }
@@ -54,8 +54,8 @@ public partial class CloudWindow
         finally
         {
             _checking = null;
-            DeepSave.Content = "保存并使用";
-            DeepSave.IsEnabled = DeepKey.IsEnabled = true;
+            Models.DeepSave.Content = "保存并使用";
+            Models.DeepSave.IsEnabled = Models.DeepKey.IsEnabled = true;
             if (!_exiting) Idle();
         }
     }
@@ -64,7 +64,7 @@ public partial class CloudWindow
     {
         if (Busy || !SaveProviders(_providers with { DeepSeekKey = "", PreferDeepSeek = false,
             LocalOnly = _providers.LocalOnly || _providers.PreferDeepSeek })) return;
-        DeepKey.Clear();
+        Models.DeepKey.Clear();
         Notify("已清除 DeepSeek 密钥");
     }
 }
