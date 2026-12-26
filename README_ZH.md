@@ -59,7 +59,7 @@
 
 ## 快速开始
 
-1. **下载运行** — 获取 [Keyless.v0.1.21.zip](https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip)（已内置 .NET 运行环境），解压后双击 `Keyless.exe`。*（本版未签名，首次运行可能出现 SmartScreen 提示，详见 [v0.1.21 发行说明](https://github.com/proppro/keyless/releases/tag/v0.1.21) 中的 SHA-256 校验值。）*
+1. **下载运行** — 获取 [Keyless.v0.1.21.zip](https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip)（已内置 .NET 运行环境），解压后双击 `Keyless.exe`。*（本版未签名，首次运行可能出现 SmartScreen 提示，详见 [v0.1.21 发行说明](https://github.com/proppro/keyless/releases/tag/v0.1.21)。）*
 2. **连接识别模型** — 在「设置 → 模型 → 识别模型」填入 **豆包 Seed-ASR 2.0**（[火山语音 API Key](https://console.volcengine.com/speech/new/setting/apikeys)）或 **阿里云千问**（[百炼北京地域 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID）。豆包语音密钥验证通过后才会切换。千问使用 `qwen-audio-3.1-asr-flash-streaming`。
 3. **可选整理与用量** — 可单独配置 **火山方舟豆包**，或在「ChatGPT」授权已有套餐解锁智能纠错与记忆（无需 OpenAI API Key）；未登录时本地规则照常可用。
 

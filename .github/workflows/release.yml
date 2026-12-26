@@ -45,7 +45,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SIGNED: ${{ inputs.signed == true }}
         run: |
           set -euo pipefail
           version=$(python3 -c 'import xml.etree.ElementTree as et; print(et.parse("Directory.Build.props").findtext("PropertyGroup/Version"))')
@@ -61,14 +60,9 @@ jobs:
           unzip -tq "$file"
           asset="Keyless.$tag.zip"
           mv "$file" "$asset"
-          digest=$(sha256sum "$asset" | cut -d ' ' -f 1)
           {
-            printf '[下载 %s](%s/%s/releases/download/%s/%s) · [构建记录](%s/%s/actions/runs/%s)\n\n' \
-              "$asset" "$GITHUB_SERVER_URL" "$GH_REPO" "$tag" "$asset" "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
-            if [[ "$SIGNED" != true ]]; then
-              printf '> 本版为未签名的 Windows x64 便携包，首次启动时可能出现 SmartScreen 提示。\n\n'
-            fi
-            printf '**ZIP SHA-256**  `%s`\n\n' "$digest"
+            printf '[下载 %s](%s/%s/releases/download/%s/%s)\n\n' \
+              "$asset" "$GITHUB_SERVER_URL" "$GH_REPO" "$tag" "$asset"
             cat "$notes"
           } > release.md
           # The public tag lookup omits drafts. Resolve the exact release by ID.
