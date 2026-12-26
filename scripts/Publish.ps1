@@ -45,17 +45,17 @@ try {
     dotnet build $probe --no-restore -c Release -warnaserror --nologo
     if ($LASTEXITCODE) { throw 'UI build failed.' }
     $deps = Get-Content "$app/bin/Release/net10.0-windows/win-x64/Keyless.deps.json" -Raw
-    if ($deps -match 'Keyless\.Speech|onnx|sherpa|funasr') { throw 'Offline dependency in API app.' }
+    if ($deps -notmatch 'Keyless\.Speech' -or $deps -notmatch 'sherpa') { throw 'Missing downloadable ASR runtime.' }
     # Verify both network-facing assemblies, including the endpoints embedded in UTF-16 constants.
     $assemblies = @('Keyless.dll','Keyless.Core.dll')
     foreach ($assembly in $assemblies) {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $root "$app/bin/Release/net10.0-windows/win-x64/$assembly"))
         $ascii = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
-        if ($ascii -match 'api\.deepseek\.com|127\.0\.0\.1:8080|OpenAiSpeech|OnlinePolish|ReplayCapture|sherpa-onnx|onnxruntime') {
+        if ($ascii -match '127\.0\.0\.1:8080|OpenAiSpeech|OnlinePolish|ReplayCapture') {
             throw "Unexpected provider or inference code in $assembly"
         }
         if ($assembly -eq 'Keyless.Core.dll' -and (!$ascii.Contains('https://api.openai.com/v1') -or !$ascii.Contains('chatgpt.tokens.use.direct') -or
-            !$ascii.Contains('qwen-audio-3.1-asr-flash-streaming') -or
+            !$ascii.Contains('https://api.deepseek.com/chat/completions') -or !$ascii.Contains('qwen-audio-3.1-asr-flash-streaming') -or
             !$ascii.Contains('.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference'))) { throw 'Missing subscription or Qwen client.' }
     }
     $testExe = "$probe/bin/Release/net10.0-windows/win-x64/Keyless.CloudProbe.exe"

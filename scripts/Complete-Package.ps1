@@ -46,7 +46,7 @@ try {
         }
     }
     $licenses = New-Item -Path (Join-Path $stage 'licenses') -ItemType Directory
-    Copy-Item -LiteralPath 'licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt' -Destination $licenses
+    Copy-Item -LiteralPath 'licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt','licenses/Sherpa-ONNX.txt','licenses/ONNX-Runtime.txt','licenses/ONNX-Runtime-Notices.txt','licenses/Silero-VAD.txt','licenses/FunASR-Model.txt' -Destination $licenses
     Copy-Item -LiteralPath 'docs/千问听写使用说明.txt' -Destination $stage
     $zip = Join-Path $run "$name.zip"
     # Standard Deflate keeps Explorer compatibility and the EXE file-backed.
@@ -64,7 +64,7 @@ try {
     # Verify the ZIP exactly as a user receives it, including the Unicode instruction file.
     $copy = Join-Path $run "extracted-$kind"
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $copy)
-    $allowed = @('Keyless.exe','千问听写使用说明.txt','licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt')
+    $allowed = @('Keyless.exe','千问听写使用说明.txt','licenses/DotNet.txt','licenses/DotNet-Notices.txt','licenses/NAudio.txt','licenses/Sherpa-ONNX.txt','licenses/ONNX-Runtime.txt','licenses/ONNX-Runtime-Notices.txt','licenses/Silero-VAD.txt','licenses/FunASR-Model.txt')
     if (@(Get-ChildItem $copy -Recurse -File).Count -ne $allowed.Count) { throw 'Unexpected files in package.' }
     foreach ($file in $allowed) {
         if ((Get-FileHash -LiteralPath (Join-Path $copy $file)).Hash -ne (Get-FileHash -LiteralPath (Join-Path $stage $file)).Hash) {

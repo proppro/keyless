@@ -18,6 +18,8 @@
     <Using Include="System.IO" />
     <InternalsVisibleTo Include="Keyless.CloudProbe" />
     <ProjectReference Include="../Keyless.Core/Keyless.Core.csproj" />
+    <ProjectReference Include="../Keyless.Speech/Keyless.Speech.csproj" />
+    <EmbeddedResource Include="../../models.lock.json" LogicalName="Keyless.SenseVoice.json" />
     <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
     <Resource Include="Companions.jpg"/>
     <Resource Include="Icons/*.png"/>

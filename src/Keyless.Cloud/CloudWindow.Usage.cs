@@ -219,6 +219,13 @@ public partial class CloudWindow
         static string Reset(QuotaWindow w) => w.Reset is { } time ? $"{time.LocalDateTime:MM-dd HH:mm} 重置" : "";
         static string Stamp(DateTimeOffset at) => $"{at.LocalDateTime:HH:mm} 同步";
         static string Price(decimal v) => v is > 0 and < 0.01m ? "< ¥0.01" : $"¥{v:N2}";
+        var codexEmail = _quota?.AccountEmail;
+        var connectedEmail = _ai == null ? null : _space.Plan.Profiles.Active?.Email;
+        bool comparable = !string.IsNullOrEmpty(codexEmail) && !string.IsNullOrEmpty(connectedEmail);
+        IdentityHint.Text = comparable
+            ? (string.Equals(codexEmail, connectedEmail, StringComparison.OrdinalIgnoreCase)
+                ? "浏览器授权的邮箱与本机 Codex 相同。" : "浏览器授权的邮箱与本机 Codex 不同。") + "切换网页账号后需重新授权。"
+            : "文字整理使用上次通过浏览器授权的账号。切换网页账号后需重新授权。";
         var a = _quota?.Primary;
         var b = _quota?.Secondary;
         GptRow.ToolTip = "本机 Codex 账户 · " + (a == null ? _quotaStatus :

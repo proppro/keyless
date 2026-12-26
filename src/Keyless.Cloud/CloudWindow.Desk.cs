@@ -26,7 +26,8 @@ public partial class CloudWindow
         AutomationProperties.SetName(ExpandBtn, title);
         ExpandBtn.ToolTip = title;
         double from = Composer.ActualHeight;
-        double to = expand ? Math.Max(180, DictatePane.ActualHeight - 48) : 96;
+        double to = DraftHeight(expand);
+        FitActivity();
         Composer.BeginAnimation(HeightProperty, null);
         Composer.Height = to;
         if (animate && !_prefs.ReduceMotion && _shell && IsVisible && from > 0 && SystemParameters.ClientAreaAnimation)
@@ -89,6 +90,26 @@ public partial class CloudWindow
     private void ShowStatistics() =>
         StatsPane.Refresh(_statistics.Load(DateOnly.FromDateTime(DateTime.Now)), _prefs.CollectStats);
 
+    private void TogglePreview(object sender, RoutedEventArgs e)
+    {
+        bool show = WritingPreview.Visibility != Visibility.Visible;
+        WritingPreview.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        CompactPreview.Content = show ? "收起示例" : "看示例";
+        if (show) WritingPreview.BringIntoView();
+    }
+
+    private void PreviewSample(object sender, RoutedEventArgs e) => UpdateWritingPreview();
+
+    private void UpdateWritingPreview()
+    {
+        if (InputSection.Visibility != Visibility.Visible) return;
+        string sample = PreviewList.IsChecked == true
+            ? "今天有两件事，第一，确认时间。第二，整理会议记录。"
+            : "嗯，先把听写界面的字号调大一点，并且。保留底部的切换。还有一个问题是麦克风的设置，明天再确认。";
+        SpokenExample.Text = sample;
+        WrittenExample.Text = AutomaticWriting.Apply(sample, _prefs);
+    }
+
     private void SyncDeskOptions()
     {
         PrepareOption.IsChecked = _prefs.PrepareInput;
@@ -110,5 +131,6 @@ public partial class CloudWindow
         CleanOption.IsChecked = _prefs.SimplifySpeech;
         GroupOption.IsChecked = _prefs.GroupLists;
         SplitOption.IsChecked = _prefs.SplitParagraphs;
+        UpdateWritingPreview();
     }
 }

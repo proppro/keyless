@@ -13,6 +13,8 @@ internal sealed partial class InputTarget
         private Task<int?>? _anchor;
         private string _streamed = "";
         private bool _paused, _hold;
+        internal bool HasPreview => _streamed.Length != 0;
+        internal string StreamStatus { get; private set; } = "输入框未提供可验证光标";
         private string _processName = "";
 
         private static bool IsTerminal(string process) => process.ToLowerInvariant() is
@@ -30,7 +32,8 @@ internal sealed partial class InputTarget
             if (_field is not { Kind: FieldKind.Editable, Id.Length: > 0 } || _foregroundHook == 0 ||
                 _focusHook == 0 || !Active()) return;
             _processName = ApplicationName(_window);
-            if (IsTerminal(_processName)) return;
+            if (IsTerminal(_processName)) { StreamStatus = "终端保护"; return; }
+            StreamStatus = "未收到中间结果";
             _hold = held;
             // Capture the caret independently of the network, without delaying audio.
             _anchor = AnchorAsync();
@@ -40,7 +43,20 @@ internal sealed partial class InputTarget
         {
             try
             {
-                return await Task.Run(() => Locate("", null)?.Offset).WaitAsync(TimeSpan.FromMilliseconds(600));
+                // Electron may expose the text provider a few frames after focus.
+                // Retry only the initial read, never re-anchor after a write.
+                for (int i = 0; i < 4 && Active(); i++)
+                {
+                    if (i > 0) await Task.Delay(55 * i);
+                    try
+                    {
+                        var offset = await Task.Run(() => Locate("", null)?.Offset).WaitAsync(TimeSpan.FromMilliseconds(1200));
+                        if (offset != null) return offset;
+                    }
+                    catch (Exception e) when (e is ElementNotAvailableException or COMException or InvalidOperationException) { }
+                }
+                StreamStatus = "输入框未提供可验证光标";
+                return null;
             }
             catch (Exception) { return null; }
         }
@@ -59,28 +75,54 @@ internal sealed partial class InputTarget
             var type = field.Current.ControlType;
             // Chromium exposes nested contenteditable (including ProseMirror)
             // as a Group even when the focused element is itself editable.
-            if (type != ControlType.Edit && type != ControlType.Document && type != ControlType.Group) return null;
+            if (type != ControlType.Edit && type != ControlType.Document && type != ControlType.Group &&
+                type != ControlType.Custom && type != ControlType.Pane) return null;
             if (field.TryGetCurrentPattern(ValuePattern.Pattern, out var value) && ((ValuePattern)value).Current.IsReadOnly)
                 return null;
-            if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
-            var tp = (TextPattern)pattern;
-            if (tp.SupportedTextSelection == SupportedTextSelection.None) return null;
+            // Some editors expose selection only through their document provider.
+            // Require an editable focused child and a range enclosed by that exact child.
+            bool inherited = !field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern);
+            if (inherited)
+            {
+                var parent = field;
+                for (int i = 0; i < 5; i++)
+                {
+                    parent = TreeWalker.RawViewWalker.GetParent(parent);
+                    if (parent == null || !BelongsToWindow(parent) || parent.Current.IsPassword) return null;
+                    if (parent.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) break;
+                }
+            }
+            if (pattern is not TextPattern tp) return null;
             var selection = tp.GetSelection();
             if (selection.Length != 1 || selection[0].CompareEndpoints(Start, selection[0], End) != 0 ||
                 selection[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute) is true) return null;
             var range = selection[0];
+            var boundary = tp.DocumentRange;
+            if (inherited)
+            {
+                boundary = tp.RangeFromChild(field);
+                if (boundary == null || range.CompareEndpoints(Start, boundary, Start) < 0 ||
+                    range.CompareEndpoints(End, boundary, End) > 0 ||
+                    range.GetAttributeValue(TextPattern.IsReadOnlyAttribute) is not false) return null;
+            }
             var before = range.Clone();
+            // Keep the origin relative to the provider to detect document changes.
             int position = -before.MoveEndpointByUnit(Start, TextUnit.Character, -32768);
             if (position >= 32768 || before.CompareEndpoints(Start, tp.DocumentRange, Start) != 0) return null;
             if (anchor is int origin)
             {
                 int units = position - origin;
+                if (inherited && units > 0 && !InBounds(range.Clone(), boundary, units)) return null;
                 if (units < 0 || units > previous.Length || (units == 0) != (previous.Length == 0)) return null;
                 if (units > 0 && (range.MoveEndpointByUnit(Start, TextUnit.Character, -units) != -units ||
-                    range.GetText(previous.Length + 1) != previous)) return null;
+                    range.GetText(previous.Length + 1) != previous)) { Trace("span mismatch"); return null; }
             }
             return Active() ? new(tp, range, position) : null;
         }
+
+        private static bool InBounds(TextPatternRange range, TextPatternRange boundary, int units) =>
+            range.MoveEndpointByUnit(Start, TextUnit.Character, -units) == -units &&
+            range.CompareEndpoints(Start, boundary, Start) >= 0;
 
         // Selection is a mutation. Always join it before returning, even on cancel.
         private async Task<bool> VerifyAsync(string next, CancellationToken token)
@@ -89,8 +131,13 @@ internal sealed partial class InputTarget
             var previous = _streamed;
             try
             {
-                var span = await Task.Run(() => Locate(previous, origin), token)
-                    .WaitAsync(TimeSpan.FromMilliseconds(700), token);
+                SpanAtCaret? span = null;
+                for (int i = 0; i < 3 && Active() && span == null; i++)
+                {
+                    if (i > 0) await Task.Delay(45, token);
+                    span = await Task.Run(() => Locate(previous, origin), token)
+                        .WaitAsync(TimeSpan.FromMilliseconds(850), token);
+                }
                 if (span == null || !Active()) return false;
                 if (previous.Length == 0 || next.StartsWith(previous, StringComparison.Ordinal)) return true;
                 return await Task.Run(async () =>
@@ -101,18 +148,22 @@ internal sealed partial class InputTarget
                         span.Range.GetText(previous.Length + 1) != previous || !Active() || token.IsCancellationRequested)
                         return false;
                     span.Range.Select();
-                    // Chromium acknowledges selection asynchronously. Poll its
-                    // state only, never repeat the select or send unverified input.
-                    for (int i = 0; i < 10 && Active(); i++)
+                    // Electron can acknowledge Select several hundred ms later. Poll
+                    // read-only metadata. Do not click, synthesize navigation, or
+                    // delete a guessed number of characters when this times out.
+                    long started = Environment.TickCount64;
+                    do
                     {
-                        if (i > 0) await Task.Delay(20, token);
+                        if (!Active() || token.IsCancellationRequested) return false;
                         var selected = span.Pattern.GetSelection();
                         if (selected.Length != 1) return false;
-                        if (selected[0].Compare(span.Range))
+                        if (selected[0].CompareEndpoints(Start, span.Range, Start) == 0 &&
+                            selected[0].CompareEndpoints(End, span.Range, End) == 0)
                             return selected[0].GetText(previous.Length + 1) == previous && Active();
                         if (selected[0].CompareEndpoints(Start, selected[0], End) != 0 ||
                             selected[0].CompareEndpoints(Start, span.Range, End) != 0) return false;
-                    }
+                        await Task.Delay(25, token);
+                    } while (Environment.TickCount64 - started < 1250);
                     return false;
                 }, token);
             }
@@ -129,14 +180,15 @@ internal sealed partial class InputTarget
                 !Active() || ModifiersHeld() && !RightCtrlOnly()) return;
             try
             {
-                if (!await VerifyAsync(text, token)) { _paused = true; return; }
+                if (!await VerifyAsync(text, token)) { StreamStatus = "无法核对光标或选区"; _paused = true; return; }
                 var delta = Delta(text);
                 bool clipboard = paste || DictationField.PrefersPaste(_processName) || !TextDelivery.CanType(delta);
                 var result = await SubmitAsync(delta, clipboard, !paste, token, Active, preview: true);
-                if (result == DeliveryResult.Inserted) _streamed = text;
+                if (result == DeliveryResult.Inserted) { _streamed = text; StreamStatus = "实时写入"; }
                 else
                 {
-                    _paused = true;
+                    StreamStatus = Movement == "clipboard unavailable" ? "剪贴板不可用" : "输入框暂不可写";
+                    _paused = result != DeliveryResult.ModifiersHeld && Movement != "clipboard unavailable";
                     if (result == DeliveryResult.Incomplete) _moved = true;
                 }
             }

@@ -16,12 +16,29 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
 
     // Request the same streaming model and configuration as dictation. Wait for
     // the server's first full response, without opening or sending microphone audio.
-    public Task VerifyAsync(CancellationToken token) => RunAsync(null, WritingStyle.Natural, _ => { }, token);
+    public Task VerifyAsync(CancellationToken token) => RunAsync(null, new Preferences(), WritingStyle.Natural, _ => { }, token);
 
     public Task<string> TranscribeAsync(IAsyncEnumerable<float[]> frames, Preferences prefs,
-        WritingStyle style, Action<string> preview, CancellationToken token) => RunAsync(frames, style, preview, token);
+        WritingStyle style, Action<string> preview, CancellationToken token) => RunAsync(frames, prefs, style, preview, token);
 
-    private async Task<string> RunAsync(IAsyncEnumerable<float[]>? frames, WritingStyle style,
+    internal static byte[] Configuration(Preferences prefs, WritingStyle style)
+    {
+        var request = new Dictionary<string, object>
+        {
+            ["model_name"] = "bigmodel", ["enable_punc"] = true, ["enable_itn"] = style != WritingStyle.Verbatim,
+            ["result_type"] = "full", ["show_utterances"] = true
+        };
+        var words = QwenRealtime.SharedHotwords(prefs, style).Keys.Take(100).Select(word => new { word }).ToArray();
+        if (words.Length > 0)
+            request["corpus"] = new { context = JsonSerializer.Serialize(new { hotwords = words }) };
+        return JsonSerializer.SerializeToUtf8Bytes(new {
+            user = new { uid = "keyless" },
+            audio = new { format = "pcm", codec = "raw", rate = 16000, bits = 16, channel = 1 },
+            request
+        });
+    }
+
+    private async Task<string> RunAsync(IAsyncEnumerable<float[]>? frames, Preferences prefs, WritingStyle style,
         Action<string> preview, CancellationToken token)
     {
         using var socket = new ClientWebSocket();
@@ -37,12 +54,7 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
         {
             stop.CancelAfter(TimeSpan.FromSeconds(9));
             await socket.ConnectAsync(Endpoint, transport, stop.Token);
-            var config = JsonSerializer.SerializeToUtf8Bytes(new {
-                user = new { uid = "keyless" },
-                audio = new { format = "pcm", codec = "raw", rate = 16000, bits = 16, channel = 1 },
-                request = new { model_name = "bigmodel", enable_punc = true, enable_itn = style != WritingStyle.Verbatim,
-                    result_type = "full", show_utterances = true }
-            });
+            var config = Configuration(prefs, style);
             await socket.SendAsync(Packet(0x10, config).AsMemory(), WebSocketMessageType.Binary, true, stop.Token);
             if (frames == null)
             {
@@ -165,27 +177,56 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
     }
 }
 
-public sealed class DoubaoEditor(string apiKey, string model, Action<long, long> usage) : IPlanText
+public sealed class DoubaoEditor(string apiKey, string model, Action<long, long> usage)
+    : CompletionEditor(apiKey, model, usage, false)
 {
     public const string DefaultModel = "doubao-seed-2-0-lite-260215";
-    private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+}
+
+public sealed class DeepSeekEditor(string apiKey, Action<long, long> usage)
+    : CompletionEditor(apiKey, DefaultModel, usage, true)
+{
+    public const string DefaultModel = "deepseek-flash";
+
+    public static async Task VerifyAsync(string key, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.deepseek.com/models");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        using var response = await Client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode) throw new PlanException($"DeepSeek 验证失败（{(int)response.StatusCode}）");
+        var models = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        if (!models.GetProperty("data").EnumerateArray().Any(m => m.GetProperty("id").GetString() == DefaultModel))
+            throw new PlanException("此账号尚未开通 " + DefaultModel);
+    }
+}
+
+public abstract class CompletionEditor : IPlanText
+{
+    private readonly string _key, _model;
+    private readonly bool _deepSeek;
+    private readonly Action<long, long> _usage;
+    private protected CompletionEditor(string apiKey, string model, Action<long, long> usage, bool deepSeek)
+        => (_key, _model, _usage, _deepSeek) = (apiKey, model, usage, deepSeek);
+
+    protected static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     public async Task<string> AskAsync(string instructions, string content, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://ark.cn-beijing.volces.com/api/v3/chat/completions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        request.Content = JsonContent.Create(new
-        {
-            model, reasoning_effort = "minimal",
-            messages = new[] { new { role = "system", content = instructions }, new { role = "user", content } }
-        });
+        string name = _deepSeek ? "DeepSeek" : "豆包";
+        using var request = new HttpRequestMessage(HttpMethod.Post, _deepSeek
+            ? "https://api.deepseek.com/chat/completions" : "https://ark.cn-beijing.volces.com/api/v3/chat/completions");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
+        var messages = new[] { new { role = "system", content = instructions }, new { role = "user", content } };
+        request.Content = _deepSeek
+            ? JsonContent.Create(new { model = _model, thinking = new { type = "disabled" }, temperature = 0.1, messages })
+            : JsonContent.Create(new { model = _model, reasoning_effort = "minimal", messages });
         using var response = await Client.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode) throw new PlanException($"豆包整理失败（{(int)response.StatusCode}），请检查方舟密钥与模型授权。");
+        if (!response.IsSuccessStatusCode) throw new PlanException($"{name} 整理失败（{(int)response.StatusCode}），请检查密钥与模型授权。");
         var data = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         if (data.TryGetProperty("usage", out var u))
-            usage(u.GetProperty("prompt_tokens").GetInt64(), u.GetProperty("completion_tokens").GetInt64());
+            _usage(u.GetProperty("prompt_tokens").GetInt64(), u.GetProperty("completion_tokens").GetInt64());
         var choice = data.GetProperty("choices")[0];
-        if (choice.GetProperty("finish_reason").GetString() != "stop") throw new PlanException("豆包返回不完整，已保留原稿。");
+        if (choice.GetProperty("finish_reason").GetString() != "stop") throw new PlanException(name + " 返回不完整，已保留原稿。");
         var text = choice.GetProperty("message").GetProperty("content").GetString();
-        return !string.IsNullOrWhiteSpace(text) ? text : throw new PlanException("豆包未返回文字。");
+        return !string.IsNullOrWhiteSpace(text) ? text : throw new PlanException(name + " 未返回文字。");
     }
 }

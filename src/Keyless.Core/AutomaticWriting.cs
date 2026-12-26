@@ -32,10 +32,15 @@ public static partial class AutomaticWriting
     {
         if (prefs.Mode == DictationMode.Original || input.Length is 0 or > 16000) return input;
         string text = input.Trim();
-        // Preserve code, URLs, quoted passages and existing paragraphs.
-        if (text.AsSpan().ContainsAny('\r', '\n') || text.Contains("```")) return text;
-        if (text.AsSpan().ContainsAny("`“”「」\"") || text.Contains("://"))
-            return prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
+        // Repair only the prose between protected literals. Keep the original line
+        // endings of an existing list, quote or document.
+        if (text.Contains("```")) return text;
+        bool lines = text.AsSpan().ContainsAny('\r', '\n');
+        if (lines || text.AsSpan().ContainsAny("`“”「」\"") || text.Contains("://"))
+        {
+            if (prefs.SimplifySpeech) text = RepairProse(text);
+            return !lines && prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
+        }
         if (prefs.SimplifySpeech)
         {
             var clean = text.AsSpan().ContainsAny('嗯', '呃') ? Hesitation().Replace(text, "$1") : text;
@@ -64,11 +69,27 @@ public static partial class AutomaticWriting
         return prefs.SplitParagraphs ? Paragraphs(text, prefs) : text;
     }
 
+    private static string RepairProse(string text)
+    {
+        var builder = new StringBuilder(text.Length);
+        int offset = 0;
+        foreach (Match match in Literal().Matches(text))
+        {
+            builder.Append(DictationPunctuation.Repair(text[offset..match.Index]));
+            builder.Append(match.Value);
+            offset = match.Index + match.Length;
+        }
+        return builder.Append(DictationPunctuation.Repair(text[offset..])).ToString();
+    }
+
     [GeneratedRegex(@"https?://[^\s，。；！？]+|\x60[^\x60]*\x60|“[^”]*”|「[^」]*」|""[^""]*""")]
     private static partial Regex Literal();
 
-    [GeneratedRegex(@"还有(?:一个|就是|一点|个问题)|另外(?:一个|就是|一点|我|请|需要)?|然后(?:就是|我们|请|你|我|再|可以|需要)|接下来|最后(?:我|请|再|是)|关于(?:这个|那个)|除此之外|第二(?:点|个问题)|第三(?:点|个问题)|但是(?:现在|我|这个)|我还(?:希望|发现|想)|图[一二三四五六七八九十1-9](?:呢|是|就是|要|里面|我|中)")]
+    [GeneratedRegex(@"还有(?:一个|就是|一点|个问题)|另外(?:一个|就是|一点|我|请|需要)?|然后(?:就是|我们|请|你|我|再|可以|需要)|接下来|最后(?:我|请|再|是)|关于(?:这个|那个)|除此之外|第二(?:点|个问题)|第三(?:点|个问题)|再说(?:一下|说)|另一个问题|关于(?:语音|设置|模型)|我还(?:希望|发现|想)|图[一二三四五六七八九十1-9](?:呢|是|就是|要|里面|我|中)")]
     private static partial Regex Transition();
+
+    [GeneratedRegex(@"(?:并且|但是|所以|如果|因为|虽然|或者|以及|而且|就是|为了|假如|还是|关于|是否|只要|即使|需要|希望|我觉得|我感觉|我想|想要|比如说|例如)[，,。\s]*$")]
+    private static partial Regex Hanging();
 
     private static string Paragraphs(string text, Preferences prefs)
     {
@@ -87,7 +108,9 @@ public static partial class AutomaticWriting
                 bool topic = topics.Contains(i);
                 bool end = masked[i - 1] is '。' or '！' or '？' or '!' or '?' or '；' or ';';
                 bool comma = masked[i - 1] is '，' or ',' && !char.IsDigit(masked[i]);
-                if (!topic && !end && !comma) continue;
+                if (!topic && !end) continue;
+                if (topic && !end && Hanging().IsMatch(masked.AsSpan(Math.Max(start, i - 10), Math.Min(10, i - start)))) continue;
+                if (topic && !end && !comma && masked[i - 1] is '的' or '和' or '在' or '是') continue;
                 int score = (topic ? 38 : end ? 28 : 0) - Math.Abs(i - start - target);
                 if (score > best) { best = score; cut = i; }
                 if (i - start > target + 30) break;

@@ -29,6 +29,7 @@ public partial class CloudWindow
         internal bool SlowDevice { get; set; }
         internal bool Editing { get; set; }
         internal string? Pending;
+        internal bool Live;
         internal Task Writing { get; set; } = Task.CompletedTask;
         internal TextBoxStream? Local { get; set; }
         internal string? Fault { get; set; }
@@ -147,7 +148,8 @@ public partial class CloudWindow
     {
         Notify("");
         ModeList.IsOpen = false;
-        TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
+        SetPool(false, false);
+        Routes.IsEnabled = TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
         _hotkeys?.SetCancel(true);
         _timer.Start();
         if (run.Trial)
@@ -155,6 +157,7 @@ public partial class CloudWindow
             _overlay?.Dismiss();
             ShortcutHint.Visibility = Visibility.Hidden;
             DraftHint.Visibility = Visibility.Collapsed;
+            HomeTitle.Text = "正在听…";
             TrialStatus.Text = "正在准备麦克风…";
             TrialTime.Text = "00:00";
             TrialMeter.Configure(CapsuleStyle.Porcelain01, _prefs.Theme == AppTheme.Dark ? CapsuleColor.Black : CapsuleColor.White);
@@ -228,14 +231,14 @@ public partial class CloudWindow
         }
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
-        if (run.Stopped.IsRunning) return;
         // Coalesce snapshots while a slow accessibility provider is busy.
         if (run.Writing.IsCompleted && Interlocked.Exchange(ref run.Pending, null) is { } snapshot)
         {
-            if (run.Local != null) run.Local.Update(snapshot);
+            if (run.Local != null) run.Live |= run.Local.Update(snapshot);
             else if (run.Target != null)
                 run.Writing = run.Target.PreviewAsync(snapshot, _prefs.UsePaste, run.Cancel.Token);
         }
+        if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
         var elapsed = run.Clock.Elapsed;
         if ((int)elapsed.TotalSeconds != run.DisplaySecond)
@@ -368,10 +371,13 @@ public partial class CloudWindow
             var context = AppContextInfo.For(process);
             bool adaptive = external && !command && _vocabulary.Enabled && _prefs.Mode != DictationMode.Original;
             bool correctNames = !command && _prefs.Mode != DictationMode.Original;
+            bool approved = api is not DoubaoSpeech || _providers.SeedHotwords;
             var speechOptions = new Preferences
             {
-                SharedNames = _prefs.SharedNames,
-                SessionWeights = correctNames ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
+                TechnicalTerms = _prefs.TechnicalTerms,
+                Language = _prefs.Language,
+                SharedNames = approved ? _prefs.SharedNames : [],
+                SessionWeights = correctNames && approved ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             bool stream = !command && (session.Local != null || target != null && _prefs.InsertAtCursor);
@@ -383,7 +389,7 @@ public partial class CloudWindow
             }
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
                 speechOptions, style, Preview, token), token);
-            Interlocked.Exchange(ref session.Pending, null);
+            var pending = Interlocked.Exchange(ref session.Pending, null);
             await session.Writing;
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
@@ -406,19 +412,27 @@ public partial class CloudWindow
             }
             var draft = _prefs.Mode == DictationMode.Original ? raw :
                 editorAI?.Memory.Apply(names.Text, scene, options, writer) ?? options.FinalizeDictation(writer, names.Text, scene);
+            // A final snapshot can arrive between the last 40 ms tick and end of audio.
+            bool live = session.Live || target?.HasPreview == true;
+            if (pending != null && session.Local != null) session.Local.Update(pending);
             var local = AutomaticWriting.Apply(draft, _prefs);
             string text = selected ?? local;
-            bool structured = _prefs.Mode == DictationMode.Structured && _prefs.SplitParagraphs;
+            bool structured = _prefs.SplitParagraphs && (_prefs.Mode == DictationMode.Structured ||
+                _prefs.Mode == DictationMode.Smart && (local.Length >= 78 || local.Contains('\n')));
+            bool onlineApplied = false;
             string? alert = null;
-            bool edit = editorAI != null && !command && _prefs.Mode != DictationMode.Original && !local.Contains('\n') &&
+            bool edit = editorAI != null && !command && _prefs.Mode != DictationMode.Original &&
                 PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
+            if (stream && edit && target is { Moved: false } && pending != null && !target.HasPreview &&
+                session.Stopped.Elapsed < TimeSpan.FromSeconds(3))
+                await target.PreviewAsync(pending, _prefs.UsePaste, token);
             var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
             if (editorAI != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
             {
                 session.Editing = true;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(command ? TimeSpan.FromSeconds(40) :
-                    TimeSpan.FromMilliseconds(Math.Min(5000, remaining.TotalMilliseconds)));
+                    TimeSpan.FromMilliseconds(Math.Min(structured ? 7800 : 5000, remaining.TotalMilliseconds)));
                 try
                 {
                     var action = command ? EditTask.Command : structured ? EditTask.Format : EditTask.Correct;
@@ -426,9 +440,17 @@ public partial class CloudWindow
                     string result = (await editorAI.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null,
                         adaptive && _seedEditor == null ? context.Preference : "", spellings, _seedEditor == null ? names.Review : null)).Trim();
                     deadline.Token.ThrowIfCancellationRequested();
-                    if (command) text = result;
+                    if (command) { text = result; onlineApplied = true; }
                     else if (names.Accept(local, result, structured, spellings))
-                        text = AutomaticWriting.Apply(editorAI.Memory.Ending(result, scene, _prefs), _prefs);
+                    {
+                        var formatted = AutomaticWriting.Apply(editorAI.Memory.Ending(result, scene, _prefs), _prefs);
+                        if (!local.Contains('\n') || formatted.Contains('\n'))
+                        {
+                            text = formatted;
+                            onlineApplied = true;
+                        }
+                        else alert = "已保留原有分段";
+                    }
                     else alert = "改动较大，已采用本地整理";
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
@@ -441,6 +463,17 @@ public partial class CloudWindow
             if (_exiting) return;
 
             int count = command || !_prefs.CollectStats ? 0 : DictationStats.CountCharacters(text);
+            if (_prefs.CollectStats)
+            {
+                var mode = command ? "指令" : _prefs.Mode == DictationMode.Original ? "原文"
+                    : onlineApplied ? EditorName : alert != null ? "本地回退" : "基础排版";
+                var status = live ? "实时写入" : !stream ? "预览" : "结束写入";
+                LastRun.Text = $"上次  {DictationStats.CountCharacters(text)} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
+                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {status}" +
+                    (!live && stream && target != null ? "  ·  " + target.StreamStatus : "") +
+                    (alert == null ? "" : "  ·  " + alert);
+                LastRun.Visibility = Visibility.Visible;
+            }
             // In-app editable TextBox (e.g. 对话训练 ChatInput / 词库记忆 / Editor) writes directly at the caret
             if (inAppTarget != null)
             {
@@ -467,6 +500,7 @@ public partial class CloudWindow
                 : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
             target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
+            if (_prefs.CollectStats && external && delivery != DeliveryResult.Inserted) LastRun.Text = $"上次  {count} 字   ·   已留在文稿";
             if (delivery == DeliveryResult.Inserted)
             {
                 characters = count;

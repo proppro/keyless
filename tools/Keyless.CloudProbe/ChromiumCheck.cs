@@ -71,23 +71,37 @@ internal static class ChromiumCheck
             """);
         var info = new ProcessStartInfo(edge) { UseShellExecute = false };
         foreach (string argument in new[] { "--no-first-run", "--no-default-browser-check", "--disable-sync",
-            "--disable-background-networking", $"--user-data-dir={profile}", $"--app={new Uri(path).AbsoluteUri}" })
+            "--disable-default-apps", "--disable-background-networking", $"--user-data-dir={profile}", $"--app={new Uri(path).AbsoluteUri}" })
             info.ArgumentList.Add(argument);
         using var browser = Process.Start(info)!;
-        string State()
+        nint recipient = 0;
+        string State(bool checkForeground = true)
         {
-            var hwnd = InputTarget.GetForegroundWindow();
+            var hwnd = checkForeground ? InputTarget.GetForegroundWindow() : recipient;
             GetWindowThreadProcessId(hwnd, out uint owner);
             if (owner != browser.Id) return "unfocused";
             var title = new StringBuilder(200);
             GetWindowText(hwnd, title, title.Capacity);
             string text = title.ToString();
-            return text.StartsWith(key + " ", StringComparison.Ordinal) ?
-                text[(key.Length + 1)..].Split(' ')[0] : "unready";
+            if (!text.StartsWith(key + " ", StringComparison.Ordinal)) return "unready";
+            if (recipient == 0) recipient = hwnd;
+            if (hwnd != recipient) return "unfocused";
+            return text[(key.Length + 1)..].Split(' ')[0];
         }
         try
         {
-            for (int i = 0; i < 160 && State() != "ready"; i++) await Task.Delay(100);
+            // Only focus the just-created, unique test page. Some Windows builds
+            // launch subsequent --app windows behind the shell.
+            for (int i = 0, ready = 0; i < 160 && ready < 6; i++)
+            {
+                await Task.Delay(100);
+                if (State() == "ready") { ready++; continue; }
+                ready = 0;
+                browser.Refresh();
+                if (i % 10 == 5 && browser.MainWindowHandle != 0 &&
+                    browser.MainWindowTitle.StartsWith(key + " ", StringComparison.Ordinal))
+                    SetForegroundWindow(browser.MainWindowHandle);
+            }
             await Task.Delay(350);
             Require(State() == "ready", $"No keys pressed: isolated browser not ready ({State()})");
             bool switching = editor == Editor.Switch;
@@ -101,10 +115,12 @@ internal static class ChromiumCheck
                 await job.WaitAsync(TimeSpan.FromSeconds(8));
                 Require(live == "partial", $"Missing Chromium {editor} preview ({live}). {status()}");
             }
+            // Once all input has stopped, observe only the original HWND and unique
+            // title token. A later focus change must not cause another input attempt.
             string expected = switching ? "moved" : "accepted";
-            for (int i = 0; i < 60 && (!finished() || State() != expected); i++) await Task.Delay(100);
+            for (int i = 0; i < 60 && (!finished() || State(false) != expected); i++) await Task.Delay(100);
             await Task.Delay(250);
-            Require(finished() && State() == expected, $"Chromium {editor} failed ({State()}). {status()}");
+            Require(finished() && State(false) == expected, $"Chromium {editor} failed ({State(false)}). {status()}");
             Console.WriteLine($"Chromium {editor} passed: {expected}.");
         }
         finally
@@ -117,6 +133,7 @@ internal static class ChromiumCheck
         }
     }
 
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(nint hwnd, StringBuilder text, int size);
     [DllImport("user32.dll")]

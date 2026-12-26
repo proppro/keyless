@@ -6,9 +6,9 @@
     <GradientStop Color="#12141B" Offset="0"/>
     <GradientStop Color="#0E1016" Offset="1"/>
   </LinearGradientBrush>
-  <SolidColorBrush x:Key="BgSolidBrush" Color="#121213"/>
-  <SolidColorBrush x:Key="SurfaceBrush" Color="#27282A"/>
-  <SolidColorBrush x:Key="CardBrush" Color="#1B1B1D"/>
+  <SolidColorBrush x:Key="BgSolidBrush" Color="#17191F"/>
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#242830"/>
+  <SolidColorBrush x:Key="CardBrush" Color="#1D2027"/>
   <SolidColorBrush x:Key="CardHoverBrush" Color="#272729"/>
   <SolidColorBrush x:Key="DockBrush" Color="#E81C1F2A"/>
   <SolidColorBrush x:Key="WellBrush" Color="#353538"/>
@@ -71,7 +71,9 @@
   <SolidColorBrush x:Key="NavIconBrush" Color="#A6A6AA"/>
   <SolidColorBrush x:Key="ShadeBrush" Color="#87000000"/>
   <SolidColorBrush x:Key="SettingSurface" Color="#171719"/>
-  <SolidColorBrush x:Key="AccentBrush" Color="#EA9565"/>
-  <SolidColorBrush x:Key="MeterBrush" Color="#EA9565"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#89B8FF"/>
+  <SolidColorBrush x:Key="MeterBrush" Color="#89B8FF"/>
   <SolidColorBrush x:Key="SecondaryTrackBrush" Color="#84B6A1"/>
+  <SolidColorBrush x:Key="SelectedWash" Color="#243956"/>
+  <SolidColorBrush x:Key="SelectedInk" Color="#AFD1FF"/>
 </ResourceDictionary>

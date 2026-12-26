@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
+using System.Windows.Automation;
+using Keyless.Core;
 
 namespace Keyless.App;
 
@@ -20,8 +22,8 @@ public partial class CloudWindow
             return;
         }
         bool personal = sender == PersonalSwitch;
-        if (InSettings) HideSettings();
         if (personal != Personal) SelectPage(personal ? "Personal" : _workspacePage);
+        else if (InSettings) HideSettings();
         else SyncSpaceSelection();
     }
 
@@ -40,8 +42,7 @@ public partial class CloudWindow
     private void OpenCollection(object sender, RoutedEventArgs e)
     {
         if (Busy || sender is not Button { Tag: string tab }) return;
-        SelectPage("Lexicon");
-        SetLexiconSub(tab);
+        SelectPage("Lexicon", tab);
     }
 
     private void ShowSpace(bool personal)
@@ -108,9 +109,75 @@ public partial class CloudWindow
         label.BeginAnimation(OpacityProperty, fade);
     }
 
+    private DateOnly _chosenDay;
+    private DictationStats? _calendar;
+
+    private void BrowseMonth(object sender, RoutedEventArgs e)
+    {
+        int shift = Convert.ToInt32(((Button)sender).Tag);
+        var today = _calendar?.Today ?? DateOnly.FromDateTime(DateTime.Now);
+        var day = shift == 0 ? today : _chosenDay.AddMonths(shift);
+        _chosenDay = day > today ? today : day < today.AddDays(-364) ? today.AddDays(-364) : day;
+        DrawMonth();
+    }
+
+    private void DrawMonth()
+    {
+        var today = _calendar?.Today ?? DateOnly.FromDateTime(DateTime.Now);
+        var start = _chosenDay.AddDays(1 - _chosenDay.Day);
+        var offset = ((int)start.DayOfWeek + 6) % 7;
+        MonthTitle.Text = start.ToString("yyyy 年 M 月");
+        NextMonth.IsEnabled = start.AddMonths(1) <= today;
+        PrevMonth.IsEnabled = start > today.AddDays(-364);
+        MonthGrid.Children.Clear();
+        for (int i = 0; i < 42; i++)
+        {
+            var day = start.AddDays(i - offset);
+            if (day.Month != start.Month) { MonthGrid.Children.Add(new Border()); continue; }
+            bool selected = day == _chosenDay;
+            var data = _calendar?[day] ?? default;
+            var face = new Grid { Width = 29, Height = 31 };
+            var disk = new Border { CornerRadius = new CornerRadius(14), Height = 27, Width = 27, VerticalAlignment = VerticalAlignment.Top };
+            if (selected) disk.SetResourceReference(BackgroundProperty, "PrimaryBrush");
+            var date = new TextBlock { Text = day.Day.ToString(), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            date.SetResourceReference(ForegroundProperty, selected ? "PrimaryFgBrush" : "InkBrush");
+            disk.Child = date;
+            face.Children.Add(disk);
+            if (data.Sessions > 0)
+            {
+                var mark = new Border { Height = 4, Width = 4, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom };
+                mark.SetResourceReference(BackgroundProperty, "MeterBrush");
+                face.Children.Add(mark);
+            }
+            var button = new Button
+            {
+                Tag = day, Content = face, Style = (Style)FindResource("Plain"), Height = 33, Padding = new Thickness(0),
+                IsEnabled = day <= today && day >= today.AddDays(-364)
+            };
+            AutomationProperties.SetName(button, $"{day:M月d日} {data.Characters:N0} 字");
+            button.Click += (_, _) =>
+            {
+                _chosenDay = day;
+                DrawMonth();
+                MonthGrid.Children.OfType<Button>().First(b => Equals(b.Tag, day)).Focus();
+            };
+            MonthGrid.Children.Add(button);
+        }
+        var details = _calendar?[_chosenDay] ?? default;
+        DayTitle.Text = (_chosenDay == today ? "今天" : _chosenDay.ToString("M 月 d 日")) + "的听写";
+        DayWords.Text = _calendar == null ? "—" : $"{details.Characters:N0} 字";
+        var time = TimeSpan.FromMilliseconds(details.Milliseconds);
+        string duration = time.TotalMinutes < 1 ? $"{time.TotalSeconds:0} 秒" : $"{time.TotalMinutes:0.#} 分钟";
+        DayDetails.Text = _calendar == null ? "统计暂不可用" : details.Sessions == 0 ? "当天没有记录" : $"{details.Sessions} 次  ·  {duration}";
+    }
+
     private void RefreshPersonalSummary()
     {
         var data = _statistics.Load(DateOnly.FromDateTime(DateTime.Now));
+        _calendar = data;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (_chosenDay < today.AddDays(-364) || _chosenDay > today) _chosenDay = today;
+        DrawMonth();
         var total = data?.Total(30);
         PersonalWords.Text = total?.Characters.ToString("N0") ?? "—";
         PersonalSessions.Text = total?.Sessions.ToString("N0") ?? "—";

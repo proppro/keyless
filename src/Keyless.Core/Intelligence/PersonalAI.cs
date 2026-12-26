@@ -200,8 +200,8 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
             throw new PlanException("请检查文字长度，或移除可能的敏感信息。");
         string instruction = task switch
         {
-            EditTask.Correct => "只纠正明显错字、口吃重复和标点。保留原句语气、事实与顺序，不总结、不分段、不添加解释。拿不准就保留原文。",
-            EditTask.Format => "按原意合理分段，段落间空一行。按原有主题分组，不增删要点，不添加标题或序号，不改动现有编号。短句原样保留，保持用户语气。",
+            EditTask.Correct => "只纠正明显错字、口吃重复和标点。停顿不等于句号，连词和下文连写，疑问用问号。保留原句语气、事实与顺序，不总结、不分段、不添加解释。拿不准就保留原文。",
+            EditTask.Format => "校正语音误断句、错字和口吃。不要把停顿直接当作句号，连接词、条件和因果从句要和下文连贯，真正的提问用问号。一个话题一段，切换话题时空一行，不按字数断句。保留清单、编号、否定、数值、专名和语气，不增删要点、标题或解释。",
             EditTask.Summary => "提炼要点并按需分行，保留关键事实和待办，不添加原文没有的内容。",
             EditTask.Translate => "把原文翻译成自然的英文，保留专名和代码。",
             EditTask.Prompt => "整理成适合交给 Codex 的清晰任务说明，列出目标、要求与已知限制，不虚构需求。",

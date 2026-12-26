@@ -12,7 +12,6 @@ public partial class CloudWindow
     private TeachingSession? _localCoach;
     private CancellationTokenSource? _chatBusy;
     private PersonalNote? _editingNote;
-    private bool _chatInitialized;
 
     private void InitLexicon()
     {
@@ -23,17 +22,22 @@ public partial class CloudWindow
 
     private void EnsureChatGreeting()
     {
-        if (_chatInitialized) return;
-        _chatInitialized = true;
-        ChatMessages.Children.Clear();
-        AddChatBubble(_ai != null
-            ? "聊聊你的常用项目、专名或风格习惯，确认后生效。"
-            : "聊聊常用词或标点习惯，试试输入「把吉米妮写成 Gemini」。", false);
+        MemoryHint.Text = _ai != null
+            ? "发送后由 ChatGPT 整理，确认后才会加入记忆。"
+            : "词汇和标点习惯可以在本机学习，确认后才会保存。";
+    }
+
+    private void UseSample(object sender, RoutedEventArgs e)
+    {
+        if (Busy || ChatInput.IsReadOnly || sender is not Button { Tag: string sample }) return;
+        ChatInput.SelectedText = sample;
+        ChatInput.CaretIndex = ChatInput.SelectionStart + ChatInput.SelectionLength;
+        ChatInput.Focus();
     }
 
     internal void OpenLexiconFromEdit(string before, string after)
     {
-        SelectPage("Lexicon");
+        SelectPage("Lexicon", "Chat");
         SetLexiconSub("Chat");
         if (_ai != null)
         {
@@ -52,12 +56,13 @@ public partial class CloudWindow
     {
         bool book = sub == "Book";
         LibraryTitle.Text = book ? "词典" : "记忆";
+        if (_activePage == "Lexicon" && !InSettings) LocationLabel.Text = LibraryTitle.Text;
         LexChatView.Visibility = book ? Visibility.Collapsed : Visibility.Visible;
         LexBookView.Visibility = book ? Visibility.Visible : Visibility.Collapsed;
         MemoryEditBar.Visibility = Visibility.Collapsed;
         SyncNavRadios();
         if (book) RefreshLexiconList();
-        else ChatInput.Focus();
+        else { EnsureChatGreeting(); ChatInput.Focus(); }
     }
 
     private void SyncLexiconStyleChips()
@@ -161,7 +166,7 @@ public partial class CloudWindow
             CornerRadius = mine ? new CornerRadius(16, 16, 4, 16) : new CornerRadius(16, 16, 16, 4),
             Padding = new Thickness(14, 9, 14, 9),
             Margin = new Thickness(0, 0, 0, 10),
-            MaxWidth = 345,
+            MaxWidth = 455,
             Child = new TextBox
             {
                 Style = null,
@@ -175,6 +180,7 @@ public partial class CloudWindow
                 Text = text
             }
         };
+        MemoryIntro.Visibility = Visibility.Collapsed;
         ChatMessages.Children.Add(bubble);
         while (ChatMessages.Children.Count > 80) ChatMessages.Children.RemoveAt(0);
         ChatScroll.ScrollToEnd();
@@ -334,6 +340,7 @@ public partial class CloudWindow
             Notify(PlanException.Explain(ex));
             ChatInput.Text = input;
             if (ChatMessages.Children.Count > 0) ChatMessages.Children.RemoveAt(ChatMessages.Children.Count - 1);
+            if (ChatMessages.Children.Count == 0) MemoryIntro.Visibility = Visibility.Visible;
         }
         finally
         {
@@ -389,6 +396,8 @@ public partial class CloudWindow
             _ = new Writing(nextWords);
             if (SavePreferences(_prefs.WithWords(nextWords)) is { } err) { Notify(err); return; }
             _localCoach = new TeachingSession(_prefs, SavePreferences);
+            BookQuery.Clear();
+            AllWords.IsChecked = true;
             HeardInput.Clear();
             WrittenInput.Clear();
             RefreshLexiconList();
@@ -413,21 +422,9 @@ public partial class CloudWindow
         // Drop outdated rows even when hidden (e.g. on account switch).
         _renderedBook = null;
         LexiconList.Children.Clear();
+        NoWords.Visibility = Visibility.Collapsed;
         if (_activePage != "Lexicon" || LexBookView.Visibility != Visibility.Visible) return;
         _renderedBook = book;
-        if (words.Length == 0 && notes.Length == 0 && _vocabulary.Entries.Length == 0)
-        {
-            LexiconList.Children.Add(new TextBlock
-            {
-                Text = "在上方添加词条，或在「对话训练」中教我常用词与习惯。",
-                Foreground = (Brush)FindResource("MutedBrush"),
-                FontSize = (double)FindResource("UiLabelSize"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 44, 0, 0)
-            });
-            return;
-        }
-
         foreach (var group in _vocabulary.Groups())
         {
             var row = CreateLexiconRow(group.Label, group.Title, null, null, () =>
@@ -477,6 +474,7 @@ public partial class CloudWindow
                     catch { Notify("删除失败"); }
                 }));
         }
+        ApplyBookFilter();
     }
 
     private void ToggleHotword(string written)
@@ -491,67 +489,77 @@ public partial class CloudWindow
         Notify(currently ? $"已取消「{written}」千问热词" : $"已将「{written}」设为千问热词");
     }
 
+    private record RowInfo(string Content, bool Hot, bool Note);
+
+    private void FilterBook(object sender, RoutedEventArgs e)
+    {
+        if (LexiconList == null) return;
+        ApplyBookFilter();
+        BookScroll.ScrollToTop();
+    }
+
+    private void ApplyBookFilter()
+    {
+        string query = BookQuery.Text.Trim();
+        BookHint.Visibility = query.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+        bool found = false;
+        foreach (Border row in LexiconList.Children)
+        {
+            var info = (RowInfo)row.Tag;
+            bool match = info.Content.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && (HotOnly.IsChecked != true || info.Hot) && (NotesOnly.IsChecked != true || info.Note);
+            row.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+            found |= match;
+        }
+        NoWords.Text = LexiconList.Children.Count == 0 ? "添加一组误听词和标准写法，下一次听写就会自动替换。" : "没有匹配的词条";
+        NoWords.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private Border CreateLexiconRow(string tag, string mainText, (string label, bool active, Action click)? extraAction, Action? onEdit, Action onDelete)
     {
-        var dock = new DockPanel { LastChildFill = true };
-        var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(rightPanel, Dock.Right);
-
-        if (extraAction is var (label, active, click))
+        var row = new DockPanel();
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(tools, Dock.Right);
+        row.Children.Add(tools);
+        void ActionButton(string title, Action action, bool selected = false)
         {
-            var hotBtn = new Button
+            var button = new Button
             {
-                Content = label,
-                Height = 24,
-                Padding = new Thickness(9, 0, 9, 0),
-                FontSize = 11,
-                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
-                Background = (Brush)FindResource(active ? "OkSoftBrush" : "CardBrush"),
-                Foreground = (Brush)FindResource(active ? "OkBrush" : "MutedBrush"),
-                Margin = new Thickness(0, 0, 4, 0)
+                Content = title, Style = (Style)FindResource(selected ? "AuraChip" : "Plain"), Height = 28,
+                Padding = new Thickness(10, 0, 10, 0), FontSize = 13,
+                Foreground = (Brush)FindResource(selected ? "AccentBrush" : "Ink2Brush")
             };
-            hotBtn.Click += (_, _) => click();
-            rightPanel.Children.Add(hotBtn);
+            System.Windows.Automation.AutomationProperties.SetName(button, $"{title} {mainText}");
+            button.Click += (_, _) => action();
+            tools.Children.Add(button);
         }
-        if (onEdit != null)
+        if (extraAction is var (_, active, click)) ActionButton(active ? "已设热词" : "设为热词", click, active);
+        if (onEdit != null) ActionButton("编辑", onEdit);
+        ActionButton("删除", onDelete);
+        row.Children.Add(new TextBlock
         {
-            var editBtn = new Button { Content = "编辑", Height = 24, Padding = new Thickness(6, 0, 6, 0), FontSize = 11.5 };
-            editBtn.Click += (_, _) => onEdit();
-            rightPanel.Children.Add(editBtn);
+            Text = tag, FontSize = 13, Width = 88, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = (Brush)FindResource("MutedBrush"), ToolTip = tag
+        });
+        var body = new TextBlock
+        {
+            FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0),
+            Foreground = (Brush)FindResource("InkBrush")
+        };
+        int split = mainText.IndexOf(" → ", StringComparison.Ordinal);
+        if (split > 0 && onEdit is null)
+        {
+            body.Inlines.Add(new System.Windows.Documents.Run(mainText[..split]) { Foreground = (Brush)FindResource("Ink2Brush") });
+            body.Inlines.Add(new System.Windows.Documents.Run("   →   ") { Foreground = (Brush)FindResource("MutedBrush") });
+            body.Inlines.Add(new System.Windows.Documents.Run(mainText[(split + 3)..]) { FontWeight = FontWeights.SemiBold });
         }
-        var delBtn = new Button { Content = "×", Width = 24, Height = 24, Padding = new Thickness(0), FontSize = 14, ToolTip = "删除" };
-        delBtn.Click += (_, _) => onDelete();
-        rightPanel.Children.Add(delBtn);
-        dock.Children.Add(rightPanel);
-
-        var leftPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        leftPanel.Children.Add(new Border
-        {
-            Background = (Brush)FindResource("CardBrush"),
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(0, 0, 8, 0),
-            Child = new TextBlock { Text = tag, FontSize = 10.5, Foreground = (Brush)FindResource("MutedBrush") }
-        });
-        leftPanel.Children.Add(new TextBlock
-        {
-            Text = mainText,
-            FontSize = (double)FindResource("UiEditorSize"),
-            Foreground = (Brush)FindResource("InkBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 230,
-            ToolTip = mainText
-        });
-        dock.Children.Add(leftPanel);
-
+        else body.Text = mainText;
+        row.Children.Add(body);
         return new Border
         {
-            Background = Brushes.Transparent,
-            BorderBrush = (Brush)FindResource("BorderBrush"),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(4, 10, 2, 10),
-            Child = dock
+            Tag = new RowInfo(mainText, extraAction?.active == true, onEdit != null),
+            Background = Brushes.Transparent, BorderBrush = (Brush)FindResource("BorderBrush"),
+            BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(12, 11, 4, 11), Child = row
         };
     }
 

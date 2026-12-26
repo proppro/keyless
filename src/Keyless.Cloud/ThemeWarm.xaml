@@ -16,7 +16,7 @@
   <SolidColorBrush x:Key="InkBrush" Color="#22211D"/>
   <SolidColorBrush x:Key="Ink2Brush" Color="#49483F"/>
   <SolidColorBrush x:Key="MutedBrush" Color="#736F65"/>
-  <SolidColorBrush x:Key="PrimaryBrush" Color="#23221E"/>
+  <SolidColorBrush x:Key="PrimaryBrush" Color="#944529"/>
   <SolidColorBrush x:Key="NavIconBrush" Color="#737165"/>
   <SolidColorBrush x:Key="SettingSurface" Color="#FCFBF6"/>
   <SolidColorBrush x:Key="AccentBrush" Color="#BF5E38"/>
@@ -26,4 +26,6 @@
     <GradientStop Color="#E9E6DB" Offset="0"/>
     <GradientStop Color="#F8F6F0" Offset="1"/>
   </RadialGradientBrush>
+  <SolidColorBrush x:Key="SelectedWash" Color="#F6E7D8"/>
+  <SolidColorBrush x:Key="SelectedInk" Color="#954525"/>
 </ResourceDictionary>

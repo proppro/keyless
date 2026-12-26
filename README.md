@@ -12,10 +12,10 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 ![Native .NET 10 WPF](https://img.shields.io/badge/Native-.NET%2010%20%2F%20WPF-27272A?style=flat-square)
-![Release v0.1.21](https://img.shields.io/badge/Release-v0.1.21-18181B?style=flat-square)
+![Release v0.1.22](https://img.shields.io/badge/Release-v0.1.22-18181B?style=flat-square)
 
 <p>
-  <a href="https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip"><strong>Download v0.1.21 (Windows x64)</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/download/v0.1.22/Keyless.v0.1.22.zip"><strong>Download v0.1.22 (Windows x64)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/proppro/keyless/releases">Changelog</a>
   &nbsp;·&nbsp;
@@ -41,7 +41,7 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 - **Live dictation** — Watch words appear at the cursor as you speak. Keyless revises the text in place when you finish. With a selection or an unsupported editor, Keyless waits until the end to insert the text.
 - **8 Plush Companions, 27 Stickers & 5 Floating Capsules** — Pick a companion and pair it with hats or accessories; it lives on your home stage and inside your non-focus-stealing floating capsule (`Companion`, `Voiceprint`, `Ribbon`, `Frosted`, `Slim`).
-- **Sidebar Model Switching** — Swap speech recognition (**Doubao Seed-ASR 2.0**, **Aliyun Qwen**) and text polish (**Doubao Seed**, **ChatGPT**, or **Local Rules**) right from the sidebar.
+- **Model toolbar** — Choose **Doubao Seed-ASR 2.0**, **Aliyun Qwen** or **SenseVoice** for recognition. Use **ChatGPT**, **Doubao Seed** or **DeepSeek** for editing. The activity line below the draft shows today’s totals and the last delivery method.
 - **Smart Polish & Conversational Memory** — Switch between `Original`, `Smart`, and `Structured` modes, teach preferred terms in chat, or enable opt-in [cross-app vocabulary learning](docs/shared-memory.md) for context-aware name correction.
 - **Local Stats & Live Usage** — Yearly dictation heatmap, word count, WPM, hours saved, plus live **Codex** quota and optional **Volcengine** monthly billing overview.
 
@@ -59,15 +59,15 @@ Warm, native Windows voice dictation with plush companions, instant model switch
 
 ## Quick Start
 
-1. **Download & Run** — Grab [Keyless.v0.1.21.zip](https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build. See [v0.1.21 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.21).)*
-2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID). Keyless checks the Doubao speech key before switching. Qwen uses `qwen-audio-3.1-asr-flash-streaming`.
-3. **Optional Polish & Usage** — Configure **Doubao Seed** (Volcengine Ark), authorize an existing **ChatGPT** plan (no OpenAI API key needed), or stay on built-in **Local Rules**.
+1. **Download & Run** — Grab [Keyless.v0.1.22.zip](https://github.com/proppro/keyless/releases/download/v0.1.22/Keyless.v0.1.22.zip) (self-contained .NET runtime included), unzip, and launch `Keyless.exe`. *(Unsigned portable build. See [v0.1.22 Release Notes](https://github.com/proppro/keyless/releases/tag/v0.1.22).)*
+2. **Connect Speech (ASR)** — Open **Settings → Models → Speech** and add your **Doubao Seed-ASR 2.0** ([Volcengine Speech API Key](https://console.volcengine.com/speech/new/setting/apikeys)) or **Aliyun Qwen** ([Bailian Beijing API Key](https://help.aliyun.com/zh/model-studio/get-api-key) & Workspace ID). Keyless checks the Doubao speech key before switching. Qwen uses `qwen-audio-3.1-asr-flash-streaming`. For offline recognition, download **SenseVoice** in the same panel and select it. The verified model runs on the CPU and sends phrase updates at pauses.
+3. **Optional Polish & Usage** — Configure **Doubao Seed** (Volcengine Ark), authorize an existing **ChatGPT** plan, or connect **DeepSeek** with an API key. Turn online editing off to keep the transcript on the device when using SenseVoice.
 
 <details>
 <summary>Workspace &amp; Sidebar Tips</summary>
 
 - Press `Ctrl + B` to toggle the sidebar, drag its edge to resize (or collapse to an icon-only rail), and double-click to reset.
-- Press `Ctrl + ,` to open the floating Settings window with instant search focused.
+- Press `Ctrl + ,` to open Settings in the current window and focus search. Use `Alt + Left` and `Alt + Right` to travel through recently opened views.
 - Customize your trigger key or test your microphone in **Settings → Microphone & Shortcuts**; click your companion or the mic button to test dictation inside the main window, and press `Esc` to cancel.
 
 </details>
@@ -95,7 +95,7 @@ Keyless checks the current dictation span locally. Holding Right `Ctrl` or using
 <summary>Mic Pre-Warm, Codex Quota &amp; Volcengine Billing Disclosures</summary>
 
 - **Microphone Pre-Warm** — Enabled by default to prepare the audio buffer without losing the first syllable; discarded if recognized as a key combo. Can be disabled in **Microphone & Shortcuts**.
-- **Codex Quota Sync** — When local Codex CLI is signed in, Keyless reads remaining limits every 5 minutes via [Codex app-server](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) (`account/rateLimits/read`). This reflects your local Codex account and may differ from the ChatGPT account authorized inside Keyless.
+- **Codex Quota Sync** — When local Codex CLI is signed in, Keyless reads remaining limits every 5 minutes via [Codex app-server](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) (`account/rateLimits/read`) and checks `account/read` to indicate if the sign-in emails differ. This reflects your local Codex account and may differ from the ChatGPT account authorized inside Keyless.
 - **Volcengine Billing (Optional)** — Accepts a read-only IAM sub-account AK/SK scoped strictly to [ListBillOverviewByProd](https://docs.volcengine.com/docs/billing-center/list-bill-overview-by-prod-page-inquiry-bill-overview-product-summary?lang=zh), encrypted per Windows user and queried every 30 minutes to summarize monthly Doubao charges without storing billing line items on disk.
 
 </details>

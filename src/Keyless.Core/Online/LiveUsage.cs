@@ -9,6 +9,9 @@ namespace Keyless.Core;
 public sealed record QuotaWindow(int Minutes, double Remaining, DateTimeOffset? Reset);
 public sealed record CodexQuota(QuotaWindow Primary, QuotaWindow? Secondary, DateTimeOffset ReadAt)
 {
+    // Used only to distinguish the two signed-in accounts in the settings view.
+    public string? AccountEmail { get; init; }
+
     internal static CodexQuota Parse(JsonElement result)
     {
         var limits = result.GetProperty("rateLimits");
@@ -62,7 +65,17 @@ public sealed record CodexQuota(QuotaWindow Primary, QuotaWindow? Secondary, Dat
             await Receive(1);
             await child.StandardInput.WriteLineAsync("""{"method":"initialized"}""");
             await child.StandardInput.WriteLineAsync("""{"id":2,"method":"account/rateLimits/read","params":{}}""");
-            return Parse(await Receive(2));
+            var quota = Parse(await Receive(2));
+            try
+            {
+                await child.StandardInput.WriteLineAsync("""{"id":3,"method":"account/read","params":{"refreshToken":false}}""");
+                var identity = await Receive(3).WaitAsync(TimeSpan.FromSeconds(2), ct);
+                if (identity.TryGetProperty("account", out var owner) && owner.ValueKind == JsonValueKind.Object &&
+                    owner.TryGetProperty("email", out var email) && email.ValueKind == JsonValueKind.String)
+                    return quota with { AccountEmail = email.GetString() };
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or JsonException) { }
+            return quota;
         }
         finally
         {

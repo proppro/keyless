@@ -15,11 +15,10 @@ public partial class StatisticsView : UserControl
 
     internal void Refresh(DictationStats? stats, bool enabled)
     {
-        _data = stats;
         Message.Text = stats == null ? "无法读取本机统计，原文件已保留。"
             : !enabled ? "已暂停记录，可在设置的「数据与隐私」中开启。" : "";
         Message.Visibility = Message.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var data = stats ?? new DictationStats(new Dictionary<DateOnly, DictationDay>(), DateOnly.FromDateTime(DateTime.Now));
+        var data = _data = stats ?? new DictationStats(new Dictionary<DateOnly, DictationDay>(), DateOnly.FromDateTime(DateTime.Now));
         DrawTrend(data);
         DrawCalendar(data);
         Scroll.ScrollToTop();
@@ -42,7 +41,7 @@ public partial class StatisticsView : UserControl
 
     private static void LabelAt(Grid grid, string label, int column, int span, HorizontalAlignment alignment)
     {
-        var text = new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = alignment };
+        var text = new TextBlock { Text = label, FontSize = 12, HorizontalAlignment = alignment };
         text.SetResourceReference(ForegroundProperty, "MutedBrush");
         Grid.SetColumn(text, column);
         Grid.SetColumnSpan(text, span);
@@ -71,18 +70,24 @@ public partial class StatisticsView : UserControl
         Speed.Text = total.PerMinute.ToString("N0");
         TimeValue(Saved, SavedUnit, total.SavedMinutes);
         Empty.Visibility = total.Sessions == 0 && Message.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        TrendTitle.Text = days == 90 ? "听写趋势 · 每 3 天" : "每日听写";
-        TrendDetail.Text = $"共 {total.Sessions:N0} 次  ·  日均 {total.Characters / (double)days:N0} 字";
+        bool time = ByTime.IsChecked == true, countSessions = ByCount.IsChecked == true;
+        string unit = time ? "分钟" : countSessions ? "次" : "字";
+        string metric = time ? "时长" : countSessions ? "次数" : "字数";
+        double Value(DictationDay day) => time ? day.Milliseconds / 60000d : countSessions ? day.Sessions : day.Characters;
+        string Format(double value) => time && value is > 0 and < .1 ? $"{Math.Max(1, value * 60):0} 秒"
+            : value.ToString(time || countSessions ? "#,0.#" : "N0") + " " + unit;
+        TrendTitle.Text = (days == 90 ? "每 3 天" : "每日") + metric;
+        TrendDetail.Text = $"共 {total.Sessions:N0} 次  ·  日均 {Format(Value(total) / days)}";
         int stride = days == 90 ? 3 : 1;
         int count = days / stride;
         var start = data.Today.AddDays(1 - days);
         var buckets = new DictationDay[count];
         for (int i = 0; i < days; i++) buckets[i / stride] += data[start.AddDays(i)];
-        double peak = Math.Max(10, buckets.Max(b => b.Characters));
+        double peak = Math.Max(time ? 1 : 2, buckets.Max(Value));
         double step = Math.Pow(10, Math.Floor(Math.Log10(peak))) / 2;
         double scale = Math.Ceiling(peak / step) * step;
-        Maximum.Text = scale.ToString("N0");
-        Middle.Text = (scale / 2).ToString("N0");
+        Maximum.Text = scale.ToString("#,0.#") + " " + unit;
+        Middle.Text = (scale / 2).ToString("#,0.##");
         Bars.Children.Clear();
         Labels.Children.Clear();
         Labels.ColumnDefinitions.Clear();
@@ -93,18 +98,18 @@ public partial class StatisticsView : UserControl
             bool latest = i == count - 1;
             var shape = new Border
             {
-                Height = bucket.Characters == 0 ? 0 : Math.Max(3, 130 * bucket.Characters / scale),
+                Height = Value(bucket) == 0 ? 0 : Math.Max(3, 130 * Value(bucket) / scale),
                 VerticalAlignment = VerticalAlignment.Bottom, MaxWidth = 36,
                 CornerRadius = new CornerRadius(4, 4, 1, 1),
                 Margin = new Thickness(3, 0, 3, 0),
-                Opacity = latest ? 1 : 0.62
+                Opacity = latest ? 1 : 0.68
             };
             shape.SetResourceReference(BackgroundProperty, "StatsAccent");
             var hit = new Border { Background = Brushes.Transparent, Child = shape };
             string date = stride == 1 ? $"{day:M月d日}" : $"{day:M.d} – {day.AddDays(stride - 1):M.d}";
-            Describe(hit, $"{date}    {bucket.Characters:N0} 字  ·  {bucket.Sessions} 次", TrendDetail);
+            Describe(hit, $"{date}    {Format(Value(bucket))}", TrendDetail);
             hit.MouseEnter += (_, _) => shape.Opacity = 1;
-            hit.MouseLeave += (_, _) => shape.Opacity = latest ? 1 : 0.62;
+            hit.MouseLeave += (_, _) => shape.Opacity = latest ? 1 : 0.68;
             Bars.Children.Add(hit);
             Labels.ColumnDefinitions.Add(new ColumnDefinition());
             if (count == 7 || i % 5 == 0 || i == count - 1)

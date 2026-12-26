@@ -118,7 +118,7 @@ public partial class CloudWindow
 
         if (_planBusy == null)
         {
-            AccountAddBtn.Content = accounts.Length > 0 ? "+ 添加或切换新账户" : "连接 ChatGPT";
+            AccountAddBtn.Content = accounts.Length > 0 ? "添加账号" : "连接 ChatGPT";
             AccountAddBtn.IsEnabled = true;
             AccountInfoText.Text = "";
             AccountInfoText.Visibility = Visibility.Collapsed;
@@ -143,7 +143,7 @@ public partial class CloudWindow
                 Child = new TextBlock
                 {
                     Text = "当前",
-                    FontSize = 11,
+                    FontSize = 13,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = (Brush)FindResource("OkBrush")
                 }
@@ -159,7 +159,7 @@ public partial class CloudWindow
                 Background = (Brush)FindResource("SurfaceBrush"),
                 Height = 25,
                 Padding = new Thickness(10, 0, 10, 0),
-                FontSize = 11,
+                FontSize = 13,
                 Margin = new Thickness(0, 0, 4, 0),
                 IsEnabled = _planBusy == null
             };
@@ -175,7 +175,7 @@ public partial class CloudWindow
                 Background = (Brush)FindResource("SurfaceBrush"),
                 Height = 25,
                 Padding = new Thickness(10, 0, 10, 0),
-                FontSize = 11,
+                FontSize = 13,
                 Margin = new Thickness(0, 0, 4, 0),
                 IsEnabled = _planBusy == null
             };
@@ -190,7 +190,7 @@ public partial class CloudWindow
                 Content = "退出",
                 Height = 25,
                 Padding = new Thickness(7, 0, 7, 0),
-                FontSize = 11,
+                FontSize = 13,
                 IsEnabled = _planBusy == null
             };
             outBtn.Click += async (_, _) => await SignOutAccountAsync(acc);
@@ -224,7 +224,7 @@ public partial class CloudWindow
         {
             Text = shortId + (acc.Model.Length > 0 ? $" · {acc.Model}" : ""),
             FontFamily = (FontFamily)FindResource("MonoFace"),
-            FontSize = 10.5,
+            FontSize = 12.5,
             Foreground = (Brush)FindResource("MutedBrush"),
             Margin = new Thickness(0, 1, 0, 0)
         });
@@ -249,7 +249,7 @@ public partial class CloudWindow
             ModelDropdownItems.Children.Add(new TextBlock
             {
                 Text = "暂无可用模型，请点击右上角刷新",
-                FontSize = 11.5,
+                FontSize = 13,
                 Foreground = (Brush)FindResource("MutedBrush"),
                 Margin = new Thickness(8, 8, 8, 8)
             });
@@ -546,7 +546,7 @@ public partial class CloudWindow
     private async void EditClick(object sender, RoutedEventArgs e)
     {
         if (Busy) return;
-        if (EditorAI == null) { OpenSettings("Ark"); Notify("请先选择豆包或 ChatGPT 整理文字"); return; }
+        if (EditorAI == null) { OpenSettings("Ark"); Notify("请先选择在线整理模型"); return; }
         await EditAsync(Enum.Parse<EditTask>((string)((Button)sender).Tag));
     }
 
@@ -561,7 +561,7 @@ public partial class CloudWindow
             if (child != ArrangeCancelBtn) child.IsEnabled = false;
         ArrangeCancelBtn.Visibility = Visibility.Visible;
         Editor.IsReadOnly = true;
-        Notify("正在使用" + (_seedEditor != null ? "豆包" : " ChatGPT ") + "整理…");
+        Notify("正在使用" + EditorName + "整理…");
         try
         {
             var next = await editorAI.EditAsync(before, _scene, task, edit.Token);

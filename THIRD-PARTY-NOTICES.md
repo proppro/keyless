@@ -1,5 +1,7 @@
 # 第三方组件
 
+当前 Windows 桌面端包含 .NET、NAudio、sherpa-onnx 和 ONNX Runtime。用户可在客户端选择下载 SenseVoiceSmall 与 Silero VAD，模型文件不随安装包分发。品牌图标来源见 [Icons](src/Keyless.Cloud/Icons/README.md)。
+
 v0.3.1 千问听写包仅使用下表中的 NAudio 和 .NET 组件。Portable 包含 Windows 桌面运行时，Mini 使用系统安装的运行时。千问服务由阿里云百炼提供，无模型文件随包分发。
 
 早期版本的离线包包含以下原项目提供的运行组件和模型。各组件保留原名称与许可，源码仓库通过脚本获取模型。

@@ -26,7 +26,9 @@ internal static partial class Companions
     }
 
     // The supplied sheet has eight 320px tiles. Key out only the neutral paper and corner indices.
-    private static ImageBrush Render(int index, int wear)
+    private static readonly BitmapSource?[] Tiles = new BitmapSource[Names.Length];
+
+    private static BitmapSource ExtractTile(int index)
     {
         var tile = new CroppedBitmap(Sheet, new Int32Rect(index % 4 * 320, index / 4 * 320, 320, 320));
         var source = new FormatConvertedBitmap(tile, PixelFormats.Bgra32, null, 0);
@@ -40,7 +42,41 @@ internal static partial class Companions
             int distance = Math.Max(Math.Abs(pixels[i] - 242), Math.Max(Math.Abs(pixels[i+1] - 240), Math.Abs(pixels[i+2] - 240)));
             pixels[i+3] = x < 49 && y < 55 ? (byte)0 : (byte)Math.Clamp((distance - paper) * 15, 0, 255);
         }
+        if (index is 0 or 6) SealHighlights(pixels);
         var bitmap = BitmapSource.Create(320,320,96,96,PixelFormats.Bgra32,null,pixels,1280);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    // Pale highlights can be the same colour as the paper. Only the area
+    // connected to the outside of the silhouette should show through.
+    private static void SealHighlights(byte[] pixels)
+    {
+        const int size = 320;
+        var exterior = new bool[size * size];
+        var pending = new Queue<int>();
+        void Visit(int i)
+        {
+            if (exterior[i] || pixels[4 * i + 3] >= 238) return;
+            exterior[i] = true;
+            pending.Enqueue(i);
+        }
+
+        Visit(0);
+        while (pending.TryDequeue(out var i))
+        {
+            if (i % size > 0) Visit(i - 1);
+            if (i % size < size - 1) Visit(i + 1);
+            if (i >= size) Visit(i - size);
+            if (i + size < exterior.Length) Visit(i + size);
+        }
+        for (int i = 0; i < exterior.Length; i++)
+            if (!exterior[i]) pixels[4 * i + 3] = 255;
+    }
+
+    private static ImageBrush Render(int index, int wear)
+    {
+        var bitmap = Tiles[index] ??= ExtractTile(index);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {

@@ -11,7 +11,7 @@ public static class ModelFiles
         VerifyPunctuation(folder);
     }
 
-    internal static void VerifyRecognizer(string folder)
+    public static void VerifyRecognizer(string folder)
     {
         using var stream = typeof(ModelFiles).Assembly.GetManifestResourceStream("models.lock.json")!;
         using var manifest = JsonDocument.Parse(stream);

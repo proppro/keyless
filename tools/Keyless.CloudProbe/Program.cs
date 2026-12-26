@@ -35,6 +35,10 @@ internal static partial class UiChecks
                 if (args is ["--mic-timing"]) await MicrophoneTiming.MeasureAsync();
                 else if (args is ["--recipient"]) await Recipient(Phrase);
                 else if (args is ["--recipient-list"]) await Recipient(ListPhrase);
+                else if (args is ["--test-model-download", var audio]) await VerifyModelDownload(audio);
+                else if (args is ["--test-offline", var source, var models]) await TestOffline(source, models);
+                else if (args is ["--live-qwen", var recording, var directory]) await LiveSeed(recording, directory, true);
+                else if (args is ["--live-qwen-recipient", var pathQwen]) await LiveRecipient(pathQwen, true);
                 else if (args is ["--live-seed", var sample, var images]) await LiveSeed(sample, images);
                 else if (args is ["--live-seed-recipient", var folder]) await LiveRecipient(folder);
                 else if (args is ["--stream"]) await CheckStream();
@@ -191,8 +195,12 @@ internal static partial class UiChecks
         try
         {
             foreach (var editor in new[] { ChromiumCheck.Editor.Empty, ChromiumCheck.Editor.Rich, ChromiumCheck.Editor.Nested, ChromiumCheck.Editor.Plain })
+            {
+                shell.Activate();
+                await Task.Delay(200);
                 await ChromiumCheck.Run(root.FullName, editor, () => shell.Notice.Text, () => !shell.CaptureReady,
                     () => shell.BeginAsync(true), () => shell.End(false));
+            }
         }
         finally
         {
@@ -399,8 +407,8 @@ internal static partial class UiChecks
                 Shot(view, output, name);
             }
 
-            // First run opens directly into Dictate main view with red "未连接" status badge and Moon icon (Light theme)
-            Require(start.Home.IsVisible && !start.Result.IsVisible && start.StatusBadgeText.Text == "未连接" &&
+            // First run opens directly into Dictate main view with a model setup action and Moon icon (Light theme)
+            Require(start.Home.IsVisible && !start.Result.IsVisible && start.StatusBadge.IsVisible && start.StatusBadgeText.Text == "选择识别模型" &&
                 start.MoonIcon.Visibility == Visibility.Visible && start.SunIcon.Visibility != Visibility.Visible, "First launch did not open Dictate with unconnected badge");
             Shot(start, output, "01-first-launch-light");
 
@@ -421,7 +429,7 @@ internal static partial class UiChecks
                 store.Read() == null, "Failed verification persisted credentials");
             reject = false;
             await start.VerifyAndSaveAsync();
-            Require(checks == 2 && start.Home.IsVisible && start.StatusBadgeText.Text != "未连接" && start.SpeechKey.Password.Length == 0,
+            Require(checks == 2 && start.Home.IsVisible && !start.StatusBadge.IsVisible && start.SpeechKey.Password.Length == 0,
                 "Successful verification did not arm the app");
             Require(store.Read()?.SpeechKey == "synthetic-key", "DPAPI did not round trip");
             Require(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root.FullName, "qwen.dat"))).Contains("synthetic-key"), "Unprotected key");
@@ -436,7 +444,7 @@ internal static partial class UiChecks
             var connected = new CloudWindow(root.FullName, false, verifySeed: (_, _) =>
                 denySeed ? Task.FromException(new OnlineSpeechException("语音密钥无效")) : Task.CompletedTask);
             Show(connected);
-            Require(connected.Home.IsVisible && connected.StatusBadgeText.Text != "未连接", "Saved credentials not loaded");
+            Require(connected.Home.IsVisible && !connected.StatusBadge.IsVisible, "Saved credentials not loaded");
             Shot(connected, output, "03-ready-light");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             await CheckReadingScale(connected);
@@ -475,7 +483,16 @@ internal static partial class UiChecks
             connected.SelectPage("Stats");
             var stats = connected.StatsPane;
             Require(stats.Bars.Children.Count == 30 && stats.Calendar.Children.Count == 371, "Stats chart layout");
+            await Task.Delay(245);
             Shot(connected, output, "13-stats-light");
+            stats.ByTime.IsChecked = true;
+            stats.ByTime.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(stats.TrendTitle.Text.Contains("时长") && stats.Maximum.Text.EndsWith("分钟"), "Duration metric");
+            stats.ByCount.IsChecked = true;
+            stats.ByCount.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(stats.TrendTitle.Text.Contains("次数") && stats.Maximum.Text.EndsWith("次"), "Session metric");
+            stats.ByWords.IsChecked = true;
+            stats.ByWords.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.SelectPage("Dictate");
             Click(connected.PoolAsr);
@@ -513,22 +530,80 @@ internal static partial class UiChecks
             void CheckSidebarAlignment()
             {
                 connected.UpdateLayout();
-                Rect Bounds(FrameworkElement element) => element.TransformToAncestor(connected.Sidebar)
+                Rect Bounds(FrameworkElement element) => element.TransformToAncestor(connected.WindowBody)
                     .TransformBounds(new Rect(element.RenderSize));
                 void Aligned(double a, double b, string name) =>
                     Require(Math.Abs(a - b) <= 1, $"{name} at {connected.Sidebar.ActualWidth}: {a} vs {b}");
-                Aligned(Bounds(connected.ModelCard).Left, Bounds(connected.SpendCard).Left, "Card start");
-                Aligned(Bounds(connected.ModelCard).Right, Bounds(connected.SpendCard).Right, "Card end");
+                Aligned(Bounds(connected.HeatCard).Left, Bounds(connected.SpendCard).Left, "Card start");
+                Aligned(Bounds(connected.HeatCard).Right, Bounds(connected.SpendCard).Right, "Card end");
                 Aligned(Bounds(connected.QuotaName).Left, Bounds(connected.BillName).Left, "Provider names");
-                Aligned(Bounds(connected.PoolAsrIcon).Left, Bounds(connected.PoolTextIcon).Left, "Model icons");
-                Aligned(Bounds(connected.PoolAsrName).Left, Bounds(connected.PoolTextName).Left, "Model names");
+                Aligned(Bounds(connected.PoolAsrIcon).Top, Bounds(connected.PoolTextIcon).Top, "Model icons");
+                Aligned(Bounds(connected.PoolAsrName).Top, Bounds(connected.PoolTextName).Top, "Model names");
                 Aligned(Bounds(connected.GptBar).Top, Bounds(connected.WeekBar).Top, "Meter top");
                 Aligned(Bounds(connected.GptBar).Right, Bounds(connected.GptNumber).Right, "Primary value");
                 Aligned(Bounds(connected.WeekBar).Right, Bounds(connected.WeekNumber).Right, "Weekly value");
                 Aligned(Bounds(connected.WeekBar).Right, Bounds(connected.SeedBrief).Right, "Monthly amount");
             }
             CheckSidebarAlignment();
+            await Task.Delay(240);
             Shot(connected, output, "32-light-quota");
+            connected.Width = 1920;
+            connected.Height = 1032;
+            await Task.Delay(280);
+            Shot(connected, output, "67-full");
+            connected.Width = 1080;
+            connected.Height = 720;
+            await Task.Delay(250);
+            Require(connected.ActivityRows.Children.Count == 5 && connected.Activity.IsVisible &&
+                connected.RailModels.IsVisible, "Missing daily aggregates or provider list");
+            connected.RailEdit.IsChecked = true;
+            await Task.Delay(160);
+            Shot(connected, output, "60-edit-rail");
+            connected.ApplyTheme(AppTheme.Dark);
+            await Task.Delay(240);
+            Shot(connected, output, "66-dark");
+            connected.ApplyTheme(AppTheme.Light);
+            Click(connected.FindPage);
+            connected.PageQuery.Text = "deepseek";
+            await Task.Delay(220);
+            Require(connected.Finder.IsVisible && connected.CommandRows.Children.Count == 1, "Page search not filtered");
+            Shot(connected, output, "61-search");
+            Click((Button)connected.CommandRows.Children[0]);
+            Require(!connected.Finder.IsVisible && connected.DeepPane.IsVisible, "Quick navigation did not open DeepSeek");
+            connected.RailAsr.IsChecked = true;
+            connected.OpenSettings("Privacy");
+            await ShotSettings(connected, "62-privacy");
+            connected.OpenSettings("Input");
+            await ShotSettings(connected, "63-writing");
+            Require(connected.WrittenExample.Text.Length > 0 && connected.WrittenExample.Text != connected.SpokenExample.Text, "Missing punctuation preview");
+            Click(connected.SettingLong);
+            Require(connected.WrittenExample.Text.Contains("\n\n"), "Structured sample should split topics");
+            await ShotSettings(connected, "69-long");
+            Click(connected.SettingSmart);
+            connected.PreviewList.IsChecked = true;
+            Click(connected.PreviewList);
+            Require(connected.WrittenExample.Text.Contains('\n'), "Missing list preview");
+            connected.PreviewTopic.IsChecked = true;
+            Click(connected.PreviewTopic);
+            connected.OpenSettings("Device");
+            await ShotSettings(connected, "64-mic");
+            connected.HideSettings();
+            connected.NavLexicon.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(260);
+            Shot(connected, output, "65-memory");
+            connected.SelectPage("Dictate");
+            connected.OpenSettings("Offline");
+            await ShotSettings(connected, "44-offline");
+            Require(connected.OfflinePane.IsVisible && connected.OfflineGet.IsVisible && !connected.DeepPane.IsVisible, "Missing offline install");
+            connected.OpenSettings("Deep");
+            await ShotSettings(connected, "44-deep");
+            Require(connected.DeepPane.IsVisible && connected.DeepKey.IsVisible && !connected.OfflinePane.IsVisible, "Missing DeepSeek setup");
+            connected.SettingsBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.OfflinePane.IsVisible && connected.GoNext.IsEnabled, "Toolbar back");
+            connected.GoNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(connected.DeepPane.IsVisible && !connected.GoNext.IsEnabled, "Toolbar forward");
+            connected.HideSettings();
+            await Task.Delay(220);
             var card = new Border { Background = new VisualBrush(connected.SpendCard) };
             card.Measure(connected.SpendCard.RenderSize);
             card.Arrange(new Rect(connected.SpendCard.RenderSize));
@@ -557,7 +632,14 @@ internal static partial class UiChecks
             CheckPills(true);
             Require(connected.PersonalTrend.Children.Count == 30 &&
                 connected.PersonalWords.Text == days.Where(d => d.Key > today.AddDays(-30)).Sum(d => d.Value.Characters).ToString("N0"), "Personal summary");
+            Require(connected.Heat.Children.Count == 30 && connected.PersonalWords.Text == connected.TotalWords.Text,
+                "Sidebar and personal activity must use the same 30 days");
             Shot(connected, output, "36-personal");
+            Require(connected.MonthGrid.Children.Count == 42 && connected.DayWords.Text == $"{days[today].Characters:N0} 字", "Daily details");
+            Click(connected.PrevMonth);
+            Require(connected.NextMonth.IsEnabled, "Month navigation");
+            Click(connected.NextMonth);
+            Require(!connected.NextMonth.IsEnabled, "Future month must be disabled");
             Click(connected.SidebarButton);
             connected.UpdateLayout();
             CheckPills(true, true);
@@ -794,10 +876,22 @@ internal static partial class UiChecks
                 Require(rows.All(row => row.ActualHeight == rows[0].ActualHeight && row.ActualWidth == rows[0].ActualWidth)
                     && positions.Max() - positions.Min() <= 1, "Input row or switch alignment");
             }
+            connected.HideSettings();
+            connected.SelectPage("Dictate");
+            await Task.Delay(250);
+            Shot(connected, output, "44-narrow");
+            connected.SelectPage("Personal");
+            await Task.Delay(250);
+            Shot(connected, output, "68-calendar-small");
+            connected.SelectPage("Stats");
+            connected.OpenSettings("Input");
             await ShotSettings(connected, "19-settings-small");
             CheckInputRows();
             Require(connected.SettingsPane.ScrollableWidth == 0 && connected.SettingsPane.ScrollableHeight == 0 &&
                 connected.SettingsBack.IsVisible, "Small settings overflow");
+            Click(connected.CompactPreview);
+            Require(connected.WritingPreview.IsVisible, "Compact sample toggle");
+            Click(connected.CompactPreview);
             connected.OpenSettings("Ark");
             await ShotSettings(connected, "28-model-small");
             Require(connected.SettingsPane.ScrollableWidth == 0 && connected.ArkFields.IsVisible, "Small model picker overflow");
@@ -825,9 +919,9 @@ internal static partial class UiChecks
             connected.NavDictate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
-            Require(Math.Abs(connected.Composer.ActualWidth - 672) < 2 && Math.Abs(connected.Composer.ActualHeight - 96) < 2,
+            Require(Math.Abs(connected.Composer.ActualWidth - 796) < 2 && Math.Abs(connected.Composer.ActualHeight - 230) < 2,
                 "Unexpected desktop composer proportions");
-            Require(connected.HomeFriend.ActualHeight >= 150 && connected.Mic.ActualHeight >= 200, "Pet is clipped");
+            Require(connected.HomeFriend.ActualHeight >= 128 && connected.Mic.ActualHeight > connected.HomeFriend.ActualHeight && connected.HomeTitle.IsVisible && connected.DailyCount.IsVisible, "Pet is clipped");
             connected.Editor.Text = "待确认的手稿";
             connected.ExpandBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.UpdateLayout();
@@ -1027,7 +1121,13 @@ internal static partial class UiChecks
 
             window.SetLexiconSub("Book");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            await Task.Delay(240);
             Shot(window, output, "09-lexicon-book");
+            window.BookQuery.Text = "gEMINi";
+            Require(window.LexiconList.Children.OfType<Border>().Count(row => row.IsVisible) == 1, "Case-insensitive dictionary search");
+            window.BookQuery.Text = "not found";
+            Require(window.NoWords.IsVisible, "No results hint");
+            window.BookQuery.Clear();
             Require(window.LexiconList.Children.Count == 3, "Book did not pick up the newly confirmed word");
             var row = window.LexiconList.Children[0];
             window.SetLexiconSub("Chat");
@@ -1238,7 +1338,7 @@ internal static partial class UiChecks
             var pending = continuous.BeginAsync(false, continuous: true, forceInApp: continuous.Editor);
             await WaitForCapture(continuous);
             Require(continuous.IsVisible && continuous.RecordingCapsuleVisible &&
-                continuous.RecordingOverlay!.OnlineLabel.Text == "连续听写", "Continuous shortcut hid the workspace");
+                continuous.RecordingOverlay!.Meter.IsVisible && !continuous.RecordingOverlay.Notice.IsVisible, "Continuous shortcut hid the workspace");
             continuous.End(true);
             await pending.WaitAsync(TimeSpan.FromSeconds(2));
             Require(continuous.IsVisible && !continuous.RecordingCapsuleVisible, "Continuous stop lost the workspace");
@@ -1323,7 +1423,7 @@ internal static partial class UiChecks
                       {"kind":"专名","name":"Antigravity","value":"Antigravity","scope":"全部"},
                       {"kind":"风格","name":"微信","value":"简短直接","scope":"聊天"}]}
                     """);
-            return Task.FromResult(instructions.Contains("合理分段") ? "稍后复核检查结果。" : "稍后再检查一次。");
+            return Task.FromResult(instructions.Contains("一个话题一段") ? "稍后复核检查结果。" : "稍后再检查一次。");
         }
     }
 

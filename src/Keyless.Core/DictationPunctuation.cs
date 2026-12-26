@@ -6,8 +6,14 @@ namespace Keyless.Core;
 /// <summary>Reconnect a dependent clause after a pause. Do not re-punctuate code or English prose.</summary>
 public static partial class DictationPunctuation
 {
-    [GeneratedRegex(@"(^|[，。！？]\s*)(然后|接着|所以|但是|因为|如果|我觉得|我想说的是|你知道)。[ ]*(?=[一-鿿A-Za-z])")]
+    [GeneratedRegex(@"(并且|而且|但是|可是|不过|还因为|因为|所以|然后|接着|如果|或者|以及|比如说|例如|也就是说|还有就是|我希望|我想说的是|我(?:认为|觉得|感觉)(?:他俩|他们|它们|这两个|这两种|这个功能)?|(?:^|(?<=[，。！？]))(?:你知道|就是|就))。[ ]*(?=[一-鿿A-Za-z0-9])")]
     private static partial Regex IncompleteClause();
+
+    [GeneratedRegex(@"((?:如果|假如|只要|因为|虽然|即使|既然)[^。，！？；\r\n]{2,28})。[ ]*(?=那么|那就|就|也|但|所以|因此|它|他|我们|我会|你|应该|可以|需要)")]
+    private static partial Regex DependentClause();
+
+    [GeneratedRegex(@"(?:^|(?<=[。！？\n]))((?:那|那么|请问|所以|还有|到底|你|我|现在|它|这|我们|你们|我这|这样){0,3}(?:为什么|是不是|能不能|有没有|会不会|该怎么)[^。！？\n]{1,65})。")]
+    private static partial Regex Interrogative();
 
     [GeneratedRegex(@"(?<=[一-鿿]),[ ]*(?=[一-鿿])")]
     private static partial Regex ChineseComma();
@@ -15,7 +21,7 @@ public static partial class DictationPunctuation
     [GeneratedRegex(@"(?<=[一-鿿])[.?!](?=\z|[一-鿿])")]
     private static partial Regex ChineseStop();
 
-    [GeneratedRegex(@"(?<=[一-鿿])吗。(?=\z|[一-鿿])")]
+    [GeneratedRegex(@"(?<=[一-鿿])(吗|好不好|对不对|行不行)。(?=\z|[一-鿿])")]
     private static partial Regex Question();
 
     [GeneratedRegex(@"(?<=[A-Za-z0-9])[ ，。]*[，。][ ，。]*(?=[A-Za-z0-9])|(?<=[零〇一二两三四五六七八九十百千万亿])[ ，。]*[，。][ ，。]*(?=[零〇一二两三四五六七八九十百千万亿])")]
@@ -61,13 +67,16 @@ public static partial class DictationPunctuation
 
     public static string Repair(string text)
     {
+        if (text.AsSpan().ContainsAny("“”「」\"")) return text;
         if (text.Contains('/') || text.Contains('@') || text.Contains('\\') || text.Contains('`')) return text;
         if (text.Contains(',')) text = ChineseComma().Replace(text, "，");
         if (text.AsSpan().ContainsAny('.', '?', '!'))
             text = ChineseStop().Replace(text, m => m.Value switch { "?" => "？", "!" => "！", _ => "。" });
         if (!text.Contains('。')) return text;
-        text = IncompleteClause().Replace(text, m => m.Groups[1].Value + m.Groups[2].Value +
-            (m.Groups[2].Value == "我想说的是" ? "，" : ""));
-        return Question().Replace(text, "吗？");
+        text = IncompleteClause().Replace(text, m => m.Groups[1].Value +
+            (m.Groups[1].Value == "我想说的是" ? "，" : ""));
+        text = DependentClause().Replace(text, "$1，");
+        text = Question().Replace(text, "$1？");
+        return Interrogative().Replace(text, "$1？");
     }
 }

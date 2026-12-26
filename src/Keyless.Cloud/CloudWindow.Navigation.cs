@@ -15,13 +15,13 @@ public partial class CloudWindow
         if (sender is not RadioButton { Tag: string tab }) return;
         if (Busy) { SelectCurrentTab(); return; }
         if (sender is RadioButton row && ModelChoices.Children.Contains(row) && tab == _lastModel &&
-            (DoubaoSection.IsVisible || SpeechSection.IsVisible || PlanSection.IsVisible || RulesPane.IsVisible))
+            (DoubaoSection.IsVisible || SpeechSection.IsVisible || PlanSection.IsVisible || DeepPane.IsVisible || OfflinePane.IsVisible))
         {
             StopTest();
             CloseModelDropdown();
             row.IsChecked = false;
             DoubaoSection.Visibility = SpeechSection.Visibility = PlanSection.Visibility =
-                RulesPane.Visibility = PlanSummary.Visibility = Visibility.Collapsed;
+                OfflinePane.Visibility = DeepPane.Visibility = PlanSummary.Visibility = Visibility.Collapsed;
             return;
         }
         OpenSettings(MatchModel(tab));
@@ -35,7 +35,8 @@ public partial class CloudWindow
         bool Matches(string terms) => terms.Contains(query, StringComparison.OrdinalIgnoreCase);
         if (Matches("ChatGPT 账户")) return "Plan";
         if (Matches("千问 Qwen")) return "Speech";
-        if (Matches("本地规则")) return "Rules";
+        if (Matches("SenseVoice 离线 下载")) return "Offline";
+        if (Matches("DeepSeek 深度求索")) return "Deep";
         if (Matches("方舟 文字整理")) return "Ark";
         if (Matches("豆包 语音识别 Seed ASR")) return "Doubao";
         return _lastModel;
@@ -70,8 +71,8 @@ public partial class CloudWindow
 
     private void ShowModelPicker(string tab)
     {
-        bool speech = tab is "Doubao" or "Speech";
-        bool edit = tab is "Ark" or "Plan" or "Rules";
+        bool speech = tab is "Doubao" or "Speech" or "Offline";
+        bool edit = tab is "Ark" or "Plan" or "Deep";
         ModelPicker.Visibility = speech || edit ? Visibility.Visible : Visibility.Collapsed;
         if (!speech && !edit) return;
         _lastModel = tab;
@@ -87,12 +88,13 @@ public partial class CloudWindow
         ModelText.IsChecked = edit;
         foreach (var item in ModelChoices.Children.OfType<RadioButton>())
         {
-            item.Visibility = (item.Tag is "Doubao" or "Speech") == speech ? Visibility.Visible : Visibility.Collapsed;
+            item.Visibility = (item.Tag is "Doubao" or "Speech" or "Offline") == speech ? Visibility.Visible : Visibility.Collapsed;
             item.IsChecked = Equals(item.Tag, tab);
         }
         SeedFields.Visibility = speech ? Visibility.Visible : Visibility.Collapsed;
         ArkFields.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
-        RulesPane.Visibility = tab == "Rules" ? Visibility.Visible : Visibility.Collapsed;
+        OfflinePane.Visibility = tab == "Offline" ? Visibility.Visible : Visibility.Collapsed;
+        DeepPane.Visibility = tab == "Deep" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void DisplaySection(string tab)
@@ -110,8 +112,10 @@ public partial class CloudWindow
         if (tab == "Usage" && _shell && _useDevice) _ = SyncUsageAsync();
         if (tab != "Usage") CloseBillingForm();
         if (tab == "Device") RefreshDevices(null, EventArgs.Empty);
+        if (tab == "Input") UpdateWritingPreview();
         SelectCurrentTab();
         SettingsPane.ScrollToTop();
+        if (AnimateSpace) Reveal(SettingsPane);
     }
 
     private void CloseSettings(object sender, RoutedEventArgs e)

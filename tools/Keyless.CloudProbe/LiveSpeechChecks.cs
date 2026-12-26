@@ -18,15 +18,57 @@ internal static partial class UiChecks
     // Opt-in network test. Only accept the public Mandarin ASR fixture at
     // https://isv-data.oss-cn-hangzhou.aliyuncs.com/ics/MaaS/ASR/test_audio/asr_example_zh.wav
     // No microphone, physical hotkey, personal dictionary or real chat window.
-    private static async Task LiveSeed(string sample, string folder)
+    private static async Task VerifyModelDownload(string sample)
+    {
+        var root = Directory.CreateTempSubdirectory("Keyless.ModelCheck.");
+        try
+        {
+            var folder = Path.Combine(root.FullName, "SenseVoice");
+            using var ct = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            await OfflineSpeech.DownloadAsync(folder, new Progress<string>(s =>
+            {
+                if (!s.Contains('%') || s.EndsWith("0%", StringComparison.Ordinal)) Console.WriteLine(s);
+            }), ct.Token);
+            Require(OfflineSpeech.Installed(folder), "No offline model after download");
+            await TestOffline(sample, folder);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static async Task TestOffline(string sample, string directory)
+    {
+        using var speech = new OfflineSpeech(directory);
+        using var input = new SampleInput(File.ReadAllBytes(sample), () => { });
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        int previews = 0;
+        input.Start();
+        var result = speech.TranscribeAsync(input.Read(deadline.Token), new(), WritingStyle.Natural,
+            _ => previews++, deadline.Token);
+        await Task.WhenAny(result, input.Finished.Task);
+        input.Stop();
+        var final = await result;
+        Require(final.Length >= 8 && previews > 0, "Missing offline transcript");
+        Console.WriteLine($"SenseVoice passed: {previews} phrase updates, {final.Length} characters.");
+    }
+
+    private static async Task LiveSeed(string sample, string folder, bool qwen = false)
     {
         byte[] wav = File.ReadAllBytes(sample);
         Require(Convert.ToHexString(SHA256.HashData(wav)) ==
             "A1BD32DC78493C123F9625A66DEEE562AED2895F53FBC39F2CCA3BE7E6F4F20F", "Expected public ASR fixture");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Keyless");
-        string key = new ProtectedStore<SeedConfig>(Path.Combine(profile, "providers.dat")).Read()?.Speech ?? "";
-        Require(key.Length != 0, "Connect Doubao Speech first");
-        var api = new DoubaoSpeech(key, ms => Console.WriteLine($"Recognized {ms} ms"));
+        ISpeechApi api;
+        if (qwen)
+        {
+            api = new ConnectionStore(Path.Combine(profile, "qwen.dat")).Read()?.CreateSpeech()
+                ?? throw new InvalidOperationException("Connect Qwen first");
+        }
+        else
+        {
+            string key = new ProtectedStore<SeedConfig>(Path.Combine(profile, "providers.dat")).Read()?.Speech ?? "";
+            Require(key.Length != 0, "Connect Doubao Speech first");
+            api = new DoubaoSpeech(key, ms => Console.WriteLine($"Recognized {ms} ms"));
+        }
         var root = Directory.CreateTempSubdirectory();
         Directory.CreateDirectory(folder);
         try
@@ -35,7 +77,7 @@ internal static partial class UiChecks
             var info = new ProcessStartInfo(Environment.ProcessPath!) {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true
             };
-            info.ArgumentList.Add("--live-seed-recipient");
+            info.ArgumentList.Add(qwen ? "--live-qwen-recipient" : "--live-seed-recipient");
             info.ArgumentList.Add(Path.GetFullPath(folder));
             using var child = Process.Start(info)!;
             var input = new SampleInput(wav, () => child.StandardInput.WriteLine("start"));
@@ -109,7 +151,7 @@ internal static partial class UiChecks
     }
 
     // The child receives only timing signals. All text arrives through Windows input.
-    private static async Task LiveRecipient(string folder)
+    private static async Task LiveRecipient(string folder, bool qwen = false)
     {
         var box = new TextBox
         {
@@ -118,7 +160,7 @@ internal static partial class UiChecks
             Padding = new Thickness(12), Height = 120, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         var status = new TextBlock { FontSize = 14, Foreground = Brushes.SeaGreen, HorizontalAlignment = HorizontalAlignment.Right };
-        var label = new TextBlock { Text = "豆包  ·  流式语音识别 2.0", FontSize = 15, FontWeight = FontWeights.Medium, Foreground = Brushes.Black };
+        var label = new TextBlock { Text = qwen ? "千问  ·  3.1 Flash" : "豆包  ·  流式语音识别 2.0", FontSize = 15, FontWeight = FontWeights.Medium, Foreground = Brushes.Black };
         var row = new Grid { Margin = new Thickness(0, 0, 0, 14), Children = { label, status } };
         var field = new Border { Child = box, Background = Brushes.White, Padding = new Thickness(3),
             CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), BorderBrush = Brushes.LightGray };

@@ -24,8 +24,7 @@ public partial class OverlayWindow : Window
     public event Action? Finish;
     public event Action? Cancel;
     public event Action? Open;
-    public event Action? Copy;
-    private Func<Task>? _paste;
+    public string NoticeMessage { get; private set; } = "";
 
     public OverlayWindow()
     {
@@ -82,7 +81,6 @@ public partial class OverlayWindow : Window
             ? Color.FromArgb(frosted ? (byte)235 : (byte)200, 255, 255, 255)
             : Color.FromArgb(frosted ? (byte)42 : (byte)22, 255, 255, 255);
         Color ink = white ? Color.FromRgb(20, 21, 25) : Color.FromRgb(245, 246, 250);
-        Color muted = white ? Color.FromRgb(116, 118, 126) : Color.FromRgb(152, 156, 168);
         Color rec = white ? Color.FromRgb(229, 69, 51) : Color.FromRgb(242, 85, 68);
         Color ok = white ? Color.FromRgb(16, 185, 129) : Color.FromRgb(52, 211, 153);
 
@@ -93,19 +91,10 @@ public partial class OverlayWindow : Window
         CapsuleShadow.Opacity = white ? 0.18 : 0.48;
 
         var inkBrush = new SolidColorBrush(ink);
-        var mutedBrush = new SolidColorBrush(muted);
         LiveDot.Fill = new SolidColorBrush(rec);
-        OnlineLabel.Foreground = inkBrush;
-        OnlineBadge.Background = new SolidColorBrush(white ? Color.FromArgb(18, 18, 18, 16) : Color.FromArgb(28, 255, 255, 255));
         Dot1.Fill = Dot2.Fill = Dot3.Fill = inkBrush;
         DoneCheck.Stroke = new SolidColorBrush(ok);
-        DoneText.Foreground = inkBrush;
-        NoticeText.Foreground = inkBrush;
-        OpenCopyBtn.Foreground = mutedBrush;
-        CopyOnlyBtn.Foreground = inkBrush;
-        CopySep.Background = new SolidColorBrush(white ? Color.FromArgb(40, 18, 18, 16) : Color.FromArgb(46, 255, 255, 255));
-        PasteButton.Background = inkBrush;
-        PasteButton.Foreground = new SolidColorBrush(white ? Colors.White : Color.FromRgb(19, 20, 24));
+        NoticeIcon.Stroke = inkBrush;
 
         Meter.Configure(style, tone);
     }
@@ -144,8 +133,6 @@ public partial class OverlayWindow : Window
         _demo.Stop();
         _targetWindow = targetWindow;
         SetReady(label);
-        _paste = null;
-        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         Meter.Reset();
@@ -159,8 +146,7 @@ public partial class OverlayWindow : Window
 
     public void SetReady(string label)
     {
-        OnlineLabel.Text = label;
-        OnlineBadge.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(FinishButton, label.Length == 0 ? "结束听写" : label);
         LiveDot.Opacity = 1;
     }
 
@@ -169,14 +155,12 @@ public partial class OverlayWindow : Window
         Meter.Push(value);
         if (time == _displayedTime) return;
         _displayedTime = time;
-        FinishButton.ToolTip = $"{time} · 点击结束听写 · 右键或 Esc 取消";
+        System.Windows.Automation.AutomationProperties.SetHelpText(FinishButton, $"{time} · 点击结束听写 · 右键或 Esc 取消");
     }
 
     public void ShowProcessing()
     {
         _demo.Stop();
-        _paste = null;
-        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         FinishButton.Visibility = Visibility.Collapsed;
         DoneStrip.Visibility = Visibility.Collapsed;
@@ -189,11 +173,9 @@ public partial class OverlayWindow : Window
     public void ShowDone(string label = "已输入", int milliseconds = 900)
     {
         _demo.Stop();
-        _paste = null;
-        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
-        DoneText.Text = label;
+        System.Windows.Automation.AutomationProperties.SetName(DoneStrip, label);
         FinishButton.Visibility = Visibility.Collapsed;
         ProcessingStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Collapsed;
@@ -217,11 +199,10 @@ public partial class OverlayWindow : Window
             return;
         }
         _demo.Stop();
-        _paste = null;
-        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
-        NoticeText.Text = message;
+        NoticeMessage = message;
+        System.Windows.Automation.AutomationProperties.SetName(Notice, message + "，打开 Keyless");
         FinishButton.Visibility = Visibility.Collapsed;
         ProcessingStrip.Visibility = Visibility.Collapsed;
         DoneStrip.Visibility = Visibility.Collapsed;
@@ -232,30 +213,9 @@ public partial class OverlayWindow : Window
         _hide.Start();
     }
 
-    public void OfferCopy(string reason, Func<Task>? paste = null)
-    {
-        ShowNotice(reason, paste == null ? 6200 : 10000);
-        Notice.Visibility = Visibility.Collapsed;
-        CopyReason.Text = paste == null ? reason + " · 查看" : "查看";
-        _paste = paste;
-        PasteButton.Visibility = paste == null ? Visibility.Collapsed : Visibility.Visible;
-        CopyStrip.Visibility = Visibility.Visible;
-    }
-
-    private async void PasteClick(object sender, RoutedEventArgs e)
-    {
-        var paste = _paste;
-        Dismiss();
-        if (paste != null) await paste();
-    }
-
-    private void CopyClick(object sender, RoutedEventArgs e) => Copy?.Invoke();
-
     public void Dismiss()
     {
         _demo.Stop();
-        _paste = null;
-        CopyStrip.Visibility = Visibility.Collapsed;
         _hide.Stop();
         StopPulse();
         Hide();

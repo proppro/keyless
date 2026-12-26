@@ -51,9 +51,11 @@ public partial class CloudWindow
         SpeechKey.Clear();
         SeedKey.Clear();
         ArkKey.Clear();
+        DeepKey.Clear();
         CloseBillingForm();
         ResetProfileEditor();
         _settingsPage = "";
+        if (!_openingPage) VisitPage(_activePage, "Input");
         SetSettingsSpace(false);
         SyncAmbientTimer();
         if (Personal) RefreshPersonalSummary();
