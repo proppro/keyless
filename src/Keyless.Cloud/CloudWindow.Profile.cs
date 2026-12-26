@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Path = System.IO.Path;
 
@@ -24,7 +25,7 @@ public partial class CloudWindow
                 var saved = JsonSerializer.Deserialize<LocalProfile>(File.ReadAllBytes(_profilePath));
                 if (saved?.Name is { Length: <= 32 })
                 {
-                    _profile = saved with { Friend = Math.Clamp(saved.Friend, 1, 8), Wear = Math.Clamp(saved.Wear, 0, 5) };
+                    _profile = saved with { Friend = Math.Clamp(saved.Friend, 1, 8), Wear = Math.Clamp(saved.Wear, 0, Companions.Accessories.Length - 1) };
                 }
             }
         }
@@ -39,43 +40,69 @@ public partial class CloudWindow
 
     private void BuildFriends()
     {
-        AddChoices(FriendChoices, Companions.Names, false);
-        AddChoices(WearChoices, Companions.Accessories, true);
-    }
-
-    private void AddChoices(Panel panel, string[] names, bool accessory)
-    {
+        BuildStickerTray();
+        var names = Companions.Names;
         for (int i = 0; i < names.Length; i++)
         {
             int id = i;
             var preview = new Rectangle { Width = 46, Height = 46, HorizontalAlignment = HorizontalAlignment.Center };
-            var content = new StackPanel { Children = { preview } };
-            if (accessory)
-            {
-                preview.Fill = Companions.Sticker(id);
-                preview.Width = preview.Height = id is 0 or 3 ? 26 : 38;
-            }
-            else preview.Fill = Companions.Art(i + 1, 0);
+            var scale = new ScaleTransform();
+            preview.RenderTransformOrigin = new Point(.5, .55);
+            preview.RenderTransform = scale;
+            RenderOptions.SetBitmapScalingMode(preview, BitmapScalingMode.HighQuality);
+            preview.Fill = Companions.Art(i + 1, 0);
 
             var button = new Button { Style = (Style)FindResource("Plain"), ToolTip = names[i],
-                Height = 52, Padding = new Thickness(0), Content = content };
+                Height = 52, Padding = new Thickness(0), Content = preview };
             System.Windows.Automation.AutomationProperties.SetName(button, names[i]);
+            void Hover(bool over)
+            {
+                if (AnimateSpace)
+                {
+                    var motion = new DoubleAnimation(over ? 1.16 : 1, TimeSpan.FromMilliseconds(160))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);
+                }
+                else
+                {
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                }
+            }
+            button.MouseEnter += (_, _) => Hover(true);
+            button.MouseLeave += (_, _) => Hover(false);
             button.Click += (_, _) =>
             {
-                if (accessory) _wear = id;
-                else _friend = id + 1;
+                _friend = id + 1;
                 UpdateProfileEditor();
+                PopAvatar();
             };
-            panel.Children.Add(new Border { Child = button, CornerRadius = new CornerRadius(11),
+            FriendChoices.Children.Add(new Border { Child = button, CornerRadius = new CornerRadius(11),
                 Margin = new Thickness(2), BorderThickness = new Thickness(1.5) });
         }
     }
 
     private ImageBrush FriendArt => Companions.Art(_profile.Friend, _profile.Wear);
 
+    private void PopAvatar()
+    {
+        if (!AnimateSpace) return;
+        var pop = new DoubleAnimation(.9, 1, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new BackEase { Amplitude = 1.5, EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        AvatarScale.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        AvatarScale.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+    }
+
     private void RenderProfile()
     {
-        MainName.Text = SettingsName.Text = _profile.Name.Length == 0 ? "个人资料" : _profile.Name;
+        MainName.Text = _profile.Name.Length == 0 ? "我的主页" : _profile.Name;
+        SettingsName.Text = _profile.Name.Length == 0 ? "个人资料" : _profile.Name;
         MainAvatar.Fill = SettingsAvatar.Fill = HomeFriend.Fill = PreviewFriend.Fill = FriendArt;
         if (_overlay != null) _overlay.Friend.Fill = FriendArt;
         ResetProfileEditor();
@@ -83,6 +110,7 @@ public partial class CloudWindow
 
     private void ResetProfileEditor()
     {
+        ShowStickerGallery(false);
         _friend = _profile.Friend;
         _wear = _profile.Wear;
         ProfileName.Text = _profile.Name;
@@ -94,22 +122,24 @@ public partial class CloudWindow
         if (SaveProfile != null) UpdateProfileEditor();
     }
 
+    private void PreviewOutfit(int wear)
+    {
+        EditAvatar.Fill = Companions.Art(_friend, wear);
+        WearName.Text = Companions.Accessories[wear];
+    }
+
     private void UpdateProfileEditor()
     {
         string name = ProfileName.Text.Trim();
-        EditAvatar.Fill = Companions.Art(_friend, _wear);
+        PreviewOutfit(_wear);
         for (int i = 0; i < FriendChoices.Children.Count; i++)
             MarkChoice((Border)FriendChoices.Children[i], i + 1 == _friend);
-        for (int i = 0; i < WearChoices.Children.Count; i++)
-        {
-            var ring = (Border)WearChoices.Children[i];
-            MarkChoice(ring, i == _wear);
-        }
+        RefreshStickerTray();
         SaveProfile.IsEnabled = name != _profile.Name || _friend != _profile.Friend || _wear != _profile.Wear;
 
         void MarkChoice(Border ring, bool selected)
         {
-            if (selected) ring.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            if (selected) ring.SetResourceReference(Border.BorderBrushProperty, "MeterBrush");
             else ring.BorderBrush = Brushes.Transparent;
         }
     }

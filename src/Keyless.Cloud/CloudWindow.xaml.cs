@@ -51,9 +51,6 @@ public partial class CloudWindow : Window
         // WPF often chooses a 16 px ICO frame. Use the largest frame for the in-app mark.
         BrandMark.Source = Icon is BitmapFrame { Decoder: { } decoder }
             ? decoder.Frames.MaxBy(frame => frame.PixelWidth) : Icon;
-        WindowBody.Children.Remove(DialogSurface);
-        WindowBody.SizeChanged += (_, _) => CenterSettings();
-        LocationChanged += (_, _) => CenterSettings();
         _shell = shell;
         _editorReady = true;
         if (shell)
@@ -302,7 +299,11 @@ public partial class CloudWindow : Window
             PresentSettings(page, section);
             return;
         }
+        bool switchSpace = (_activePage == "Personal") != (page == "Personal");
+        if (page == "Personal" && switchSpace) _workspacePage = _activePage;
+        if (InSettings) HideSettings();
         _activePage = page;
+        if (switchSpace) ShowSpace(page == "Personal");
         StatsPane.Visibility = page == "Stats" ? Visibility.Visible : Visibility.Collapsed;
         if (page == "Stats") ShowStatistics();
         DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
@@ -627,16 +628,20 @@ public partial class CloudWindow : Window
 
     private void KeyPressed(object sender, KeyEventArgs e)
     {
-        if (InSettings)
+        if (InSettings && e.Key == Key.Escape)
         {
-            if (e.Key == Key.Escape) HideSettings();
-            else SettingsHost!.Activate();
             e.Handled = true;
+            if (Devices.IsDropDownOpen) Devices.IsDropDownOpen = false;
+            else if (ModelDropdownPopup.IsOpen) CloseModelDropdown();
+            else if (SettingsSearch.Text.Length > 0) SettingsSearch.Clear();
+            else if (_settingsPage == "PlanAccount" && !Busy) OpenSettings("Plan");
+            else HideSettings();
             return;
         }
         if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control && !Busy)
         {
-            SelectPage("Settings");
+            if (!InSettings) SelectPage("Settings");
+            if (SidebarTitle.Visibility == Visibility.Collapsed) ToggleSidebar(SidebarButton, e);
             SettingsSearch.Focus();
             e.Handled = true;
             return;
@@ -655,6 +660,7 @@ public partial class CloudWindow : Window
         else if (_checking != null) _checking.Cancel();
         else if (_planBusy != null) return;
         else if (_run != null) End(true);
+        else if (_activePage == "Personal") SelectPage(_workspacePage);
         else if (_activePage != "Dictate") SelectPage("Dictate");
         else if (_expanded) SetExpanded(false);
         else if (_shell) Close();

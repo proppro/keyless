@@ -320,7 +320,7 @@ public partial class CloudWindow
         _watch?.Cancel();
         var window = forceInApp != null ? 0 : (held || continuous ? InputTarget.GetForegroundWindow() : 0);
         bool external = forceInApp == null && (held || continuous) && window != 0 && !InputTarget.IsOwnWindow(window);
-        if (!external && (_activePage == "Stats" || InSettings)) { CancelPending(); return; }
+        if (!external && (_activePage is "Stats" or "Personal" || InSettings)) { CancelPending(); return; }
         var inAppTarget = forceInApp ?? (!external && (held || continuous) ? FocusedInAppTextBox() : null);
         int characters = 0;
         using var target = external ? new InputTarget.DictationTarget(window, InputTrace) : null;
@@ -535,6 +535,7 @@ public partial class CloudWindow
                     _statistics.Record(DateOnly.FromDateTime(DateTime.Now), characters, run.Clock.Elapsed);
                     RefreshPool();
                     if (_activePage == "Stats") ShowStatistics();
+                    if (_activePage == "Personal") RefreshPersonalSummary();
                 }
             }
         }

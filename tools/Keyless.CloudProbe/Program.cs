@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -385,6 +386,19 @@ internal static partial class UiChecks
                 });
             Show(start);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            async Task ShotSettings(CloudWindow view, string name)
+            {
+                await Task.Delay(270);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                view.UpdateLayout();
+                Require(view.SettingsContent.IsVisible && !view.MainContent.IsVisible && !view.MainNav.IsVisible &&
+                    view.NavSettings.IsChecked == true && view.SettingsLabel.IsVisible &&
+                    Math.Abs(view.WorkspaceSwitch.ActualWidth - 30) < 2 &&
+                    Math.Abs(view.PersonalSwitch.ActualWidth - 30) < 2 &&
+                    view.NavSettings.ActualWidth > 78 && view.OwnedWindows.Count == 0, "Inline settings layout: " + name);
+                Shot(view, output, name);
+            }
+
             // First run opens directly into Dictate main view with red "未连接" status badge and Moon icon (Light theme)
             Require(start.Home.IsVisible && !start.Result.IsVisible && start.StatusBadgeText.Text == "未连接" &&
                 start.MoonIcon.Visibility == Visibility.Visible && start.SunIcon.Visibility != Visibility.Visible, "First launch did not open Dictate with unconnected badge");
@@ -394,7 +408,7 @@ internal static partial class UiChecks
             start.ShowSetup();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(start.SettingsPane.IsVisible && start.QwenEditorPanel.IsVisible, "Settings Qwen editor not open");
-            Shot(start.SettingsHost!, output, "02-settings-unconnected");
+            await ShotSettings(start, "02-settings-unconnected");
 
             await start.VerifyAndSaveAsync();
             start.SpeechKey.Password = "synthetic-key";
@@ -437,7 +451,7 @@ internal static partial class UiChecks
             ResizeSidebar(800);
             Require(Math.Abs(connected.Sidebar.ActualWidth - Math.Clamp(connected.ActualWidth - 588, 172, 300)) < 2, "Sidebar upper bound");
             ResizeSidebar(-800);
-            Require(connected.Sidebar.ActualWidth == 56 && !connected.SidebarTitle.IsVisible && !connected.ProfileShortcut.IsVisible &&
+            Require(connected.Sidebar.ActualWidth == 56 && !connected.SidebarTitle.IsVisible && connected.PersonalSwitch.IsVisible && connected.WorkspaceSwitch.IsVisible && !connected.WorkspaceLabel.IsVisible &&
                 connected.NavSettings.IsVisible && connected.SidebarGrip.IsVisible, "Minimum must snap to icons");
             Shot(connected, output, "16-compact");
             ResizeSidebar(156);
@@ -467,7 +481,7 @@ internal static partial class UiChecks
             Click(connected.PoolAsr);
             Click(connected.SeedButton);
             Require(connected.DoubaoSection.IsVisible, "Seed setup unavailable");
-            Shot(connected.SettingsHost!, output, "22-seed");
+            await ShotSettings(connected, "22-seed");
             connected.SeedKey.Password = "synthetic-seed";
             Click(connected.SeedSave);
             Require(connected.SeedWarning.IsVisible && connected.SeedState.IsChecked != true &&
@@ -477,16 +491,17 @@ internal static partial class UiChecks
             Require(!connected.SeedWarning.IsVisible && connected.SeedState.IsChecked == true && connected.ArkState.IsChecked != true, "Independent ASR setup");
             connected.ModelText.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.TabModel.IsChecked == true && connected.ArkFields.IsVisible && !connected.SeedFields.IsVisible, "Model selector");
-            Shot(connected.SettingsHost!, output, "27-edit");
+            await ShotSettings(connected, "27-edit");
             connected.ArkKey.Password = "synthetic-ark";
             Click(connected.SeedSave);
             Require(connected.SeedState.IsChecked == true && connected.ArkState.IsChecked == true, "Seed priorities");
             connected.OpenSettings("Usage");
-            Require(connected.SeedBrief.Text == "待授权" && !connected.GptBar.IsVisible, "Invented usage");
+            Require(connected.SeedBrief.Text == "待授权" && connected.GptBar.Visibility == Visibility.Collapsed, "Invented usage");
             var sample = new CodexQuota(new(300, 42, null), new(10080, 81, null), DateTimeOffset.UtcNow);
             connected.DisplaySnapshot(sample, new(VolcBilling.CurrentPeriod, 1.3m, 3m, 2, DateTimeOffset.UtcNow));
             Require(connected.GptBar.Value == 42 && connected.SecondaryBar.Value == 81 &&
                 connected.SeedBrief.Text.Contains("4.30"), "Usage meters failed");
+            connected.HideSettings();
             connected.UpdateLayout();
             var blue = connected.FindResource("StatsAccent");
             Require(new[] { connected.GptBar, connected.WeekBar, connected.PrimaryBar, connected.SecondaryBar }
@@ -495,7 +510,6 @@ internal static partial class UiChecks
                 "Light activity grid must match statistics");
             Require(connected.SpendCard.ActualHeight <= 90 && connected.GptBar.ActualWidth > 0 &&
                 Math.Abs(connected.GptBar.ActualWidth - connected.WeekBar.ActualWidth) <= 1, "Compact quota columns");
-            connected.SettingsHost!.Close();
             void CheckSidebarAlignment()
             {
                 connected.UpdateLayout();
@@ -519,11 +533,53 @@ internal static partial class UiChecks
             card.Measure(connected.SpendCard.RenderSize);
             card.Arrange(new Rect(connected.SpendCard.RenderSize));
             ShotElement(card, output, "34-quota-detail", 3);
+            async Task SwitchTo(RadioButton target)
+            {
+                Click(target);
+                await Task.Delay(280);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                connected.UpdateLayout();
+                Require(target.IsChecked == true && target.IsVisible, "Space selection");
+            }
+            void CheckPills(bool personal, bool compact = false)
+            {
+                var chosen = personal ? connected.PersonalSwitch : connected.WorkspaceSwitch;
+                var other = personal ? connected.WorkspaceSwitch : connected.PersonalSwitch;
+                Require(Math.Abs(other.ActualWidth - 30) <= 1 && Math.Abs(other.ActualHeight - 30) <= 1 &&
+                    (compact ? Math.Abs(chosen.ActualWidth - 30) <= 1 : chosen.ActualWidth >= 80),
+                    $"Dock proportions {chosen.ActualWidth} / {other.ActualWidth}");
+                Require(connected.PersonalNav.IsVisible == personal && connected.PersonalPane.IsVisible == personal &&
+                    connected.WorkspaceNav.IsVisible != personal && connected.NavSettings.IsVisible, "Space navigation");
+            }
+            CheckPills(false);
+            connected.Editor.Text = "未完成的文稿";
+            await SwitchTo(connected.PersonalSwitch);
+            CheckPills(true);
+            Require(connected.PersonalTrend.Children.Count == 30 &&
+                connected.PersonalWords.Text == days.Where(d => d.Key > today.AddDays(-30)).Sum(d => d.Value.Characters).ToString("N0"), "Personal summary");
+            Shot(connected, output, "36-personal");
+            Click(connected.SidebarButton);
+            connected.UpdateLayout();
+            CheckPills(true, true);
+            Shot(connected, output, "37-personal-rail");
+            await SwitchTo(connected.WorkspaceSwitch);
+            CheckPills(false, true);
+            Click(connected.SidebarButton);
+            connected.UpdateLayout();
+            Require(connected.Editor.Text == "未完成的文稿" && connected.DictatePane.IsVisible, "Switch lost draft");
+            connected.Editor.Clear();
             connected.SelectPage("Stats");
             Shot(connected, output, "33-light-stats");
             connected.SelectPage("Dictate");
             ResizeSidebar(-38);
             CheckSidebarAlignment();
+            CheckPills(false);
+            Click(connected.PersonalSwitch);
+            Click(connected.WorkspaceSwitch);
+            await SwitchTo(connected.PersonalSwitch);
+            CheckPills(true);
+            await SwitchTo(connected.WorkspaceSwitch);
+            CheckPills(false);
             var halfWidth = connected.GptBar.ActualWidth;
             Require(halfWidth >= 58 && connected.GptLabel.ActualWidth >= 28, "Narrow quota columns");
             connected.DisplaySnapshot(sample with { Secondary = null }, null);
@@ -534,20 +590,33 @@ internal static partial class UiChecks
             await Task.Delay(100);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             connected.OpenSettings("Usage");
-            Shot(connected.SettingsHost!, output, "23-usage");
-            connected.SettingsHost!.Close();
+            await ShotSettings(connected, "23-usage");
+            connected.HideSettings();
             Require(connected.BrandMark.Source is BitmapSource { PixelWidth: >= 128 }, "Low resolution sidebar icon");
+            Require(connected.Icon is BitmapFrame { Decoder: { } icon } &&
+                icon.Frames.Select(f => f.PixelWidth).Order().SequenceEqual(new[] { 16,20,24,32,40,48,64,128,256 }),
+                "Incomplete Windows icon");
+            var iconSample = new Grid { Background = new SolidColorBrush(Color.FromRgb(236,237,241)) };
+            iconSample.Children.Add(new System.Windows.Controls.Image
+            {
+                Source = connected.BrandMark.Source, Width = 256, Height = 256,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                    { Direction = 270, ShadowDepth = 7, BlurRadius = 15, Opacity = .22, Color = Color.FromRgb(65,75,98) }
+            });
+            iconSample.Measure(new Size(346,346));
+            iconSample.Arrange(new Rect(0,0,346,346));
+            ShotElement(iconSample, output, "49-keyless-icon", 1);
             Shot(connected, output, "24-home");
             connected.OpenSettings("Appearance");
             Require(connected.Day.IsChecked == true && connected.Warm.IsVisible, "Neutral light is the default");
-            Shot(connected.SettingsHost!, output, "29-appearance");
+            await ShotSettings(connected, "29-appearance");
             var themeStore = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
             var neutral = connected.Sidebar.Background.ToString();
             Click(connected.Warm);
             Require(themeStore.Load(out _).Theme == AppTheme.Warm && connected.Sidebar.Background.ToString() != neutral,
                 "Warm theme was not saved and applied");
-            Shot(connected.SettingsHost!, output, "30-warm-settings");
-            connected.SettingsHost!.Close();
+            await ShotSettings(connected, "30-warm-settings");
+            connected.HideSettings();
             Shot(connected, output, "31-warm");
             connected.OpenSettings("Appearance");
             Click(connected.ThemeButton);
@@ -558,7 +627,7 @@ internal static partial class UiChecks
             Click(connected.Day);
             Require(themeStore.Load(out _).Theme == AppTheme.Light && connected.Sidebar.Background.ToString() == neutral,
                 "Switching from warm through dark did not restore light");
-            connected.SettingsHost!.Close();
+            connected.HideSettings();
             connected.PoolText.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.EditPool.IsVisible && !connected.SpeechPool.IsVisible, "Editing quick switch");
             Shot(connected, output, "26-editor-pool");
@@ -574,12 +643,18 @@ internal static partial class UiChecks
             connected.NavSettings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.SettingsNav.IsVisible && connected.TopNav.IsVisible && connected.InputSection.IsVisible &&
-                connected.SettingsHost?.Owner == connected && connected.StatsPane.IsVisible, "Settings navigation");
-            Require(connected.WindowBody.Effect is System.Windows.Media.Effects.BlurEffect &&
-                connected.ModalShade.IsVisible && !connected.WindowBody.IsEnabled, "Settings backdrop missing");
-            Shot(connected.SettingsHost!, output, "18-settings-over-stats");
+                Window.GetWindow(connected.SettingsContent) == connected && !connected.StatsPane.IsVisible, "Inline settings navigation");
+            Require(connected.NavSettings.IsChecked == true && connected.SettingsLabel.IsVisible &&
+                connected.WindowBody.IsEnabled && connected.WindowBody.Effect == null, "Settings space not selected");
+            await ShotSettings(connected, "18-settings-inline");
+            Click(connected.SidebarButton);
+            connected.UpdateLayout();
+            Require(connected.SettingsContent.IsVisible && !connected.SettingsLabel.IsVisible &&
+                connected.NavSettings.ActualWidth == 30 && connected.TabInput.IsVisible, "Compact settings rail");
+            Click(connected.SidebarButton);
+            connected.UpdateLayout();
             connected.ApplyTheme(AppTheme.Dark);
-            Shot(connected.SettingsHost!, output, "21-dark-over-stats");
+            await ShotSettings(connected, "21-settings-dark");
             connected.ApplyTheme(AppTheme.Light);
             connected.SettingsSearch.Text = "头像";
             Require(connected.TabProfile.IsVisible && !connected.TabInput.IsVisible && !connected.NoSettings.IsVisible,
@@ -599,22 +674,98 @@ internal static partial class UiChecks
             Require(reopen.MainName.Text == "青禾" && reopen.MainAvatar.Fill is ImageBrush, "Profile did not persist");
             reopen.Close();
             connected.SettingsBack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await SwitchTo(connected.PersonalSwitch);
             connected.ProfileShortcut.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.ProfileSection.IsVisible && connected.EditAvatar.IsVisible, "Profile shortcut");
             Require(connected.FriendChoices.Children.Count == 8, "Companions missing");
             Click((Button)((Border)connected.FriendChoices.Children[2]).Child);
-            Click((Button)((Border)connected.WearChoices.Children[1]).Child);
-            Shot(connected.SettingsHost!, output, "17-profile");
+            Require(connected.WearChoices.Children.Count == 3 && connected.StickerGallery.Children.Count == Companions.Accessories.Length, "Missing stickers");
+            void Pick(int index) => Click((Button)((Border)connected.StickerGallery.Children[index]).Child);
+            Button Slot(int index) => (Button)connected.WearChoices.Children[index];
+            Pick(0);
+            Click(connected.PreviousSticker);
+            Require((int)Slot(1).Tag == Companions.Accessories.Length - 1, "Previous sticker didn't wrap");
+            Click(connected.NextSticker);
+            Require((int)Slot(1).Tag == 0, "Next sticker didn't wrap");
+            var outfits = new UniformGrid { Columns = 8, Background = Brushes.White };
+            for (int wear = 0; wear < Companions.Accessories.Length; wear++)
+            {
+                Pick(wear);
+                Require((int)Slot(1).Tag == wear, "Incorrect centered sticker");
+                Require(connected.EditAvatar.Fill == Companions.Art(3, wear), "Accessory preview mismatch");
+                for (int friend = 1; friend <= Companions.Names.Length; friend++)
+                    outfits.Children.Add(new System.Windows.Shapes.Rectangle { Fill = Companions.Art(friend, wear), Margin = new Thickness(3) });
+            }
+            int sheetHeight = 150 * Companions.Accessories.Length;
+            outfits.Measure(new Size(1200, sheetHeight));
+            outfits.Arrange(new Rect(0,0,1200,sheetHeight));
+            ShotElement(outfits, output, "41-outfits", 1);
+            var extras = new UniformGrid { Columns = 8, Background = Brushes.White };
+            for (int wear = 14; wear < Companions.Accessories.Length; wear++)
+                for (int friend = 1; friend <= Companions.Names.Length; friend++)
+                    extras.Children.Add(new System.Windows.Shapes.Rectangle { Fill = Companions.Art(friend,wear), Margin = new Thickness(4) });
+            var extraSize = new Size(1200, 150 * (Companions.Accessories.Length - 14));
+            extras.Measure(extraSize);
+            extras.Arrange(new Rect(extraSize));
+            ShotElement(extras, output, "50-sticker-fits", 1);
+            Pick(15);
+            await ShotSettings(connected, "51-hardhat");
+            ShotElement(connected.DressingRoom, output, "52-helmet-detail", 2);
+            Click(connected.StickerGalleryToggle);
+            await ShotSettings(connected, "53-gallery");
+            Require(connected.StickerGallery.IsVisible && connected.StickerGallery.Children.Count == Companions.Accessories.Length, "Gallery missing");
+            Click((Button)((Border)connected.StickerGallery.Children[17]).Child);
+            Require(connected.StickerGallery.IsVisible && connected.EditAvatar.Fill == Companions.Art(3,17), "Puppy selection");
+            Click(connected.StickerGalleryToggle);
+            await ShotSettings(connected, "54-puppy");
+            ShotElement(connected.DressingRoom, output, "55-dog-detail", 2);
+            Click(connected.StickerGalleryToggle);
+            await ShotSettings(connected, "56-stickers");
+            ShotElement(connected.DressingRoom, output, "57-sticker-sheet", 2);
+            Click(connected.StickerGalleryToggle);
+            var details = new UniformGrid { Columns = 3, Background = Brushes.White };
+            foreach (var (friend, wear) in new[] { (3, 9), (2, 3), (1, 6) })
+                details.Children.Add(new System.Windows.Shapes.Rectangle { Fill = Companions.Art(friend, wear) });
+            details.Measure(new Size(900, 300));
+            details.Arrange(new Rect(0, 0, 900, 300));
+            ShotElement(details, output, "43-details", 1);
+            Pick(1);
+            await ShotSettings(connected, "17-profile");
+            Pick(6);
+            await ShotSettings(connected, "42-cat");
+            Click(connected.RemoveSticker);
+            Require((int)Slot(1).Tag == 0, "Failed to remove sticker");
+            Pick(3);
+            await ShotSettings(connected, "44-flower");
+            ShotElement(connected.DressingRoom, output, "45-flower-detail", 2);
+            Pick(8);
+            Click(Slot(2));
+            Require(connected.WearName.Text == "小黄鸭", "Side sticker did not advance");
+            await ShotSettings(connected, "46-duck");
+            ShotElement(connected.DressingRoom, output, "47-duck-detail", 2);
+            connected.ApplyTheme(AppTheme.Dark);
+            await ShotSettings(connected, "48-duck-dark");
+            connected.ApplyTheme(AppTheme.Light);
+            var pepper = Slot(2);
+            pepper.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
+            Require(connected.EditAvatar.Fill == Companions.Art(3, 10) && connected.HomeFriend.Fill != connected.EditAvatar.Fill,
+                "Hover should only update the preview");
+            pepper.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseLeaveEvent });
+            Require(connected.EditAvatar.Fill == Companions.Art(3, 9), "Leaving the sticker should restore the selection");
             Click(connected.SaveProfile);
-            Require(connected.HomeFriend.Fill == Companions.Art(3, 1), "Home avatar accessory missing");
+            Require(connected.HomeFriend.Fill == Companions.Art(3, 9) &&
+                connected.MainAvatar.Fill == connected.HomeFriend.Fill, "Home avatar accessory missing");
             var savedFriend = new CloudWindow(root.FullName, false);
-            Require(savedFriend.HomeFriend.Fill == Companions.Art(3, 1), "Wear choice not persisted");
+            Require(savedFriend.HomeFriend.Fill == Companions.Art(3, 9), "Wear choice not persisted");
             savedFriend.Close();
-            connected.SettingsHost!.Close();
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.StatsPane.IsVisible && connected.SettingsSearch.Text.Length == 0, "Settings did not return to stats");
-            Require(connected.WindowBody.Effect == null && !connected.ModalShade.IsVisible &&
+            await SwitchTo(connected.PersonalSwitch);
+            CheckPills(true);
+            Require(connected.PersonalPane.IsVisible && connected.SettingsSearch.Text.Length == 0, "Profile did not return home");
+            Shot(connected, output, "38-personal-profile");
+            await SwitchTo(connected.WorkspaceSwitch);
+            Require(connected.StatsPane.IsVisible, "Space switch did not restore statistics");
+            Require(connected.WindowBody.Effect == null && !connected.SettingsNav.IsVisible &&
                 connected.WindowBody.IsEnabled, "Settings backdrop not restored");
             stats.Week.IsChecked = true;
             stats.Week.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -643,12 +794,12 @@ internal static partial class UiChecks
                 Require(rows.All(row => row.ActualHeight == rows[0].ActualHeight && row.ActualWidth == rows[0].ActualWidth)
                     && positions.Max() - positions.Min() <= 1, "Input row or switch alignment");
             }
-            Shot(connected.SettingsHost!, output, "19-settings-small");
+            await ShotSettings(connected, "19-settings-small");
             CheckInputRows();
             Require(connected.SettingsPane.ScrollableWidth == 0 && connected.SettingsPane.ScrollableHeight == 0 &&
                 connected.SettingsBack.IsVisible, "Small settings overflow");
             connected.OpenSettings("Ark");
-            Shot(connected.SettingsHost!, output, "28-model-small");
+            await ShotSettings(connected, "28-model-small");
             Require(connected.SettingsPane.ScrollableWidth == 0 && connected.ArkFields.IsVisible, "Small model picker overflow");
             connected.ChooseArk.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(!connected.ArkFields.IsVisible, "Cannot collapse credentials");
@@ -658,16 +809,14 @@ internal static partial class UiChecks
             connected.BillingSecret.Password = "discard-test";
             connected.OpenSettings("Device");
             Require(connected.BillingSecret.Password.Length == 0, "Authorization text retained");
-            Shot(connected.SettingsHost!, output, "20-device-small");
+            await ShotSettings(connected, "20-device-small");
             connected.Devices.IsDropDownOpen = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.Devices.Template.FindName("PART_Popup", connected.Devices) is Popup { IsOpen: true } &&
                 connected.Devices.SelectedItem != null, "Microphone dropdown");
             connected.Devices.IsDropDownOpen = false;
-            connected.ModalShade.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
-                System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left)
-                { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
-            Require(!connected.SettingsHost!.IsVisible && connected.WindowBody.IsEnabled, "Backdrop did not dismiss settings");
+            await SwitchTo(connected.WorkspaceSwitch);
+            Require(!connected.SettingsContent.IsVisible && connected.WindowBody.IsEnabled, "Workspace did not replace settings");
             Shot(connected, output, "15-stats-small");
             Require(stats.Scroll.ScrollableHeight > 0 && stats.Scroll.ScrollableWidth == 0, "Small window stats scroll");
             connected.Width = 1080;
@@ -713,29 +862,29 @@ internal static partial class UiChecks
             connected.CapFriend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(420);
             Require(connected.PreviewFriend.IsVisible && saved.Load(out _).Capsule == CapsuleStyle.Companion,"Companion not saved");
-            Shot(connected.SettingsHost!, output, "25-companion");
+            await ShotSettings(connected, "25-companion");
             connected.CapStyle01Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.CapsulePane.IsVisible && saved.Load(out _).CapsuleTone == CapsuleColor.White &&
                 saved.Load(out _).Capsule == CapsuleStyle.Porcelain01, "Capsule defaults are not White + Porcelain01");
-            Shot(connected.SettingsHost!, output, "05-capsule-white-01");
+            await ShotSettings(connected, "05-capsule-white-01");
             connected.CapStyle02Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.CapColorBlackBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(saved.Load(out _).Capsule == CapsuleStyle.Ribbon02 && saved.Load(out _).CapsuleTone == CapsuleColor.Black, "Capsule choices did not persist");
-            Shot(connected.SettingsHost!, output, "06-capsule-black-02");
+            await ShotSettings(connected, "06-capsule-black-02");
             connected.CapStyle01Btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.CapColorWhiteBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
             // Verify Settings page (Light & Dark) + Compact OpenAI-Icon Model Dropdown + Account Sub-Page
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(connected.SettingsHost!, output, "07a-settings-overview");
+            await ShotSettings(connected, "07a-settings-overview");
             CheckInputRows();
             connected.OpenSettings("Input");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.DirectMode.IsVisible && connected.DirectMode.IsChecked == true, "Settings controls missing");
             Require(!connected.QwenStateText.IsVisible && connected.QwenStateText.Text.Length == 0, "Connected Qwen should hide redundant status text");
-            Shot(connected.SettingsHost!, output, "07-settings-light");
+            await ShotSettings(connected, "07-settings-light");
             connected.CleanOption.IsChecked = false;
             connected.CleanOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             connected.OpenSettings("Device");
@@ -752,7 +901,7 @@ internal static partial class UiChecks
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(!connected.PlanStateLabel.IsVisible, "Connected ChatGPT should hide redundant status text");
-            Shot(connected.SettingsHost!, output, "07e-settings-connected-light");
+            await ShotSettings(connected, "07e-settings-connected-light");
             connected.ModelDropdownToggle.IsChecked = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Require(connected.ModelDropdownItems.Children.Count == 3 && (string)connected.ModelDropdownToggle.Tag == "gpt-5.4",
@@ -776,15 +925,15 @@ internal static partial class UiChecks
             Require(connected.PlanAccountPane.IsVisible && !connected.SettingsPane.IsVisible, "Account button did not open PlanAccountPane");
             connected.PreviewAccountPage([sampleAcc1, sampleAcc2], sampleAcc1);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(connected.SettingsHost!, output, "07g-account-page-light");
+            await ShotSettings(connected, "07g-account-page-light");
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             connected.PreviewAccountPage([sampleAcc1, sampleAcc2], sampleAcc1);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(connected.SettingsHost!, output, "07h-account-page-dark");
+            await ShotSettings(connected, "07h-account-page-dark");
             connected.SelectPage("Settings");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Shot(connected.SettingsHost!, output, "07b-settings-dark");
+            await ShotSettings(connected, "07b-settings-dark");
             connected.OpenSettings("Plan");
             connected.PreviewModelDropdown(["gpt-5.4", "gpt-5.4-mini", "gpt-4.1"], "gpt-5.4");
             connected.ModelDropdownToggle.IsChecked = true;
@@ -793,7 +942,7 @@ internal static partial class UiChecks
             connected.CloseModelDropdown();
             connected.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            connected.SettingsHost!.Close();
+            connected.HideSettings();
             Require(connected.Home.IsVisible && !connected.SettingsPane.IsVisible, "Did not return to Dictate");
             connected.Close();
             store.Write(null);
@@ -970,11 +1119,11 @@ internal static partial class UiChecks
             Require(smart.LexiconList.Children.Count == 4, "Missing personal memory");
             smart.SelectPage("Settings");
             smart.Assistant = null;
-            Require(smart.LexiconList.Children.Count == 3 && smart.LexiconPane.IsVisible, "Account switch left stale rows in owner");
+            Require(smart.LexiconList.Children.Count == 3 && !smart.LexiconPane.IsVisible && smart.SettingsContent.IsVisible, "Account switch left stale rows in the hidden library");
             smart.SelectPage("Lexicon");
-            Require(smart.LexiconList.Children.Count == 3, "Wrong local words after switching account");
+            Require(smart.LexiconList.Children.Count == 3 && smart.LexiconPane.IsVisible, "Wrong local words after switching account");
             smart.Close();
-            Console.WriteLine("Desktop composer, shortcuts, rule persistence, inline trial, floating shortcut dictation, profile and settings window, Light/Warm/Dark themes, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
+            Console.WriteLine("Desktop composer, shortcuts, rule persistence, inline trial, floating shortcut dictation, profile and settings space, Light/Warm/Dark themes, 4-style White/Black capsules, Designer model dropdown, Lexicon and AI editing checks passed.");
         }
         finally { root.Delete(true); }
     }
@@ -1114,7 +1263,7 @@ internal static partial class UiChecks
         var original = window.RenderSize;
         window.OpenSettings("Input");
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        var settings = window.SettingsContent.RenderSize;
+        var settingsWidth = window.SettingsContent.ActualWidth;
         double[] Measure() =>
         [
             Em(window.NavDictate, window.NavDictate.FontSize),
@@ -1136,40 +1285,15 @@ internal static partial class UiChecks
                 $"Sidebar {window.Sidebar.ActualWidth}, expected {expectedSidebar} at {actual} (requested {size})");
             Require(Measure().SequenceEqual(baseline), $"Text scale changed at {size}");
             if (actual.Width >= 1080 && actual.Height >= 720 && original.Width >= 1080 && original.Height >= 720 || actual == original)
-                Require(window.SettingsContent.RenderSize == settings, $"Dialog changed at {size}");
+                Require(Math.Abs(window.SettingsContent.ActualWidth - settingsWidth) < 2, $"Settings width changed at {size}");
         }
-        window.SettingsHost!.Close();
+        window.HideSettings();
     }
 
     private static void Shot(Window window, string path, string name)
     {
         window.UpdateLayout();
-        var popup = (FrameworkElement)window.Content;
-        if (window.Owner is not CloudWindow owner || owner.SettingsHost != window)
-        {
-            ShotElement(popup, path, name);
-            return;
-        }
-
-        // Both native windows run off-screen. Render their live visual trees in screen coordinates.
-        owner.UpdateLayout();
-        var root = (FrameworkElement)owner.Content;
-        var origin = root.PointFromScreen(popup.PointToScreen(default));
-        Require(Math.Abs(origin.X * 2 + popup.ActualWidth - root.ActualWidth) < 4 &&
-            Math.Abs(origin.Y * 2 + popup.ActualHeight - root.ActualHeight) < 4, "Settings not centered");
-        static VisualBrush Snapshot(FrameworkElement element) => new(element)
-        {
-            ViewboxUnits = BrushMappingMode.Absolute,
-            Viewbox = new Rect(0, 0, element.ActualWidth, element.ActualHeight)
-        };
-        var scene = new Canvas { Width = root.ActualWidth, Height = root.ActualHeight, Background = Snapshot(root) };
-        var face = new Border { Width = popup.ActualWidth, Height = popup.ActualHeight, Background = Snapshot(popup) };
-        Canvas.SetLeft(face, origin.X);
-        Canvas.SetTop(face, origin.Y);
-        scene.Children.Add(face);
-        scene.Measure(root.RenderSize);
-        scene.Arrange(new Rect(root.RenderSize));
-        ShotElement(scene, path, name);
+        ShotElement((FrameworkElement)window.Content, path, name);
     }
 
     private static void ShotElement(FrameworkElement visual, string path, string name, int? captureScale = null)

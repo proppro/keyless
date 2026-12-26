@@ -168,6 +168,7 @@ public partial class CloudWindow
         SidebarGlyph.Data = Geometry.Parse("M3,1 H14 Q16,1 16,3 V12 Q16,14 14,14 H3 Q1,14 1,12 V3 Q1,1 3,1 Z M6,1 V14 " +
             (compact ? "M9.5,5 L12,7.5 L9.5,10" : "M12,5 L9.5,7.5 L12,10"));
         SidebarTitle.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        ArrangeSpaceDock(compact);
         SidebarButton.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
         string action = compact ? "展开侧栏" : "收起侧栏";
         SidebarButton.ToolTip = action + "  Ctrl+B";

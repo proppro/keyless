@@ -2,7 +2,7 @@
 
 <p><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong></p>
 
-<img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/logo.png" alt="Keyless" width="60" height="60" />
+<img src="docs/images/logo.png" alt="Keyless" width="60" height="60" />
 
 # Keyless
 
@@ -12,10 +12,10 @@
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-18181B?style=flat-square)
 ![原生 .NET 10 WPF](https://img.shields.io/badge/%E5%8E%9F%E7%94%9F-.NET%2010%20%2F%20WPF-27272A?style=flat-square)
-![Version v0.1.20](https://img.shields.io/badge/Release-v0.1.20-18181B?style=flat-square)
+![Version v0.1.21](https://img.shields.io/badge/Release-v0.1.21-18181B?style=flat-square)
 
 <p>
-  <a href="https://github.com/proppro/keyless/releases/download/v0.1.20/Keyless.v0.1.20.zip"><strong>下载 v0.1.20（Windows x64 便携包）</strong></a>
+  <a href="https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip"><strong>下载 v0.1.21（Windows x64 便携包）</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/proppro/keyless/releases">更新日志</a>
   &nbsp;·&nbsp;
@@ -40,10 +40,10 @@
 ## 亮点功能
 
 - **实时听写** — 支持定位光标的输入框会逐步显示识别结果，结束时原地整理。已有选区或无法安全更新时，结束后尝试一次写入。双击右 `Ctrl` 可连续听写。
-- **8 款毛绒伙伴与 5 种录音胶囊** — 自由搭配伙伴与贝雷帽、花朵、皇冠等配饰，头像、主界面与不抢焦点的悬浮胶囊（`伙伴 / 声纹 / 丝带 / 磨砂 / 超薄`）同步联动。
+- **8 款毛绒伙伴、27 款贴纸与 5 种录音胶囊** — 自由搭配伙伴与贝雷帽、花朵、皇冠等配饰，头像、主界面与不抢焦点的悬浮胶囊（`伙伴 / 声纹 / 丝带 / 磨砂 / 超薄`）同步联动。
 - **侧栏多模型一键切换** — 语音识别支持 **豆包 Seed-ASR 2.0** 与 **阿里云千问**；文字整理支持 **豆包 Seed**、**ChatGPT** 与 **本地规则**，侧栏直接切换。
 - **智能排版与对话式记忆** — `原文 / 智能 / 排版` 三种模式，像聊天一样教会常用术语与标点习惯，并可在「词典」开启 [跨应用近音纠错学习](docs/shared-memory.md)。
-- **本机统计与实时用量** — 侧栏陶土热力图 + 年度听写日历，实时同步本机 **Codex 剩余额度** 与可选 **豆包本月账单**。
+- **本机统计与实时用量** — 个人主页近 30 天概览与年度听写日历，实时同步本机 **Codex 剩余额度** 与可选 **豆包本月账单**。
 
 <p align="center">
   <img src="https://cdn.jsdelivr.net/gh/proppro/keyless@79379a2/docs/images/preview-profile.png" width="430" alt="8 款毛绒伙伴与配饰选择" />
@@ -59,7 +59,7 @@
 
 ## 快速开始
 
-1. **下载运行** — 获取 [Keyless.v0.1.20.zip](https://github.com/proppro/keyless/releases/download/v0.1.20/Keyless.v0.1.20.zip)（已内置 .NET 运行环境），解压后双击 `Keyless.exe`。*（本版未签名，首次运行可能出现 SmartScreen 提示，详见 [v0.1.20 发行说明](https://github.com/proppro/keyless/releases/tag/v0.1.20) 中的 SHA-256 校验值。）*
+1. **下载运行** — 获取 [Keyless.v0.1.21.zip](https://github.com/proppro/keyless/releases/download/v0.1.21/Keyless.v0.1.21.zip)（已内置 .NET 运行环境），解压后双击 `Keyless.exe`。*（本版未签名，首次运行可能出现 SmartScreen 提示，详见 [v0.1.21 发行说明](https://github.com/proppro/keyless/releases/tag/v0.1.21) 中的 SHA-256 校验值。）*
 2. **连接识别模型** — 在「设置 → 模型 → 识别模型」填入 **豆包 Seed-ASR 2.0**（[火山语音 API Key](https://console.volcengine.com/speech/new/setting/apikeys)）或 **阿里云千问**（[百炼北京地域 API Key](https://help.aliyun.com/zh/model-studio/get-api-key) 与业务空间 ID）。豆包语音密钥验证通过后才会切换。千问使用 `qwen-audio-3.1-asr-flash-streaming`。
 3. **可选整理与用量** — 可单独配置 **火山方舟豆包**，或在「ChatGPT」授权已有套餐解锁智能纠错与记忆（无需 OpenAI API Key）；未登录时本地规则照常可用。
 

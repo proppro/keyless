@@ -4,17 +4,24 @@ using System.Windows.Media.Imaging;
 
 namespace Keyless.App;
 
-internal static class Companions
+internal static partial class Companions
 {
     public static readonly string[] Names = ["耳机团子","云朵","薄荷","柠檬","桃心","芋圆","奶包","小麦"];
-    public static readonly string[] Accessories = ["无","贝雷帽","小黄帽","花朵","皇冠","围巾"];
-    private static readonly ImageBrush?[,] Cache = new ImageBrush[8,6];
+    // The saved profile uses these indices. Append new stickers without reordering the original eight.
+    public static readonly string[] Accessories =
+    [
+        "无","贝雷帽","小黄帽","樱花","皇冠","围巾","趴趴猫","小胡子","铅笔","小黄鸭","小辣椒","小芽","蝴蝶结","草莓",
+        "竹蜻蜓","安全帽","蓝莓耳麦","贴贴小狗","圣诞帽","奶糖兔","焦糖布丁","抹茶蛙","小企鹅","流星","蜜橘","小蜜蜂","泡泡鱼","小恐龙"
+    ];
+    private static readonly DrawingBrush?[] Stickers = new DrawingBrush[Accessories.Length];
+    private static readonly Lazy<DrawingBrush> SeatedDog = new(() => MakeSticker(17, true));
+    private static readonly ImageBrush?[,] Cache = new ImageBrush[Names.Length, Accessories.Length];
     private static readonly BitmapImage Sheet = new(new Uri("pack://application:,,,/Keyless;component/Companions.jpg"));
 
     public static ImageBrush Art(int character, int wear)
     {
         int index = Math.Clamp(character - 1, 0, 7);
-        if (wear is < 0 or > 5) wear = 0;
+        if (wear < 0 || wear >= Accessories.Length) wear = 0;
         return Cache[index,wear] ??= Render(index, wear);
     }
 
@@ -25,19 +32,20 @@ internal static class Companions
         var source = new FormatConvertedBitmap(tile, PixelFormats.Bgra32, null, 0);
         var pixels = new byte[320 * 320 * 4];
         source.CopyPixels(pixels, 1280, 0);
+        // The pale felt needs a gentler threshold than the saturated characters.
+        int paper = index is 0 or 6 ? 7 : 12;
         for (int i = 0; i < pixels.Length; i += 4)
         {
             int x = i / 4 % 320, y = i / 1280;
             int distance = Math.Max(Math.Abs(pixels[i] - 242), Math.Max(Math.Abs(pixels[i+1] - 240), Math.Abs(pixels[i+2] - 240)));
-            pixels[i+3] = x < 49 && y < 55 ? (byte)0 : (byte)Math.Clamp((distance - 6) * 18, 0, 255);
+            pixels[i+3] = x < 49 && y < 55 ? (byte)0 : (byte)Math.Clamp((distance - paper) * 15, 0, 255);
         }
         var bitmap = BitmapSource.Create(320,320,96,96,PixelFormats.Bgra32,null,pixels,1280);
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
             dc.DrawImage(bitmap,new Rect(0,0,320,320));
-            int y = new[] { 69,80,55,48,72,52,51,54 }[index];
-            DrawAccessory(dc, wear, y);
+            if (wear != 0) Dress(dc, index, wear);
         }
         var rendered = new RenderTargetBitmap(320,320,96,96,PixelFormats.Pbgra32);
         rendered.Render(visual);
@@ -45,10 +53,12 @@ internal static class Companions
         brush.Freeze();
         return brush;
     }
-    internal static DrawingBrush Sticker(int wear)
+    internal static DrawingBrush Sticker(int wear) => Stickers[wear] ??= MakeSticker(wear);
+
+    private static DrawingBrush MakeSticker(int wear, bool seated = false)
     {
-        var art = new DrawingGroup();
-        using (var dc = art.Open())
+        var ink = new DrawingGroup();
+        using (var dc = ink.Open())
         {
             if (wear == 0)
             {
@@ -56,52 +66,35 @@ internal static class Companions
                 dc.DrawEllipse(null, pen, new Point(16, 16), 14, 14);
                 dc.DrawLine(pen, new Point(6, 26), new Point(26, 6));
             }
-            else DrawAccessory(dc, wear, 0);
+            else DrawSticker(dc, wear, seated);
+        }
+        var art = new DrawingGroup();
+        using (var dc = art.Open())
+        {
+            if (wear != 0) CutEdge(dc, ink, wear == 7 ? 3 : 6);
+            dc.DrawDrawing(ink);
         }
         var brush = new DrawingBrush(art) { Stretch = Stretch.Uniform };
         brush.Freeze();
         return brush;
     }
 
-    private static void DrawAccessory(DrawingContext dc, int wear, int y)
+    // Trace the actual silhouette, including whiskers, stems and translated paws.
+    private static void CutEdge(DrawingContext dc, Drawing drawing, double width)
     {
-        void Piece(string path, string color) => dc.DrawGeometry(new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)),null,Geometry.Parse(path));
-        if (wear == 5) y = 0;
-        dc.PushTransform(new TranslateTransform(wear == 5 ? 0 : 160,y));
-        dc.PushTransform(new RotateTransform(wear == 5 ? 0 : -11));
-        switch (wear)
+        if (drawing is DrawingGroup group)
         {
-            case 1:
-                Piece("M-68,12 Q-72,-32 0,-34 Q75,-36 77,2 Q74,27 -61,25Z","#9D402D");
-                Piece("M-69,11 Q-75,-29 0,-34 Q63,-32 75,-4 Q46,12 -69,11Z","#DB714C");
-                Piece("M-10,-32 q-8,-22 7,-18 l4,17Z","#803822");
-                break;
-            case 2:
-                Piece("M-56,9 Q-52,-49 0,-46 Q54,-44 56,9Z","#F3B93D");
-                Piece("M-82,10 Q-82,-4 0,-1 Q84,-4 82,10 Q81,24 0,21 Q-81,24 -82,10Z","#FFCF59");
-                Piece("M-52,-7 Q0,-2 52,-7 L54,1 Q0,6 -54,1Z","#A46D38");
-                break;
-            case 3:
-                dc.PushTransform(new TranslateTransform(64,28));
-                for (int a=0;a<6;a++)
-                {
-                    dc.PushTransform(new RotateTransform(a*60));
-                    dc.DrawEllipse(Brushes.FloralWhite,new Pen(Brushes.Tan, 1.5),new Point(0,21),12,19);
-                    dc.Pop();
-                }
-                dc.DrawEllipse(Brushes.Goldenrod,null,new Point(),15,15);
-                dc.Pop();
-                break;
-            case 4:
-                Piece("M-58,-36 L-22,-12 0,-54 22,-12 58,-36 45,13 -45,13Z","#F7BF41");
-                Piece("M-46,6 H46 L45,17 H-45Z","#C38620");
-                dc.DrawEllipse(Brushes.IndianRed,null,new Point(0,-7),9,11);
-                break;
-            case 5:
-                Piece("M74,211 Q140,244 246,208 L244,230 Q140,272 74,234Z","#418578");
-                Piece("M195,227 L223,218 246,271 215,277Z","#579F8C");
-                break;
+            dc.PushTransform(group.Transform);
+            foreach (var part in group.Children) CutEdge(dc, part, width);
+            dc.Pop();
         }
-        dc.Pop(); dc.Pop();
+        else if (drawing is GeometryDrawing shape)
+        {
+            var edge = new Pen(Brushes.White, width * 2 + (shape.Pen?.Thickness ?? 0))
+            {
+                LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round
+            };
+            dc.DrawGeometry(shape.Brush == null ? null : Brushes.White, edge, shape.Geometry);
+        }
     }
 }
