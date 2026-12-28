@@ -24,18 +24,6 @@
           </DockPanel>
         </CheckBox>
         <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-        <CheckBox Height="39" x:Name="CapsuleCaptionOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
-                  ToolTip="录音时在悬浮胶囊上方显示实时字幕；关闭后仅保留极简波形，松手后依然一次性精准落字。"
-                  Content="悬浮胶囊显示实时字幕"/>
-        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-        <CheckBox Height="39" x:Name="AutoStyleOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
-                  ToolTip="默认开启，从本机加密历史无感学习标点、中英空格与惯用语保护，绝不篡改事实。"
-                  Content="无感风格学习（默认开启）"/>
-        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
-        <CheckBox Height="39" x:Name="LocalVadOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
-                  ToolTip="本地裁掉松手尾部静音并拦截误触空录，提速且减少误字。"
-                  Content="本地静音裁切与空录拦截"/>
-        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
         <CheckBox Height="39" x:Name="StartWithNote" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="启动时展开草稿"/>
       </StackPanel>
     </Border>
@@ -125,6 +113,17 @@
           <TextBlock x:Name="V2StatusSummary" Text="活跃会话槽：0/32 · 历史：0 条 · 启用词：0 个 · 已学习惯：0 项"
                      VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
         </DockPanel>
+
+        <!-- Core v2.2 feature toggles -->
+        <CheckBox Height="34" x:Name="CapsuleCaptionOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="录音时在悬浮胶囊上方显示实时字幕；关闭后仅保留极简波形，松手后依然一次性精准落字。"
+                  Content="悬浮胶囊显示实时字幕"/>
+        <CheckBox Height="34" x:Name="AutoStyleOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="默认开启，从本机加密历史无感学习标点、中英空格与惯用语保护，绝不篡改事实。"
+                  Content="无感风格学习（默认开启）"/>
+        <CheckBox Height="34" x:Name="LocalVadOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Margin="0,0,0,8"
+                  ToolTip="本地裁掉松手尾部静音并拦截误触空录，提速且减少误字。"
+                  Content="本地静音裁切与空录拦截"/>
 
         <!-- Context & History Retention Controls -->
         <WrapPanel Margin="0,0,0,8">
