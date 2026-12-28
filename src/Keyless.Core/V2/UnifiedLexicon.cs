@@ -403,6 +403,32 @@ public sealed class UnifiedLexicon
         }
     }
 
+    public bool TogglePinTerm(Guid termId)
+    {
+        lock (_gate)
+        {
+            int idx = _terms.FindIndex(t => t.TermId == termId);
+            if (idx < 0) return false;
+            _terms[idx] = _terms[idx] with { Pinned = !_terms[idx].Pinned };
+            SaveLocked();
+            return true;
+        }
+    }
+
+    public bool ToggleTermStatus(Guid termId)
+    {
+        lock (_gate)
+        {
+            int idx = _terms.FindIndex(t => t.TermId == termId);
+            if (idx < 0) return false;
+            var cur = _terms[idx];
+            var next = cur.Status == EntryStatus.Active ? EntryStatus.Paused : EntryStatus.Active;
+            _terms[idx] = cur with { Status = next };
+            SaveLocked();
+            return true;
+        }
+    }
+
     public void ClearAutoLearned()
     {
         lock (_gate)

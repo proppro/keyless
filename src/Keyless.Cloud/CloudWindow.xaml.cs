@@ -464,6 +464,7 @@ public partial class CloudWindow : Window
             Options.DirectMode.IsChecked = _prefs.InsertAtCursor;
             Options.PasteMode.IsChecked = _prefs.UsePaste;
             Options.PasteMode.IsEnabled = _prefs.InsertAtCursor;
+            SyncV2ReferenceControls();
         }
         HoldHint.Text = _prefs.InsertAtCursor ? "在光标处听写" : "预览听写";
         SyncDeskOptions();

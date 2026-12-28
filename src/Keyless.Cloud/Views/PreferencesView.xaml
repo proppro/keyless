@@ -24,6 +24,18 @@
           </DockPanel>
         </CheckBox>
         <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="CapsuleCaptionOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="录音时在悬浮胶囊上方显示实时字幕；关闭后仅保留极简波形，松手后依然一次性精准落字。"
+                  Content="悬浮胶囊显示实时字幕"/>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="AutoStyleOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="默认开启，从本机加密历史无感学习标点、中英空格与惯用语保护，绝不篡改事实。"
+                  Content="无感风格学习（默认开启）"/>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
+        <CheckBox Height="39" x:Name="LocalVadOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="本地裁掉松手尾部静音并拦截误触空录，提速且减少误字。"
+                  Content="本地静音裁切与空录拦截"/>
+        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
         <CheckBox Height="39" x:Name="StartWithNote" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Content="启动时展开草稿"/>
       </StackPanel>
     </Border>
@@ -94,13 +106,96 @@
         <Border Height="1" Background="{DynamicResource BorderBrush}"/>
         <DockPanel Margin="0,15">
           <TextBlock Width="104" Text="文字整理" FontWeight="Medium"/>
-          <TextBlock Text="开启在线整理后，文字会发送至所选服务。使用 ChatGPT 记忆时，适用的记忆也会发给 OpenAI。" Style="{StaticResource DetailLine}"/>
+          <TextBlock Text="开启在线整理后，文字会发送至所选服务。支持按应用自动切换语气与有界风格提示。" Style="{StaticResource DetailLine}"/>
         </DockPanel>
         <Border Height="1" Background="{DynamicResource BorderBrush}"/>
         <DockPanel Margin="0,15">
           <TextBlock Width="104" Text="本机存储" FontWeight="Medium"/>
-          <TextBlock Text="不保存录音或逐条听写历史。使用兼容粘贴时，会临时使用剪贴板。" Style="{StaticResource DetailLine}"/>
+          <TextBlock Text="默认不保存录音；文字历史、统一词典与风格习惯均在本机 DPAPI 加密保存，可随时删除或关闭。" Style="{StaticResource DetailLine}"/>
         </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Plain functional controls for frontend UI redesign reference (all wired to CloudWindow V2 API) -->
+    <TextBlock Style="{StaticResource SectionTitle}" Text="V2.2 后端功能与前端对接面板（基础功能控件）" Margin="0,24,0,8"/>
+    <Border Style="{StaticResource OptionGroup}" Padding="14,12">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,10">
+          <Button x:Name="V2RefreshBtn" DockPanel.Dock="Right" Content="刷新状态" Padding="10,4"/>
+          <TextBlock x:Name="V2StatusSummary" Text="活跃会话槽：0/32 · 历史：0 条 · 启用词：0 个 · 已学习惯：0 项"
+                     VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+        </DockPanel>
+
+        <!-- Context & History Retention Controls -->
+        <WrapPanel Margin="0,0,0,8">
+          <TextBlock Text="上下文模式：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <RadioButton x:Name="V2CtxSmart" GroupName="V2Ctx" Tag="TermsAndSessionBody" Content="智能分层（推荐）" Margin="0,0,12,0" IsChecked="True"/>
+          <RadioButton x:Name="V2CtxTerms" GroupName="V2Ctx" Tag="TermsOnly" Content="仅术语" Margin="0,0,12,0"/>
+          <RadioButton x:Name="V2CtxOff" GroupName="V2Ctx" Tag="Off" Content="关闭"/>
+        </WrapPanel>
+        <WrapPanel Margin="0,0,0,12">
+          <TextBlock Text="历史保留期：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <RadioButton x:Name="V2Ret30" GroupName="V2Ret" Tag="Days30" Content="默认 30 天" Margin="0,0,12,0" IsChecked="True"/>
+          <RadioButton x:Name="V2RetForever" GroupName="V2Ret" Tag="Forever" Content="永久保存" Margin="0,0,12,0"/>
+          <RadioButton x:Name="V2RetOff" GroupName="V2Ret" Tag="Off" Content="关闭记录"/>
+        </WrapPanel>
+
+        <!-- History Stream (for new frontend sidebar) -->
+        <TextBlock Text="1. 听写历史流（供新版前端侧边栏对接）" FontWeight="SemiBold" Margin="0,4,0,4"/>
+        <DockPanel Margin="0,0,0,6">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="V2CopyHistoryBtn" Content="复制" Padding="8,3" Margin="6,0,0,0"/>
+            <Button x:Name="V2DeleteHistoryBtn" Content="删除" Padding="8,3" Margin="6,0,0,0"/>
+            <Button x:Name="V2ClearHistoryBtn" Content="清空全部" Padding="8,3" Margin="6,0,0,0"/>
+          </StackPanel>
+          <TextBox x:Name="V2HistorySearch" Height="28" VerticalContentAlignment="Center" ToolTip="搜索历史（正文 / 原话 / 应用名）"/>
+        </DockPanel>
+        <ListBox x:Name="V2HistoryList" Height="110" DisplayMemberPath="Display" Margin="0,0,0,12"/>
+
+        <!-- Unified Lexicon Controls -->
+        <TextBlock Text="2. 统一词典与主动记词（手动 / 自动 / 置顶 / 暂停）" FontWeight="SemiBold" Margin="0,4,0,4"/>
+        <DockPanel Margin="0,0,0,6">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button x:Name="V2AddTermBtn" Content="添加词条" Padding="8,3" Margin="6,0,0,0"/>
+            <Button x:Name="V2RememberBtn" Content="记住选词" Padding="8,3" Margin="6,0,0,0"/>
+            <Button x:Name="V2UndoRememberBtn" Content="撤回记住" Padding="8,3" Margin="6,0,0,0"/>
+          </StackPanel>
+          <TextBox x:Name="V2NewTermBox" Height="28" VerticalContentAlignment="Center" ToolTip="输入标准写法（如 Codex、SessionCoordinator、云舟）"/>
+        </DockPanel>
+        <ListBox x:Name="V2LexiconList" Height="96" DisplayMemberPath="Display" Margin="0,0,0,6"/>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="V2PinTermBtn" Content="置顶/取消置顶" Padding="8,3" Margin="0,0,6,0"/>
+          <Button x:Name="V2ToggleTermBtn" Content="暂停/恢复" Padding="8,3" Margin="0,0,6,0"/>
+          <Button x:Name="V2DeleteTermBtn" Content="删除词条" Padding="8,3"/>
+        </StackPanel>
+
+        <!-- Learned Style Habits Controls -->
+        <TextBlock Text="3. 无感风格学习 · 已摸清的个人习惯" FontWeight="SemiBold" Margin="0,4,0,4"/>
+        <ListBox x:Name="V2HabitsList" Height="80" Margin="0,0,0,6">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock>
+                <Run Text="["/><Run Text="{Binding ScopeLabel, Mode=OneWay}"/><Run Text="] "/>
+                <Run Text="{Binding Description, Mode=OneWay}"/>
+                <Run Text="  (样本 "/><Run Text="{Binding EvidenceCount, Mode=OneWay}"/><Run Text=")"/>
+              </TextBlock>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="V2MineHabitsBtn" Content="立即从历史分析" Padding="8,3" Margin="0,0,6,0"/>
+          <Button x:Name="V2LockHabitBtn" Content="锁定/解锁" Padding="8,3" Margin="0,0,6,0"/>
+          <Button x:Name="V2ForgetHabitBtn" Content="遗忘此项" Padding="8,3" Margin="0,0,6,0"/>
+          <Button x:Name="V2ResetHabitsBtn" Content="重置全部习惯" Padding="8,3"/>
+        </StackPanel>
+
+        <!-- Result Inbox & No-Body Diagnostics -->
+        <TextBlock Text="4. 快速待取箱（ResultInbox）与无正文诊断（D18）" FontWeight="SemiBold" Margin="0,4,0,4"/>
+        <DockPanel Margin="0,0,0,6">
+          <Button x:Name="V2CopyInboxBtn" DockPanel.Dock="Right" Content="复制待取稿" Padding="8,3" Margin="6,0,0,0" VerticalAlignment="Top"/>
+          <ListBox x:Name="V2InboxList" Height="76" DisplayMemberPath="Display"/>
+        </DockPanel>
+        <ListBox x:Name="V2DiagnosticsList" Height="76"/>
       </StackPanel>
     </Border>
   </StackPanel>

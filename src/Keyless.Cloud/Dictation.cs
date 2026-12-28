@@ -273,7 +273,7 @@ public partial class CloudWindow
         if (run.Previews.Take() is { } snapshot)
         {
             if (run.Local != null) run.Live |= run.Local.Update(snapshot);
-            else if (!run.Trial) Overlay.UpdateCaption(snapshot);
+            else if (!run.Trial && _prefs.ShowCapsuleCaption) Overlay.UpdateCaption(snapshot);
         }
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
@@ -409,21 +409,25 @@ public partial class CloudWindow
             }
             var process = external ? InputTarget.ApplicationName(window) : "Keyless";
             var windowTitle = target?.WindowTitle ?? "Keyless";
+            var windowCtx = Keyless.Core.V2.WindowContextExtractor.Analyze(
+                process, windowTitle, target?.WindowHandle ?? 0,
+                explicitConversationId: external ? null : "keyless-main-draft");
             var context = AppContextInfo.For(process);
             var now = DateTimeOffset.UtcNow;
 
-            // D22 + D29 + Section 21: Resolve budgeted active dictionary terms & verified same-session context
-            var sessionIdentity = new Keyless.Core.V2.SessionIdentity(
-                process, target?.WindowHandle ?? 0, windowTitle,
-                StableConversationId: external ? null : "keyless-main-draft");
-            var resolvedContext = _v2Context.Resolve(
-                Keyless.Core.V2.ContextLevel.TermsAndSessionBody,
-                sessionIdentity, projectName: null, _v2Lexicon, _v2History,
-                termCapacity: 100, now);
+            // v2.2: 32-slot LRU multi-session context pool + cold history backfill + L1 window terms + S/A/C mined terms
+            var resolvedContext = _v2Context.ResolveForWindow(
+                CurrentContextLevel(),
+                windowCtx, _v2Lexicon, _v2History,
+                termCapacity: 100, now, _useDevice ? _v2StyleMiner : null);
 
             bool approved = api is not DoubaoSpeech || _providers.SeedHotwords;
+            // For real speech APIs include L1 window-title & consensus terms; keep synthetic probe hotwords strictly lexicon-only
+            IEnumerable<string> asrTerms = _useDevice
+                ? resolvedContext.StandardTerms
+                : _v2Lexicon.SelectForCloud(windowCtx.AppName, windowCtx.ProjectName, 100, now).StandardTerms;
             string[] sharedHotwords = approved
-                ? resolvedContext.StandardTerms.Concat(_prefs.SharedNames).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray()
+                ? asrTerms.Concat(_prefs.SharedNames).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray()
                 : [];
             var speechOptions = new Preferences
             {
@@ -433,9 +437,13 @@ public partial class CloudWindow
                 SessionWeights = approved ? _vocabulary.SpeechWeights(context, now) : null
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
-            // Always publish interim captions to the capsule (external) or local editor — never overwrite third-party editors!
+            // Always publish interim captions to the capsule (if ShowCapsuleCaption is ON) or local editor
             Action<string> preview = !command ? session.Previews.Publish : static _ => { };
-            var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
+            Keyless.Core.V2.LocalVad.StreamFilter? vad = _prefs.LocalVadTrim && _useDevice
+                ? new Keyless.Core.V2.LocalVad.StreamFilter()
+                : null;
+            var audioStream = vad != null ? vad.FilterAsync(Frames(capture, token), token) : Frames(capture, token);
+            var raw = await Task.Run(() => api.TranscribeAsync(audioStream,
                 speechOptions, style, preview, token), token);
             var pending = session.Previews.Take(close: true);
             await session.Writing;
@@ -443,16 +451,17 @@ public partial class CloudWindow
             if (_exiting) return;
             session.Clock.Stop();
             long asrTailMs = session.Stopped.ElapsedMilliseconds;
+            if (vad != null && !vad.HasSpeech) { Feedback("未检测到人声，已拦截空录"); return; }
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
-            var scene = Preferences.SceneFor(process);
+            var scene = windowCtx.LegacyScene;
             _scene = scene;
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
 
-            // R -> S -> B -> C -> F via Keyless v2.1 fast single-mode pipeline
-            var matchedHints = _v2Lexicon.MatchedHintsFor(raw, process, null);
+            // R -> S -> B -> C -> F via Keyless v2.2 zero-click automatic 6-scene pipeline
+            var matchedHints = _v2Lexicon.MatchedHintsFor(raw, windowCtx.AppName, windowCtx.ProjectName);
             var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Length > 0);
-            var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, process, null);
+            var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, windowCtx.AppName, windowCtx.ProjectName);
             var localDraft = _prefs.Mode == DictationMode.Original
                 ? raw
                 : _prefs.FinalizeDictation(writer, alwaysReplaced, scene);
@@ -491,7 +500,14 @@ public partial class CloudWindow
                 var editWatch = Stopwatch.StartNew();
                 int remainingMs = (int)Math.Max(0, Keyless.Core.V2.SessionCoordinator.PolishCeilingMs - session.Stopped.ElapsedMilliseconds);
                 bool aiEnabled = _prefs.Mode != DictationMode.Original && _prefs.SimplifySpeech && editorAI != null;
-                bool omitPeriod = _prefs.OmitDictationPeriod || (_prefs.OmitChatPeriod && scene == Scene.Chat);
+                var (styleHint, preserveIdioms) = _prefs.AutoStyleLearning
+                    ? _v2StyleMiner.BuildPromptGuidance(windowCtx.ToneScene)
+                    : (null, []);
+                var sceneStyle = _v2StyleMiner.GetProfile(windowCtx.ToneScene);
+                bool omitPeriod = _prefs.OmitDictationPeriod
+                    || (_prefs.OmitChatPeriod && scene == Scene.Chat)
+                    || (windowCtx.ToneScene == Keyless.Core.V2.ToneScene.ShortSearch)
+                    || (_prefs.AutoStyleLearning && sceneStyle.PreferOmitPeriod == true);
                 var outcome = await Keyless.Core.V2.TextPipelineV2.RunAsync(
                     new Keyless.Core.V2.PolishRequest(
                         RawText: raw,
@@ -501,7 +517,11 @@ public partial class CloudWindow
                         StandardTerms: resolvedContext.StandardTerms,
                         MatchedLocalHints: matchedHints,
                         RecentContextSnippets: resolvedContext.BodySnippets,
-                        OmitEndingPeriod: omitPeriod),
+                        OmitEndingPeriod: omitPeriod,
+                        ToneScene: windowCtx.ToneScene,
+                        IsFarSessionReference: resolvedContext.IsFarSessionReference,
+                        StyleHint: styleHint,
+                        PreserveIdioms: preserveIdioms),
                     llm: editorAI?.Plan,
                     aiPolishEnabled: aiEnabled,
                     remainingBudgetMs: remainingMs,
@@ -537,7 +557,7 @@ public partial class CloudWindow
                 if (session.Local!.Update(text, final: true))
                 {
                     characters = count;
-                    RecordV2Outcome(sessionId, resultId, "Keyless", "Keyless", "keyless-main-draft",
+                    RecordV2Outcome(sessionId, resultId, windowCtx, "keyless-main-draft",
                         raw, localBase, text, choice, Keyless.Core.V2.DeliveryDisposition.AppApplied, v2Reasons,
                         totalWatch.ElapsedMilliseconds, (long)session.Clock.Elapsed.TotalMilliseconds,
                         asrTailMs, editMs, resolvedContext.StandardTerms.Length, resolvedContext.BodySnippets.Length);
@@ -556,8 +576,11 @@ public partial class CloudWindow
             }
 
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
-            var delivery = command || target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
+            var delivery = target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly
+                : command && onlineApplied && !string.IsNullOrEmpty(selected)
+                    ? await target.TryReplaceCommandSelectionAsync(selected, text, token, CanInsert)
+                : command ? DeliveryResult.Preview
                 : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
             target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
@@ -569,7 +592,7 @@ public partial class CloudWindow
                 DeliveryResult.Blocked => Keyless.Core.V2.DeliveryDisposition.Blocked,
                 _ => Keyless.Core.V2.DeliveryDisposition.Preview
             };
-            RecordV2Outcome(sessionId, resultId, process, windowTitle, external ? null : "keyless-main-draft",
+            RecordV2Outcome(sessionId, resultId, windowCtx, external ? null : "keyless-main-draft",
                 raw, localBase, text, choice, v2Disp, v2Reasons,
                 totalWatch.ElapsedMilliseconds, (long)session.Clock.Elapsed.TotalMilliseconds,
                 asrTailMs, editMs, resolvedContext.StandardTerms.Length, resolvedContext.BodySnippets.Length);
@@ -581,10 +604,10 @@ public partial class CloudWindow
                 if (!command && !session.Cancel.IsCancellationRequested &&
                     target?.Watch is { } watch && DictationChange.Eligible(text))
                 {
-                    _ = WatchExternalEditV2Async(watch, resultId, process, raw, text, appliedRelationIds, context);
+                    _ = WatchExternalEditV2Async(watch, resultId, windowCtx, raw, text, appliedRelationIds, context);
                 }
                 if (alert != null) Overlay.ShowNotice(alert, 2400);
-                else Overlay.ShowDone("已输入", 800);
+                else Overlay.ShowDone(command ? "已改写 · Ctrl+Z 撤销" : "已输入", command ? 1400 : 800);
                 return;
             }
 

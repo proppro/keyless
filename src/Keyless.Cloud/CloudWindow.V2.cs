@@ -1,20 +1,42 @@
 using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Controls;
 using Keyless.App.Native;
 using Keyless.Core;
 using Keyless.Core.V2;
 
 namespace Keyless.App;
 
+/// <summary>
+/// Read-only state snapshot exposed for custom frontend redesigns (sidebar history, lexicon, habits, inbox, toggles).
+/// </summary>
+public sealed record V2FrontendState(
+    bool InsertAtCursor,
+    bool ShowCapsuleCaption,
+    bool AutoStyleLearning,
+    bool LocalVadTrim,
+    bool VoiceCommands,
+    ContextLevel ContextLevel,
+    HistoryRetention HistoryRetention,
+    int ActiveContextSlots,
+    int HistoryCount,
+    int ActiveTermCount,
+    int LearnedHabitCount,
+    bool CanUndoRemember);
+
 public partial class CloudWindow
 {
     private UnifiedLexicon _v2Lexicon = new();
     private HistoryStore _v2History = new();
+    private StyleAndHistoryMiner _v2StyleMiner = new();
     private readonly ContextResolver _v2Context = new();
     private readonly ResultInbox _v2Inbox = new();
     private readonly DiagnosticsRing _v2Diagnostics = new();
     private RememberReceipt? _lastRememberReceipt;
     private (Guid ResultId, string AppName, string RawText, string FinalText, int ClearGeneration, DateTimeOffset DeliveredUtc)? _lastExternalDelivery;
+
+    /// <summary>Fired whenever v2.2 history, dictionary, style habits, inbox, or toggles change.</summary>
+    public event Action? V2StateChanged;
 
     private static byte[] ProtectLocal(byte[] plain) =>
         ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser);
@@ -22,11 +44,32 @@ public partial class CloudWindow
     private static byte[] UnprotectLocal(byte[] cipher) =>
         ProtectedData.Unprotect(cipher, null, DataProtectionScope.CurrentUser);
 
+    private ContextLevel CurrentContextLevel() => _prefs.ContextMode switch
+    {
+        1 => ContextLevel.TermsOnly,
+        2 => ContextLevel.Off,
+        _ => ContextLevel.TermsAndSessionBody
+    };
+
+    private HistoryRetention CurrentHistoryRetention() => _prefs.HistoryRetentionDays switch
+    {
+        0 => HistoryRetention.Off,
+        < 0 => HistoryRetention.Forever,
+        _ => HistoryRetention.Days30
+    };
+
     private void InitV2Engine(string root)
     {
         // Store v2 data strictly in user data directory (never inside portable install directory).
         _v2Lexicon = new UnifiedLexicon(Path.Combine(root, "lexicon-v2.dat"), ProtectLocal, UnprotectLocal);
-        _v2History = new HistoryStore(Path.Combine(root, "history-v2.dat"), ProtectLocal, UnprotectLocal);
+        _v2History = new HistoryStore(Path.Combine(root, "history-v2.dat"), ProtectLocal, UnprotectLocal)
+        {
+            Retention = CurrentHistoryRetention()
+        };
+        _v2StyleMiner = new StyleAndHistoryMiner(Path.Combine(root, "style-v2.dat"), ProtectLocal, UnprotectLocal)
+        {
+            AutoLearnEnabled = _prefs.AutoStyleLearning
+        };
 
         // D30: Migrate existing legacy words preserving prior cloud-sharing limits
         // (words not previously in SharedNames stay localOnly; new v2 terms follow D22).
@@ -45,12 +88,334 @@ public partial class CloudWindow
         }
     }
 
-    private void ToggleDirectWrite(object sender, RoutedEventArgs e)
+    private void SyncV2EnginePrefs()
+    {
+        _v2History.Retention = CurrentHistoryRetention();
+        _v2StyleMiner.AutoLearnEnabled = _prefs.AutoStyleLearning;
+        if (OptionsHost.Child != null) SyncV2ReferenceControls();
+        V2StateChanged?.Invoke();
+    }
+
+    // ==================== Public Frontend Integration API (for new UI redesign) ====================
+
+    public V2FrontendState V2GetStateSnapshot()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var lex = _v2Lexicon.Snapshot();
+        var hist = _v2History.Search(null, 0, 1, now);
+        return new V2FrontendState(
+            InsertAtCursor: _prefs.InsertAtCursor,
+            ShowCapsuleCaption: _prefs.ShowCapsuleCaption,
+            AutoStyleLearning: _prefs.AutoStyleLearning,
+            LocalVadTrim: _prefs.LocalVadTrim,
+            VoiceCommands: _prefs.VoiceCommands,
+            ContextLevel: CurrentContextLevel(),
+            HistoryRetention: CurrentHistoryRetention(),
+            ActiveContextSlots: _v2Context.ActiveSlotCount,
+            HistoryCount: hist.TotalCount,
+            ActiveTermCount: lex.Terms.Count(t => t.Status == EntryStatus.Active),
+            LearnedHabitCount: _v2StyleMiner.ListLearnedHabits().Length,
+            CanUndoRemember: _lastRememberReceipt != null);
+    }
+
+    public void V2SetDirectWrite(bool enabled)
     {
         if (Busy) return;
-        bool next = !_prefs.InsertAtCursor;
-        Notify(SavePreferences(_prefs with { InsertAtCursor = next }) ??
-            (next ? "已开启：直接写入当前应用输入框" : "已切换：仅在 Keyless 展示预览"));
+        Notify(SavePreferences(_prefs with { InsertAtCursor = enabled }) ??
+            (enabled ? "已开启：直接写入当前应用输入框" : "已切换：仅在 Keyless 展示预览"));
+        SyncV2EnginePrefs();
+    }
+
+    public void V2SetShowCapsuleCaption(bool enabled)
+    {
+        if (Busy) return;
+        Notify(SavePreferences(_prefs with { ShowCapsuleCaption = enabled }) ??
+            (enabled ? "已开启悬浮胶囊实时字幕" : "已关闭悬浮胶囊字幕（仅保留极简波形）"));
+        SyncV2EnginePrefs();
+    }
+
+    public void V2SetAutoStyleLearning(bool enabled)
+    {
+        if (Busy) return;
+        Notify(SavePreferences(_prefs with { AutoStyleLearning = enabled }) ??
+            (enabled ? "已开启无感风格学习" : "已暂停无感风格学习"));
+        SyncV2EnginePrefs();
+    }
+
+    public void V2SetLocalVadTrim(bool enabled)
+    {
+        if (Busy) return;
+        Notify(SavePreferences(_prefs with { LocalVadTrim = enabled }) ??
+            (enabled ? "已开启本地静音裁切与空录拦截" : "已关闭本地静音裁切"));
+        SyncV2EnginePrefs();
+    }
+
+    public void V2SetContextMode(ContextLevel level)
+    {
+        if (Busy) return;
+        int code = level switch { ContextLevel.TermsOnly => 1, ContextLevel.Off => 2, _ => 0 };
+        Notify(SavePreferences(_prefs with { ContextMode = code }) ??
+            level switch { ContextLevel.TermsOnly => "上下文：仅带近期术语", ContextLevel.Off => "上下文：已关闭", _ => "上下文：智能分层（32槽多应用+强锚点12h）" });
+        SyncV2EnginePrefs();
+    }
+
+    public void V2SetHistoryRetention(HistoryRetention retention)
+    {
+        if (Busy) return;
+        int days = retention switch { HistoryRetention.Forever => -1, HistoryRetention.Off => 0, _ => 30 };
+        Notify(SavePreferences(_prefs with { HistoryRetentionDays = days }) ??
+            retention switch { HistoryRetention.Forever => "历史保留：永久保存（本机加密）", HistoryRetention.Off => "历史保留：已关闭记录", _ => "历史保留：默认 30 天" });
+        SyncV2EnginePrefs();
+    }
+
+    public HistoryPage V2SearchHistory(string? query = null, int skip = 0, int take = 50) =>
+        _v2History.Search(query, skip, take, DateTimeOffset.UtcNow);
+
+    public bool V2DeleteHistory(Guid resultId)
+    {
+        bool ok = _v2History.Delete(resultId, _v2Lexicon, _v2Context);
+        SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public void V2ClearHistory(bool alsoForgetAutoTerms = false)
+    {
+        _v2History.ClearAll(_v2Lexicon, alsoForgetAutoTerms, _v2Context);
+        Notify(alsoForgetAutoTerms ? "已清空全部历史并遗忘自动词" : "已清空本机听写历史");
+        SyncV2EnginePrefs();
+    }
+
+    public LexiconSnapshot V2GetLexiconSnapshot() => _v2Lexicon.Snapshot();
+
+    public LexiconTerm V2AddManualTerm(string written, TermScope scope = TermScope.Global, string scopeKey = "", bool pinned = false)
+    {
+        var term = _v2Lexicon.AddManual(written, scope, scopeKey, pinned: pinned, nowUtc: DateTimeOffset.UtcNow);
+        SyncV2EnginePrefs();
+        return term;
+    }
+
+    public bool V2ToggleTermPin(Guid termId)
+    {
+        bool ok = _v2Lexicon.TogglePinTerm(termId);
+        if (ok) SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public bool V2ToggleTermStatus(Guid termId)
+    {
+        bool ok = _v2Lexicon.ToggleTermStatus(termId);
+        if (ok) SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public void V2DeleteTerm(Guid termId)
+    {
+        _v2Lexicon.DeleteTerm(termId);
+        SyncV2EnginePrefs();
+    }
+
+    public bool V2UndoLastRemember()
+    {
+        if (_lastRememberReceipt == null) return false;
+        bool ok = _v2Lexicon.UndoRemember(_lastRememberReceipt);
+        _lastRememberReceipt = null;
+        if (ok) Notify("已撤回上次记住的词条");
+        SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public LearnedHabitItem[] V2ListLearnedHabits() => _v2StyleMiner.ListLearnedHabits();
+
+    public void V2RefreshStyleFromHistory()
+    {
+        _v2StyleMiner.RefreshFromHistory(_v2History, DateTimeOffset.UtcNow);
+        SyncV2EnginePrefs();
+    }
+
+    public bool V2ToggleLockHabit(string habitId)
+    {
+        bool ok = _v2StyleMiner.ToggleLockHabit(habitId);
+        if (ok) SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public bool V2ForgetHabit(string habitId)
+    {
+        bool ok = _v2StyleMiner.ForgetHabit(habitId);
+        if (ok) SyncV2EnginePrefs();
+        return ok;
+    }
+
+    public void V2ResetStyleLearning()
+    {
+        _v2StyleMiner.ResetAll();
+        Notify("已重置全部自动学习的风格习惯");
+        SyncV2EnginePrefs();
+    }
+
+    public ResultRecord[] V2GetResultInbox() => _v2Inbox.List(DateTimeOffset.UtcNow);
+    public DiagnosticsRecord[] V2GetDiagnostics() => _v2Diagnostics.Snapshot();
+
+    // ==================== Existing & Plain Reference UI Handlers ====================
+
+    private void ToggleDirectWrite(object sender, RoutedEventArgs e) => V2SetDirectWrite(!_prefs.InsertAtCursor);
+
+    private void ToggleCapsuleCaptionClick(object sender, RoutedEventArgs e) =>
+        V2SetShowCapsuleCaption(Options.CapsuleCaptionOption.IsChecked == true);
+
+    private void ToggleAutoStyleClick(object sender, RoutedEventArgs e) =>
+        V2SetAutoStyleLearning(Options.AutoStyleOption.IsChecked == true);
+
+    private void ToggleLocalVadClick(object sender, RoutedEventArgs e) =>
+        V2SetLocalVadTrim(Options.LocalVadOption.IsChecked == true);
+
+    private void V2ContextModeClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<ContextLevel>(tag, out var level))
+            V2SetContextMode(level);
+    }
+
+    private void V2RetentionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && Enum.TryParse<HistoryRetention>(tag, out var ret))
+            V2SetHistoryRetention(ret);
+    }
+
+    private void V2RefreshUiClick(object sender, RoutedEventArgs e) => SyncV2ReferenceControls();
+
+    private void V2HistorySearchChanged(object sender, TextChangedEventArgs e) => SyncV2ReferenceControls();
+
+    private void V2CopySelectedHistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2HistoryList.SelectedItem is V2HistoryRow row)
+        {
+            Clipboard.SetText(row.FinalText);
+            Notify("已复制所选历史成稿");
+        }
+    }
+
+    private void V2DeleteSelectedHistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2HistoryList.SelectedItem is V2HistoryRow row)
+            V2DeleteHistory(row.ResultId);
+    }
+
+    private void V2ClearHistoryClick(object sender, RoutedEventArgs e) => V2ClearHistory(false);
+
+    private void V2AddTermClick(object sender, RoutedEventArgs e)
+    {
+        string text = Options.V2NewTermBox.Text.Trim();
+        if (text.Length == 0) return;
+        try
+        {
+            V2AddManualTerm(text);
+            Options.V2NewTermBox.Clear();
+            Notify($"已添加词条：{text}");
+        }
+        catch (Exception ex) { Notify(ex.Message); }
+    }
+
+    private void V2RememberClick(object sender, RoutedEventArgs e) => RememberFocusedSelection();
+    private void V2UndoRememberClick(object sender, RoutedEventArgs e) => V2UndoLastRemember();
+
+    private void V2PinTermClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2LexiconList.SelectedItem is V2TermRow row) V2ToggleTermPin(row.TermId);
+    }
+
+    private void V2ToggleTermClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2LexiconList.SelectedItem is V2TermRow row) V2ToggleTermStatus(row.TermId);
+    }
+
+    private void V2DeleteTermClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2LexiconList.SelectedItem is V2TermRow row) V2DeleteTerm(row.TermId);
+    }
+
+    private void V2MineHabitsClick(object sender, RoutedEventArgs e)
+    {
+        V2RefreshStyleFromHistory();
+        Notify("已根据本机历史更新风格习惯分析");
+    }
+
+    private void V2LockHabitClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2HabitsList.SelectedItem is LearnedHabitItem item) V2ToggleLockHabit(item.Id);
+    }
+
+    private void V2ForgetHabitClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2HabitsList.SelectedItem is LearnedHabitItem item) V2ForgetHabit(item.Id);
+    }
+
+    private void V2ResetHabitsClick(object sender, RoutedEventArgs e) => V2ResetStyleLearning();
+
+    private void V2CopyInboxClick(object sender, RoutedEventArgs e)
+    {
+        if (Options.V2InboxList.SelectedItem is V2InboxRow row)
+        {
+            Clipboard.SetText(row.FinalText);
+            Notify("已复制待取箱成稿");
+        }
+    }
+
+    private sealed record V2HistoryRow(Guid ResultId, string FinalText, string Display);
+    private sealed record V2TermRow(Guid TermId, string Display);
+    private sealed record V2InboxRow(Guid ResultId, string FinalText, string Display);
+
+    private void SyncV2ReferenceControls()
+    {
+        if (OptionsHost.Child == null) return;
+        Options.CapsuleCaptionOption.IsChecked = _prefs.ShowCapsuleCaption;
+        Options.AutoStyleOption.IsChecked = _prefs.AutoStyleLearning;
+        Options.LocalVadOption.IsChecked = _prefs.LocalVadTrim;
+
+        var level = CurrentContextLevel();
+        Options.V2CtxSmart.IsChecked = level == ContextLevel.TermsAndSessionBody;
+        Options.V2CtxTerms.IsChecked = level == ContextLevel.TermsOnly;
+        Options.V2CtxOff.IsChecked = level == ContextLevel.Off;
+
+        var ret = CurrentHistoryRetention();
+        Options.V2Ret30.IsChecked = ret == HistoryRetention.Days30;
+        Options.V2RetForever.IsChecked = ret == HistoryRetention.Forever;
+        Options.V2RetOff.IsChecked = ret == HistoryRetention.Off;
+
+        var state = V2GetStateSnapshot();
+        Options.V2StatusSummary.Text =
+            $"活跃会话槽：{state.ActiveContextSlots}/32 · 历史：{state.HistoryCount} 条 · 启用词：{state.ActiveTermCount} 个 · 已学习惯：{state.LearnedHabitCount} 项";
+        Options.V2UndoRememberBtn.IsEnabled = state.CanUndoRemember;
+
+        string q = Options.V2HistorySearch.Text;
+        var page = V2SearchHistory(q, 0, 30);
+        Options.V2HistoryList.ItemsSource = page.Items
+            .Select(h => new V2HistoryRow(
+                h.ResultId,
+                h.ObservedUpdate ?? h.FinalText,
+                $"[{h.CreatedUtc.ToLocalTime():MM-dd HH:mm}] ({h.AppName}) {h.FinalText}" +
+                (h.ObservedUpdate != null ? $"  → 改：{h.ObservedUpdate}" : "")))
+            .ToArray();
+
+        var lex = V2GetLexiconSnapshot();
+        Options.V2LexiconList.ItemsSource = lex.Terms
+            .OrderByDescending(t => t.Pinned)
+            .ThenByDescending(t => t.LastConfirmedUtc)
+            .Select(t => new V2TermRow(
+                t.TermId,
+                $"{(t.Pinned ? "★ " : "")}{t.Written}  [{t.Source}/{t.Status}/{t.Scope}]"))
+            .ToArray();
+
+        Options.V2HabitsList.ItemsSource = V2ListLearnedHabits();
+
+        Options.V2InboxList.ItemsSource = V2GetResultInbox()
+            .Select(r => new V2InboxRow(r.ResultId, r.FinalText, $"[{r.CreatedUtc.ToLocalTime():HH:mm:ss}] ({r.AppName}/{r.Disposition}) {r.FinalText}"))
+            .ToArray();
+
+        Options.V2DiagnosticsList.ItemsSource = V2GetDiagnostics()
+            .Reverse()
+            .Take(12)
+            .Select(d => $"[{d.TimestampUtc.ToLocalTime():HH:mm:ss}] {d.Choice}/{d.Result} · 总{d.ElapsedMs}ms (润色{d.EditMs}ms) · 词{d.TermCount}/文{d.ContextRecords} · {string.Join(",", d.Reasons)}")
+            .ToArray();
     }
 
     private void RememberFocusedSelection()
@@ -95,13 +460,13 @@ public partial class CloudWindow
             : $"已记住：{receipt.Written}";
         Notify(msg);
         Overlay.ShowNotice(msg, 2400);
+        SyncV2EnginePrefs();
     }
 
     private void RecordV2Outcome(
         Guid sessionId,
         Guid resultId,
-        string appName,
-        string windowTitle,
+        WindowContextInfo windowCtx,
         string? conversationId,
         string rawText,
         string baseText,
@@ -117,33 +482,43 @@ public partial class CloudWindow
         int contextCount)
     {
         var now = DateTimeOffset.UtcNow;
-        var record = new ResultRecord(resultId, sessionId, now, appName, rawText, baseText, finalText, choice, disposition, reasons);
+        var record = new ResultRecord(resultId, sessionId, now, windowCtx.AppName, rawText, baseText, finalText, choice, disposition, reasons);
         _v2Inbox.Add(record, now);
 
         if (!string.IsNullOrWhiteSpace(finalText) &&
             disposition is not (DeliveryDisposition.Blocked or DeliveryDisposition.Cancelled or DeliveryDisposition.Failed))
         {
-            _v2History.Record(new Keyless.Core.V2.HistoryEntry(
-                resultId, sessionId, now, appName, windowTitle, conversationId,
-                rawText, finalText, null, choice, disposition), now);
+            var entry = new Keyless.Core.V2.HistoryEntry(
+                resultId, sessionId, now, windowCtx.AppName, windowCtx.WindowTitle, conversationId,
+                rawText, finalText, null, choice, disposition, SessionKey: windowCtx.SessionKey);
+            _v2History.Record(entry, now);
+            // Only active sessions with >=1 completed dictation enter the 32-slot LRU context pool.
+            // Own window ("Keyless") stays isolated and never evicts/resets external app slots.
+            if (!windowCtx.AppName.Equals("Keyless", StringComparison.OrdinalIgnoreCase))
+                _v2Context.RecordCompletedTurn(windowCtx, entry, now, InputTarget.DictationTarget.IsWindowAlive);
+            if (_prefs.AutoStyleLearning && _useDevice)
+                _v2StyleMiner.RefreshFromHistory(_v2History, now);
         }
 
         _v2Diagnostics.Record(new DiagnosticsRecord(
             sessionId, "Ended", elapsedMs, audioMs, asrTailMs, editMs,
             termCount, contextCount, choice, disposition, reasons, now));
+
+        if (OptionsHost.Child != null) Dispatcher.InvokeAsync(SyncV2ReferenceControls);
+        V2StateChanged?.Invoke();
     }
 
     private async Task WatchExternalEditV2Async(
         InputTarget.DictationWatch watch,
         Guid resultId,
-        string appName,
+        WindowContextInfo windowCtx,
         string rawText,
         string deliveredText,
         Guid[] appliedRelationIds,
         AppContextInfo legacyContext)
     {
         int expectedGen = _v2History.ClearGeneration;
-        _lastExternalDelivery = (resultId, appName, rawText, deliveredText, expectedGen, DateTimeOffset.UtcNow);
+        _lastExternalDelivery = (resultId, windowCtx.AppName, rawText, deliveredText, expectedGen, DateTimeOffset.UtcNow);
         using var pending = _watch = new CancellationTokenSource();
         try
         {
@@ -153,15 +528,26 @@ public partial class CloudWindow
                 if (final == deliveredText) return;
                 var now = DateTimeOffset.UtcNow;
                 bool learned = _v2Lexicon.ObserveExternalEdit(
-                    resultId, rawText, deliveredText, final, appName, projectName: null, now, appliedRelationIds);
+                    resultId, rawText, deliveredText, final, windowCtx.AppName, windowCtx.ProjectName, now, appliedRelationIds);
                 _v2History.TryAttachObservedUpdate(resultId, expectedGen, final, hasDisputedEdit: !learned);
+                if (_prefs.AutoStyleLearning)
+                    _v2StyleMiner.RefreshFromHistory(_v2History, now);
                 if (learned)
                 {
                     Dispatcher.InvokeAsync(() =>
                     {
-                        if (!_exiting) Notify("已自动记住本次纠错");
+                        if (!_exiting)
+                        {
+                            Notify("已自动记住本次纠错");
+                            SyncV2ReferenceControls();
+                        }
                     });
                 }
+                else
+                {
+                    Dispatcher.InvokeAsync(() => { if (!_exiting) SyncV2ReferenceControls(); });
+                }
+                V2StateChanged?.Invoke();
             }, pending.Token);
         }
         catch (Exception) { /* Accessibility glitches never disturb dictation or typing. */ }

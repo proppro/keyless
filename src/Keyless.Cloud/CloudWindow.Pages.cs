@@ -153,6 +153,9 @@ public partial class CloudWindow
         view.DirectMode.Click += SwitchDelivery;
         view.PasteMode.Click += SwitchPaste;
         view.CommandMode.Click += ToggleCommand;
+        view.CapsuleCaptionOption.Click += ToggleCapsuleCaptionClick;
+        view.AutoStyleOption.Click += ToggleAutoStyleClick;
+        view.LocalVadOption.Click += ToggleLocalVadClick;
         view.StartWithNote.Click += RuleClick;
         view.CompactPreview.Click += TogglePreview;
         view.SettingRaw.Click += SetMode;
@@ -164,6 +167,28 @@ public partial class CloudWindow
         view.PreviewTopic.Click += PreviewSample;
         view.PreviewList.Click += PreviewSample;
         view.StatsOption.Click += ToggleStats;
+        view.V2RefreshBtn.Click += V2RefreshUiClick;
+        view.V2CtxSmart.Click += V2ContextModeClick;
+        view.V2CtxTerms.Click += V2ContextModeClick;
+        view.V2CtxOff.Click += V2ContextModeClick;
+        view.V2Ret30.Click += V2RetentionClick;
+        view.V2RetForever.Click += V2RetentionClick;
+        view.V2RetOff.Click += V2RetentionClick;
+        view.V2HistorySearch.TextChanged += V2HistorySearchChanged;
+        view.V2CopyHistoryBtn.Click += V2CopySelectedHistoryClick;
+        view.V2DeleteHistoryBtn.Click += V2DeleteSelectedHistoryClick;
+        view.V2ClearHistoryBtn.Click += V2ClearHistoryClick;
+        view.V2AddTermBtn.Click += V2AddTermClick;
+        view.V2RememberBtn.Click += V2RememberClick;
+        view.V2UndoRememberBtn.Click += V2UndoRememberClick;
+        view.V2PinTermBtn.Click += V2PinTermClick;
+        view.V2ToggleTermBtn.Click += V2ToggleTermClick;
+        view.V2DeleteTermBtn.Click += V2DeleteTermClick;
+        view.V2MineHabitsBtn.Click += V2MineHabitsClick;
+        view.V2LockHabitBtn.Click += V2LockHabitClick;
+        view.V2ForgetHabitBtn.Click += V2ForgetHabitClick;
+        view.V2ResetHabitsBtn.Click += V2ResetHabitsClick;
+        view.V2CopyInboxBtn.Click += V2CopyInboxClick;
         view.ThemeButton.Click += ToggleThemeClick;
         view.Day.Click += ChooseTheme;
         view.Warm.Click += ChooseTheme;
@@ -172,6 +197,7 @@ public partial class CloudWindow
         view.DataContext = FriendArt;
         FitExample(ActualHeight);
         SyncThemeIcon(_prefs.Theme == Keyless.Core.AppTheme.Dark);
+        SyncV2ReferenceControls();
         return view;
     }
 

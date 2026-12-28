@@ -214,6 +214,41 @@ internal sealed partial class InputTarget
             catch (Exception) when (!token.IsCancellationRequested) { return null; }
         }
 
+        internal static bool IsWindowAlive(nint hwnd) => hwnd != 0 && IsWindow(hwnd);
+
+        /// <summary>
+        /// Safe in-place replacement for Command Mode (右 Ctrl + 空格):
+        /// Re-verifies same window, same control RuntimeId, and identical selection text before pasting.
+        /// If anything changed, aborts cleanly so caller keeps the rewrite in Keyless preview.
+        /// </summary>
+        internal async Task<DeliveryResult> TryReplaceCommandSelectionAsync(
+            string expectedSelection,
+            string replacement,
+            CancellationToken token,
+            Func<bool> canStillInsert)
+        {
+            if (!_armed || _attempted || !TextDelivery.CanPaste(replacement)) return DeliveryResult.ManualOnly;
+            _attempted = true;
+            if (_foregroundHook == 0 || _focusHook == 0) return DeliveryResult.CannotVerify;
+            ObserveFocus();
+            if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
+            for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            await Task.Delay(35, token);
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+
+            var currentSelection = await CommandSelectionAsync(token);
+            if (Moved || !string.Equals(currentSelection, expectedSelection, StringComparison.Ordinal))
+                return DeliveryResult.FocusChanged;
+
+            var process = ApplicationName(_window);
+            if (IsTerminal(process)) return DeliveryResult.ManualOnly;
+            if (Protected) return DeliveryResult.CannotVerify;
+            if (!canStillInsert()) return DeliveryResult.ManualOnly;
+
+            return await SubmitAsync(replacement, useClipboard: true, allowTyping: false, token, canStillInsert);
+        }
+
         private async Task<DictationField> ReadAsync()
         {
             if (_window == 0 || _thread == 0 || _process == 0) return default;
@@ -414,5 +449,7 @@ internal sealed partial class InputTarget
         private static extern nint GetWindowLongPtr(nint hwnd, int index);
         [DllImport("user32.dll")]
         private static extern bool IsChild(nint parent, nint child);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(nint hwnd);
     }
 }

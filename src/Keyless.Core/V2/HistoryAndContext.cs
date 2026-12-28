@@ -19,7 +19,8 @@ public sealed record HistoryEntry(
     TextChoice Choice,
     DeliveryDisposition Disposition,
     bool HasDisputedEdit = false,
-    int Revision = 1);
+    int Revision = 1,
+    string? SessionKey = null);
 
 public sealed record HistoryPage(HistoryEntry[] Items, bool HasMore, int TotalCount);
 
@@ -33,18 +34,20 @@ public sealed record ResolvedContext(
     string[] StandardTerms,
     string[] BodySnippets,
     bool UsedSessionBody,
-    string ReasonCode);
+    string ReasonCode,
+    bool IsFarSessionReference = false,
+    string[]? WindowTitleTerms = null);
 
 /// <summary>
-/// Local persistent dictation history (Section 20 & 22):
+/// Local persistent dictation history (Section 20 &amp; 22):
 /// - Default 30-day retention (or Forever / Off).
-/// - Single delete + clear-all with generation & tombstones so late async callbacks
+/// - Single delete + clear-all with generation &amp; tombstones so late async callbacks
 ///   NEVER resurrect deleted entries or leaked evidence.
 /// - Atomic temp-file writes, optional DPAPI byte encryption wrapper.
 /// </summary>
 public sealed class HistoryStore
 {
-    private static readonly JsonSerializerOptions Json = new()
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = false,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -141,7 +144,7 @@ public sealed class HistoryStore
         }
     }
 
-    public bool Delete(Guid resultId, UnifiedLexicon? lexicon = null)
+    public bool Delete(Guid resultId, UnifiedLexicon? lexicon = null, ContextResolver? context = null)
     {
         lock (_gate)
         {
@@ -149,11 +152,12 @@ public sealed class HistoryStore
             bool removed = _entries.RemoveAll(e => e.ResultId == resultId) > 0;
             if (removed) SaveLocked();
             lexicon?.RemoveUnconfirmedEvidence(resultId);
+            context?.InvalidateResult(resultId);
             return removed;
         }
     }
 
-    public void ClearAll(UnifiedLexicon? lexicon = null, bool alsoForgetAutoTerms = false)
+    public void ClearAll(UnifiedLexicon? lexicon = null, bool alsoForgetAutoTerms = false, ContextResolver? context = null)
     {
         lock (_gate)
         {
@@ -162,6 +166,7 @@ public sealed class HistoryStore
             _entries.Clear();
             SaveLocked();
         }
+        context?.Reset();
         if (alsoForgetAutoTerms) lexicon?.ClearAutoLearned();
     }
 
@@ -174,6 +179,21 @@ public sealed class HistoryStore
             var cutoff = nowUtc - maxAge;
             return _entries
                 .Where(e => e.CreatedUtc >= cutoff)
+                .OrderByDescending(e => e.CreatedUtc)
+                .ToArray();
+        }
+    }
+
+    internal HistoryEntry[] AllReliableForApp(string appName, DateTimeOffset nowUtc)
+    {
+        if (Retention == HistoryRetention.Off) return [];
+        lock (_gate)
+        {
+            PruneExpiredLocked(nowUtc);
+            return _entries
+                .Where(e => e.AppName.Equals(appName, StringComparison.OrdinalIgnoreCase) &&
+                            e.Disposition is DeliveryDisposition.Confirmed or DeliveryDisposition.AppApplied &&
+                            !e.HasDisputedEdit)
                 .OrderByDescending(e => e.CreatedUtc)
                 .ToArray();
         }
@@ -220,22 +240,225 @@ public sealed class HistoryStore
 }
 
 /// <summary>
-/// Section 21: Strict 6-check session-aware context resolver.
-/// - Default: Terms + verified same-session recent body (<= 2 items, <= 3 min, <= 250 units).
-/// - Window title change immediately clears; same title without stable conversation/draft ID degrades cleanly to TermsOnly.
-/// - Disputed edits or unconfirmed candidates NEVER bypass UnifiedLexicon eligibility via history.
+/// v2.2 Multi-Session 32-Slot LRU Context Pool + Cold History Backfill (Improvement 1):
+/// - Switching across apps (Codex &lt;-&gt; WeChat), multiple windows, or Keyless itself NEVER wipes other active slots!
+/// - Only sessions where the user completed >= 1 dictation enter the hot pool (max 32 slots, &lt; 30 KB).
+/// - Tier 1 (Workspace/Project terms): long-lived across sessions.
+/// - Tier 2 (Strong-anchor session body): up to 12 hours (handles 2-3h Codex runs!) with cold backfill from HistoryStore;
+///   items older than 30 minutes are flagged IsFarSessionReference = true (terminology/reference only).
+/// - Tier 3 (Weak-anchor multi-session hubs like WeChat main panel): strict 3-minute window, degrades to TermsOnly.
 /// </summary>
 public sealed class ContextResolver
 {
+    public const int MaxActiveSlots = 32;
     public const int MaxBodyRecords = 2;
     public const int MaxBodyUnits = 250;
     public static readonly TimeSpan MaxContextAge = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan MaxWeakBodyAge = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan NearBodyAge = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan MaxStrongBodyAge = TimeSpan.FromHours(12);
+
+    private sealed class SessionSlot
+    {
+        public required string SlotKey { get; init; }
+        public required string AppName { get; init; }
+        public nint WindowHandle { get; set; }
+        public string WindowTitle { get; set; } = "";
+        public AnchorStrength Strength { get; set; }
+        public DateTimeOffset LastDictatedUtc { get; set; }
+        public List<HistoryEntry> RecentEntries { get; } = [];
+    }
 
     private readonly Lock _gate = new();
+    private readonly Dictionary<string, SessionSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
+
+    // Legacy single-slot tracking preserved strictly for backward-compatible Resolve(SessionIdentity) overload
     private nint _lastWindowHandle;
     private string _lastWindowTitle = "";
     private string? _lastConversationId;
 
+    public int ActiveSlotCount { get { lock (_gate) return _slots.Count; } }
+
+    /// <summary>
+    /// Records a completed dictation into its dedicated LRU session slot.
+    /// Background apps without dictation never consume slots.
+    /// </summary>
+    public void RecordCompletedTurn(
+        WindowContextInfo ctx,
+        HistoryEntry entry,
+        DateTimeOffset nowUtc,
+        Func<nint, bool>? isWindowAlive = null)
+    {
+        if (entry.Disposition is not (DeliveryDisposition.Confirmed or DeliveryDisposition.AppApplied)) return;
+        if (entry.HasDisputedEdit) return;
+
+        string key = BuildSlotKey(ctx);
+        lock (_gate)
+        {
+            if (!_slots.TryGetValue(key, out var slot))
+            {
+                slot = new SessionSlot
+                {
+                    SlotKey = key,
+                    AppName = ctx.AppName,
+                    WindowHandle = ctx.WindowHandle,
+                    WindowTitle = ctx.WindowTitle,
+                    Strength = ctx.AnchorStrength,
+                    LastDictatedUtc = nowUtc
+                };
+                _slots[key] = slot;
+            }
+            else
+            {
+                slot.WindowHandle = ctx.WindowHandle;
+                slot.WindowTitle = ctx.WindowTitle;
+                slot.Strength = ctx.AnchorStrength;
+                slot.LastDictatedUtc = nowUtc;
+            }
+
+            slot.RecentEntries.RemoveAll(e => e.ResultId == entry.ResultId);
+            slot.RecentEntries.Insert(0, entry);
+            if (slot.RecentEntries.Count > MaxBodyRecords)
+                slot.RecentEntries.RemoveRange(MaxBodyRecords, slot.RecentEntries.Count - MaxBodyRecords);
+
+            EvictIfNeededLocked(isWindowAlive);
+        }
+    }
+
+    /// <summary>
+    /// Immediately scrubs a deleted history entry from all cached LRU slots.
+    /// </summary>
+    public void InvalidateResult(Guid resultId)
+    {
+        lock (_gate)
+        {
+            foreach (var slot in _slots.Values)
+                slot.RecentEntries.RemoveAll(e => e.ResultId == resultId);
+        }
+    }
+
+    /// <summary>
+    /// v2.2 primary entry point using WindowContextInfo (multi-session LRU + cold backfill + L1 window terms + S/A/C boosts).
+    /// </summary>
+    public ResolvedContext ResolveForWindow(
+        ContextLevel level,
+        WindowContextInfo ctx,
+        UnifiedLexicon lexicon,
+        HistoryStore history,
+        int termCapacity,
+        DateTimeOffset nowUtc,
+        StyleAndHistoryMiner? miner = null)
+    {
+        string[] titleTerms = ctx.TitleTerms ?? [];
+
+        if (level == ContextLevel.Off)
+        {
+            var baseTerms = lexicon.SelectForCloud(ctx.AppName, ctx.ProjectName, termCapacity, nowUtc);
+            return new(baseTerms.StandardTerms, [], false, "CONTEXT_OFF", false, titleTerms);
+        }
+
+        // Tier 1: Long-lived workspace/app term boost from verified dictionary + A-tier history consensus
+        var boostWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var activeSnap = lexicon.Snapshot();
+        var appReliable = history.AllReliableForApp(ctx.AppName, nowUtc);
+        foreach (var entry in appReliable.Take(40))
+        {
+            string body = entry.ObservedUpdate ?? entry.FinalText;
+            foreach (var term in activeSnap.Terms)
+            {
+                if (term.Status == EntryStatus.Active && !term.LocalOnly &&
+                    body.Contains(term.Written, StringComparison.OrdinalIgnoreCase))
+                    boostWords.Add(term.Written);
+            }
+        }
+
+        var budgeted = lexicon.SelectForCloud(ctx.AppName, ctx.ProjectName, termCapacity, nowUtc, boostWords);
+
+        // Merge A-tier mined consensus terms + L1 window title terms (all capped within termCapacity)
+        var mergedTerms = new List<string>(budgeted.StandardTerms);
+        var seen = new HashSet<string>(mergedTerms, StringComparer.OrdinalIgnoreCase);
+        if (miner != null)
+        {
+            foreach (var mined in miner.MineAppConsensusTerms(history, ctx.AppName, nowUtc, maxTerms: 15))
+            {
+                if (mergedTerms.Count >= termCapacity) break;
+                if (seen.Add(mined.Term)) mergedTerms.Add(mined.Term);
+            }
+        }
+        foreach (var t in titleTerms)
+        {
+            if (mergedTerms.Count >= termCapacity) break;
+            if (seen.Add(t)) mergedTerms.Add(t);
+        }
+
+        if (level == ContextLevel.TermsOnly)
+            return new(mergedTerms.ToArray(), [], false, "CONTEXT_TERMS_ONLY", false, titleTerms);
+
+        // Tier 2 (Strong anchor <= 12h + cold backfill) vs Tier 3 (Weak anchor <= 3m)
+        TimeSpan bodyWindow = ctx.AnchorStrength == AnchorStrength.Strong ? MaxStrongBodyAge : MaxWeakBodyAge;
+        string slotKey = BuildSlotKey(ctx);
+        List<HistoryEntry> candidates = [];
+
+        lock (_gate)
+        {
+            if (_slots.TryGetValue(slotKey, out var slot))
+            {
+                candidates.AddRange(slot.RecentEntries.Where(e => nowUtc - e.CreatedUtc <= bodyWindow));
+            }
+        }
+
+        // Cold backfill from encrypted HistoryStore for strong anchors (e.g., Codex ran 2-3h or app restarted)
+        if (candidates.Count < MaxBodyRecords && ctx.AnchorStrength == AnchorStrength.Strong)
+        {
+            var cutoff = nowUtc - bodyWindow;
+            var backfilled = appReliable
+                .Where(e => e.CreatedUtc >= cutoff &&
+                            (string.Equals(e.SessionKey, ctx.SessionKey, StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(e.WindowTitle, ctx.WindowTitle, StringComparison.Ordinal)))
+                .Where(e => candidates.All(c => c.ResultId != e.ResultId))
+                .Take(MaxBodyRecords - candidates.Count);
+            candidates.AddRange(backfilled);
+        }
+        else if (candidates.Count == 0 && ctx.AnchorStrength == AnchorStrength.Weak)
+        {
+            // Weak multi-session hubs ONLY reuse body if same title within strict 3 minutes
+            var cutoff = nowUtc - MaxWeakBodyAge;
+            var recentWeak = appReliable
+                .Where(e => e.CreatedUtc >= cutoff &&
+                            string.Equals(e.SessionKey, ctx.SessionKey, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(e.WindowTitle, ctx.WindowTitle, StringComparison.Ordinal))
+                .Take(MaxBodyRecords);
+            candidates.AddRange(recentWeak);
+        }
+
+        if (candidates.Count == 0)
+            return new(mergedTerms.ToArray(), [], false, "CONTEXT_TERMS_ONLY", false, titleTerms);
+
+        var picked = new List<string>(MaxBodyRecords);
+        int usedUnits = 0;
+        DateTimeOffset newest = DateTimeOffset.MinValue;
+        foreach (var item in candidates.OrderByDescending(c => c.CreatedUtc).Take(MaxBodyRecords))
+        {
+            string text = (item.ObservedUpdate ?? item.FinalText).Trim();
+            int units = SpokenDirectiveParser.VisibleUnits(text);
+            if (units == 0 || usedUnits + units > MaxBodyUnits) continue;
+            picked.Add(text);
+            usedUnits += units;
+            if (item.CreatedUtc > newest) newest = item.CreatedUtc;
+        }
+        picked.Reverse(); // Chronological order (oldest -> newest)
+
+        bool isFar = picked.Count > 0 && (nowUtc - newest) > NearBodyAge;
+        string code = picked.Count == 0
+            ? "CONTEXT_TERMS_ONLY"
+            : isFar ? "CONTEXT_FAR_SESSION_REF" : "CONTEXT_SESSION_BODY";
+
+        return new(mergedTerms.ToArray(), picked.ToArray(), picked.Count > 0, code, isFar, titleTerms);
+    }
+
+    /// <summary>
+    /// Backward-compatible v2.1 entry point enforcing strict 6-check same-conversation boundary.
+    /// </summary>
     public ResolvedContext Resolve(
         ContextLevel level,
         SessionIdentity current,
@@ -263,12 +486,10 @@ public sealed class ContextResolver
 
         if (level == ContextLevel.Off)
         {
-            // Closing recent context NEVER disables the independent D22 dictionary!
             var baseTerms = lexicon.SelectForCloud(current.AppName, projectName, termCapacity, nowUtc);
             return new(baseTerms.StandardTerms, [], false, "CONTEXT_OFF");
         }
 
-        // Gather recent reliable entries within 3 min to boost ONLY already-eligible dictionary terms
         var recent = history.RecentForContext(nowUtc, MaxContextAge)
             .Where(e => e.AppName.Equals(current.AppName, StringComparison.OrdinalIgnoreCase) &&
                         e.Disposition is DeliveryDisposition.Confirmed or DeliveryDisposition.AppApplied &&
@@ -293,9 +514,6 @@ public sealed class ContextResolver
         if (level == ContextLevel.TermsOnly || titleChanged || !conversationVerified)
             return new(budgeted.StandardTerms, [], false, "CONTEXT_TERMS_ONLY");
 
-        // All 6 checks for body snippets:
-        // 1) Same app/window/title  2) Stable conversation ID matches  3) Confirmed/AppApplied only
-        // 4) No disputed edits      5) <= 2 items, <= 3 min, <= 250 visible units
         var qualified = recent
             .Where(e => string.Equals(e.WindowTitle, current.WindowTitle, StringComparison.Ordinal) &&
                         string.Equals(e.ConversationId, current.StableConversationId, StringComparison.Ordinal))
@@ -312,7 +530,7 @@ public sealed class ContextResolver
             picked.Add(text);
             usedUnits += units;
         }
-        picked.Reverse(); // Chronological order (oldest -> newest)
+        picked.Reverse();
 
         return new(
             budgeted.StandardTerms,
@@ -325,9 +543,30 @@ public sealed class ContextResolver
     {
         lock (_gate)
         {
+            _slots.Clear();
             _lastWindowHandle = 0;
             _lastWindowTitle = "";
             _lastConversationId = null;
+        }
+    }
+
+    private static string BuildSlotKey(WindowContextInfo ctx) =>
+        $"{ctx.AppName.ToLowerInvariant()}|{ctx.SessionKey}";
+
+    private void EvictIfNeededLocked(Func<nint, bool>? isWindowAlive)
+    {
+        while (_slots.Count > MaxActiveSlots)
+        {
+            SessionSlot? victim = null;
+            if (isWindowAlive != null)
+            {
+                victim = _slots.Values
+                    .Where(s => s.WindowHandle != 0 && !isWindowAlive(s.WindowHandle))
+                    .OrderBy(s => s.LastDictatedUtc)
+                    .FirstOrDefault();
+            }
+            victim ??= _slots.Values.OrderBy(s => s.LastDictatedUtc).First();
+            _slots.Remove(victim.SlotKey);
         }
     }
 }

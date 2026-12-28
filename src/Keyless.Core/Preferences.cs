@@ -55,6 +55,11 @@ public sealed record Preferences
     public AppTheme Theme { get; init; } = AppTheme.Light;
     public CapsuleStyle Capsule { get; init; } = CapsuleStyle.Porcelain01;
     public CapsuleColor CapsuleTone { get; init; } = CapsuleColor.White;
+    public bool ShowCapsuleCaption { get; init; } = true;
+    public bool AutoStyleLearning { get; init; } = true;
+    public bool LocalVadTrim { get; init; } = true;
+    public int HistoryRetentionDays { get; init; } = 30;
+    public int ContextMode { get; init; } = 0;
 
     public static Scene SceneFor(string processName) => processName.ToLowerInvariant() switch
     {

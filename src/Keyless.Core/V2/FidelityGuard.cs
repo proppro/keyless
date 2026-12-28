@@ -92,17 +92,17 @@ public static partial class FidelityGuard
         }
 
         // 3. Hard fact & technical token conservation (numbers, URLs, emails, CLI flags, C++, .NET)
+        bool selfCorrected = SourceSelfCorrection().IsMatch(src);
         var allowed = allowedTargetTerms is { Length: > 0 }
             ? new HashSet<string>(allowedTargetTerms, StringComparer.OrdinalIgnoreCase)
             : null;
 
         var srcFacts = ExtractFactTokens(src);
         var dstFacts = ExtractFactTokens(dst);
-        if (!FactsConserved(srcFacts, dstFacts, allowed))
+        if (!FactsConserved(srcFacts, dstFacts, allowed, selfCorrected))
             return FidelityVerdict.Reject("FACT_CHANGED", "数字、链接或技术标识发生变化");
 
         // 4. Core negation & stance polarity conservation
-        bool selfCorrected = SourceSelfCorrection().IsMatch(src);
         if (!selfCorrected)
         {
             int srcNeg = NegationTokens().Count(src);
@@ -135,25 +135,36 @@ public static partial class FidelityGuard
         return list;
     }
 
-    private static bool FactsConserved(List<string> src, List<string> dst, HashSet<string>? allowedTerms)
+    private static bool FactsConserved(List<string> src, List<string> dst, HashSet<string>? allowedTerms, bool selfCorrected)
     {
         if (src.Count == 0 && dst.Count == 0) return true;
 
-        // Every source hard fact must still appear in destination (order-preserving subsequence unless replaced by allowed term)
-        int j = 0;
-        foreach (var token in src)
+        if (selfCorrected && src.Count >= 2)
         {
-            bool found = false;
-            for (int k = j; k < dst.Count; k++)
+            // Self-correction ("3点，不对，改4点"): final corrected fact must survive, earlier superseded one may drop.
+            if (dst.Count == 0) return false;
+            string lastSrc = src[^1];
+            if (!dst.Any(d => string.Equals(d, lastSrc, StringComparison.OrdinalIgnoreCase)))
+                return false;
+        }
+        else
+        {
+            // Every source hard fact must still appear in destination (order-preserving subsequence)
+            int j = 0;
+            foreach (var token in src)
             {
-                if (string.Equals(token, dst[k], StringComparison.OrdinalIgnoreCase))
+                bool found = false;
+                for (int k = j; k < dst.Count; k++)
                 {
-                    j = k + 1;
-                    found = true;
-                    break;
+                    if (string.Equals(token, dst[k], StringComparison.OrdinalIgnoreCase))
+                    {
+                        j = k + 1;
+                        found = true;
+                        break;
+                    }
                 }
+                if (!found) return false;
             }
-            if (!found) return false;
         }
 
         // Prevent fabricated numbers/URLs/flags not in source (except numbering list indices "1.", "2." or explicitly allowed dictionary terms)
