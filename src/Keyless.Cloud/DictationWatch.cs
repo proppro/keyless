@@ -51,11 +51,41 @@ internal sealed partial class InputTarget
             return new(before, after, head, tail);
         }
 
+        /// <summary>
+        /// Dedicated selection reader separate from caret-only watch loop (Section 19).
+        /// Returns null when selection is empty (caret only), password-protected, or unsupported.
+        /// </summary>
+        internal static (string Selected, string? ProcessName)? TryReadFocusedSelection()
+        {
+            var hwnd = GetForegroundWindow();
+            if (hwnd == 0) return null;
+            string process = ApplicationName(hwnd);
+            if (process.ToLowerInvariant() is "windowsterminal" or "wt" or "cmd" or "powershell" or "pwsh" or "conhost" or "mintty" or "mstsc")
+                return null;
+            try
+            {
+                var field = AutomationElement.FocusedElement;
+                if (field == null || !field.Current.HasKeyboardFocus || !field.Current.IsEnabled ||
+                    field.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false)
+                    return null;
+                if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+                var sel = ((TextPattern)pattern).GetSelection();
+                if (sel.Length != 1) return null;
+                const TextPatternRangeEndpoint start = TextPatternRangeEndpoint.Start, end = TextPatternRangeEndpoint.End;
+                // Empty range (caret only) means user selected nothing -> stop immediately!
+                if (sel[0].CompareEndpoints(start, sel[0], end) == 0) return null;
+                string text = sel[0].GetText(80).Trim();
+                if (text.Length is < 1 or > 64 || text.Contains('\n')) return null;
+                return (text, process);
+            }
+            catch { return null; }
+        }
+
         internal async Task WatchAsync(string inserted, Action<string> accept, CancellationToken cancel)
         {
             if (!DictationChange.Eligible(inserted) || !Active()) return;
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            lifetime.CancelAfter(TimeSpan.FromSeconds(24));
+            lifetime.CancelAfter(TimeSpan.FromSeconds(30));
             var token = lifetime.Token;
             WinEvent observer = (_, _, window, _, _, _, _) =>
             {
@@ -70,9 +100,9 @@ internal sealed partial class InputTarget
                 int stable = 0;
                 for (int poll = 0; ; poll++)
                 {
-                    await Task.Delay(anchor == null ? 90 : 400, token);
+                    await Task.Delay(anchor == null ? 90 : 350, token);
                     if (!Active() || Interlocked.CompareExchange(ref _reading, 1, 0) != 0) return;
-                    int reach = inserted.Length + (anchor == null ? 12 : 40);
+                    int reach = inserted.Length + (anchor == null ? 12 : 48);
                     var read = Task.Run(() =>
                     {
                         try { return Read(reach, anchor == null ? 12 : reach, token); }
@@ -96,7 +126,7 @@ internal sealed partial class InputTarget
                     if (slice.Before.Length < finish - current.Length || slice.Before.Length > finish) return;
                     stable = current == last ? stable + 1 : 0;
                     last = current;
-                    if (current != inserted && stable >= 5)
+                    if (current != inserted && stable >= 3)
                     {
                         accept(current);
                         return;

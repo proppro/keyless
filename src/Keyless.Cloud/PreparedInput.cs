@@ -14,7 +14,7 @@ internal sealed class PreparedInput : IAudioInput
     private readonly Lock _lifecycle = new();
     private readonly List<nint> _buffers = new(12);
     private static readonly byte[] Silence = new byte[Bytes];
-    private readonly PcmQueue _frames = new(1000);
+    private readonly PcmQueue _frames = new(1500);
     private nint _device;
     private volatile bool _stop;
     private bool _disposed;

@@ -10,6 +10,7 @@ public sealed record ChatAnswer(string Reply, PersonalNote[] Memories);
 public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
 {
     public MemoryBook Memory => memory;
+    public IPlanText Plan => plan;
     private readonly List<(string User, string Assistant)> _turns = [];
     // The JSON body is model input, never rendered as HTML. Keep Chinese characters readable.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

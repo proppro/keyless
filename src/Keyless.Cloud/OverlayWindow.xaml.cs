@@ -103,6 +103,9 @@ public partial class OverlayWindow : Window
         Dot1.Fill = Dot2.Fill = Dot3.Fill = inkBrush;
         DoneCheck.Stroke = new SolidColorBrush(ok);
         NoticeIcon.Stroke = inkBrush;
+        CaptionBubble.Background = new SolidColorBrush(white ? Color.FromArgb(242, 255, 255, 255) : Color.FromArgb(236, 22, 24, 30));
+        CaptionBubble.BorderBrush = new SolidColorBrush(border);
+        LiveCaption.Foreground = inkBrush;
 
         Meter.Configure(style, tone);
     }
@@ -144,12 +147,27 @@ public partial class OverlayWindow : Window
         _hide.Stop();
         StopPulse();
         Meter.Reset();
+        LiveCaption.Text = "";
+        CaptionBubble.Visibility = Visibility.Collapsed;
         FinishButton.IsEnabled = true;
         FinishButton.Visibility = Visibility.Visible;
         ProcessingStrip.Visibility = Visibility.Collapsed;
         DoneStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Collapsed;
         Present();
+    }
+
+    public void UpdateCaption(string text)
+    {
+        string clean = (text ?? "").ReplaceLineEndings(" ").Trim();
+        if (clean.Length == 0)
+        {
+            CaptionBubble.Visibility = Visibility.Collapsed;
+            return;
+        }
+        // Show tail of long interim caption so latest spoken words stay visible inside the floating pill.
+        LiveCaption.Text = clean.Length > 34 ? "…" + clean[^33..] : clean;
+        CaptionBubble.Visibility = Visibility.Visible;
     }
 
     public void SetReady(string label)
@@ -183,6 +201,7 @@ public partial class OverlayWindow : Window
         _demo.Stop();
         _hide.Stop();
         StopPulse();
+        CaptionBubble.Visibility = Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(DoneStrip, label);
         FinishButton.Visibility = Visibility.Collapsed;
         ProcessingStrip.Visibility = Visibility.Collapsed;
@@ -209,6 +228,7 @@ public partial class OverlayWindow : Window
         _demo.Stop();
         _hide.Stop();
         StopPulse();
+        CaptionBubble.Visibility = Visibility.Collapsed;
         NoticeMessage = message;
         System.Windows.Automation.AutomationProperties.SetName(Notice, message + "，打开 Keyless");
         FinishButton.Visibility = Visibility.Collapsed;
@@ -226,6 +246,8 @@ public partial class OverlayWindow : Window
         _demo.Stop();
         _hide.Stop();
         StopPulse();
+        LiveCaption.Text = "";
+        CaptionBubble.Visibility = Visibility.Collapsed;
         Hide();
     }
 

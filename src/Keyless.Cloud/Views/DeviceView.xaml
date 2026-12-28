@@ -80,7 +80,7 @@
     <RadioButton x:Name="Bind3" GroupName="Bind" Height="33" Style="{StaticResource AuraSeg}" Content="侧键 5"/>
         </UniformGrid>
       </Border>
-      <TextBlock Style="{StaticResource DetailLine}" Margin="0,12,0,0" Text="按住说话，双击连续听写。F8 和鼠标侧键可能触发当前应用的操作。"/>
+      <TextBlock Style="{StaticResource DetailLine}" Margin="0,12,0,0" Text="单键 Auto：短按开启/结束免提听写，长按说话松手结束。F8 和鼠标侧键可能触发当前应用的操作。"/>
     </StackPanel>
   </Border>
   <TextBlock Style="{StaticResource DetailLine}" Text="试音持续 5 秒，声音仅在本机处理。" Margin="2,14,0,0"/>

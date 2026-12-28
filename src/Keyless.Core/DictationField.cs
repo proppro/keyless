@@ -24,13 +24,16 @@ public readonly record struct DictationField(FieldKind Kind, int[]? Id, FieldFoc
     }
 
     public static bool PrefersPaste(string processName) => processName.ToLowerInvariant() is
-        "wechat" or "weixin" or "wecom" or "wxwork" or "qq" or "qqnt" or "codex";
+        "wechat" or "weixin" or "wecom" or "wxwork" or "qq" or "qqnt" or
+        "feishu" or "lark" or "dingtalk" or "slack" or "discord" or
+        "codex" or "chatgpt" or "cursor" or "code" or "code - insiders" or "windsurf" or
+        "chrome" or "msedge" or "firefox" or "arc" or "brave" or "notion" or "obsidian";
 
     public bool CanDeliver(DictationField next, bool paste)
     {
         if (DifferentId(next.Id) || (Id == null) != (next.Id == null)) return false;
         if (Kind == FieldKind.Editable && next.Kind == FieldKind.Editable) return true;
-        // Opt-in compatibility mode can paste into a stable, opaque keyboard target.
+        // Opt-in or verified modern app paste into a stable, opaque keyboard target.
         return paste && Kind == FieldKind.Opaque && next.Kind == FieldKind.Opaque;
     }
 }

@@ -35,13 +35,36 @@ internal sealed class Hotkeys : IDisposable
     public event Action? Cancel;
     public event Action? Learn;
     public bool CanLearn { get; private set; }
+    public string RememberLabel { get; private set; } = "";
 
     public bool SetLearn(bool enabled)
     {
         if (enabled == CanLearn) return true;
-        if (enabled) return CanLearn = RegisterHotKey(_handle, LearnId, NoRepeat | 3, 0x4B);
+        if (enabled)
+        {
+            // Try low-conflict combinations in order so we never clash with IDE/browser/chat shortcuts.
+            (uint Mod, uint Vk, string Label)[] candidates =
+            [
+                (NoRepeat | 0x07, 0x52, "Ctrl + Alt + Shift + R"), // MOD_ALT|MOD_CONTROL|MOD_SHIFT + R
+                (NoRepeat | 0x03, 0x4B, "Ctrl + Alt + K"),         // MOD_ALT|MOD_CONTROL + K
+                (NoRepeat | 0x07, 0x4B, "Ctrl + Alt + Shift + K")
+            ];
+            foreach (var (mod, vk, label) in candidates)
+            {
+                if (RegisterHotKey(_handle, LearnId, mod, vk))
+                {
+                    CanLearn = true;
+                    RememberLabel = label;
+                    return true;
+                }
+            }
+            CanLearn = false;
+            RememberLabel = "";
+            return false;
+        }
         UnregisterHotKey(_handle, LearnId);
         CanLearn = false;
+        RememberLabel = "";
         return true;
     }
     public bool Ready => _active is not null;

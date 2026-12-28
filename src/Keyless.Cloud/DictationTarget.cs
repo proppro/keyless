@@ -22,6 +22,8 @@ internal sealed partial class InputTarget
         private int _pendingChecks;
         internal string Movement { get; private set; } = "";
         private bool _attempted;
+        internal nint WindowHandle => _window;
+        internal string WindowTitle => ReadWindowTitle(_window);
         internal bool LeftWindow { get; private set; }
         internal bool Moved => _moved || LeftWindow;
         private volatile bool _password;
@@ -147,10 +149,11 @@ internal sealed partial class InputTarget
                     ObserveFocus();
                     Trace($"resolve={sample.Kind}, focus={sample.Focus}");
                     if (sample.Kind == FieldKind.Password) return sample;
-                    if (Moved || _inputTick == null || RightControl.LastInputTick() != _inputTick ||
-                        FocusOf(_thread) != _focus || (sample.Pending && initial.DifferentId(sample.Id)))
+                    // Do NOT abort just because LastInputTick advanced (short-tap key release or tiny mouse drift).
+                    // Only abort when focus HWND or editor identity actually moved away.
+                    if (Moved || FocusOf(_thread) != _focus || (sample.Pending && initial.DifferentId(sample.Id)))
                     {
-                        Movement = "input during acquisition";
+                        Movement = "focus during acquisition";
                         _moved = true;
                         return initial;
                     }
@@ -177,6 +180,14 @@ internal sealed partial class InputTarget
             ObserveFocus();
             _armed = !LeftWindow && _field.AllowsSpeech;
             return _armed;
+        }
+
+        private static string ReadWindowTitle(nint hwnd)
+        {
+            if (hwnd == 0) return "";
+            var sb = new StringBuilder(256);
+            int len = GetWindowText(hwnd, sb, sb.Capacity);
+            return len > 0 ? sb.ToString(0, len) : "";
         }
 
         // Explicit, opt-in command only. Never copy the selection through the clipboard.
@@ -325,9 +336,15 @@ internal sealed partial class InputTarget
             // A terminal could execute pasted line breaks as commands.
             if (IsTerminal(process))
                 return DeliveryResult.ManualOnly;
-            bool automatic = !paste && _field.SupportsAutoPaste(current, process) &&
-                (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process));
-            if (!_field.CanDeliver(current, paste || automatic) || Protected) return DeliveryResult.CannotVerify;
+            if (Protected || current.Kind == FieldKind.Password || current.Kind == FieldKind.ReadOnly)
+                return DeliveryResult.CannotVerify;
+            // Default to safe one-shot clipboard paste for multiline, modern chat/IDE/browser apps, or stable opaque targets
+            // so users don't get unexpectedly dumped into an empty preview box!
+            bool automatic = _field.SupportsAutoPaste(current, process) ||
+                (!TextDelivery.CanType(text) && !Protected) ||
+                (current.Kind == FieldKind.Opaque && _field.Kind == FieldKind.Opaque && !_field.DifferentId(current.Id));
+            bool preferClipboard = paste || automatic && (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process) || current.Kind == FieldKind.Opaque);
+            if (!_field.CanDeliver(current, paste || automatic) && !preferClipboard) return DeliveryResult.CannotVerify;
             if (!canStillInsert()) return DeliveryResult.ManualOnly;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             if (_anchor != null && await _anchor != null)
@@ -336,9 +353,9 @@ internal sealed partial class InputTarget
                     return _streamed.Length == 0 ? DeliveryResult.FocusChanged : DeliveryResult.Incomplete;
                 if (text == _streamed) return DeliveryResult.Inserted;
                 text = Delta(text);
-                automatic |= !TextDelivery.CanType(text);
+                preferClipboard |= !TextDelivery.CanType(text);
             }
-            return await SubmitAsync(text, paste || automatic, !paste && _field.CanDeliver(current, false),
+            return await SubmitAsync(text, preferClipboard, !paste && _field.CanDeliver(current, false),
                 token, canStillInsert);
         }
 
@@ -391,6 +408,8 @@ internal sealed partial class InputTarget
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(nint hwnd, StringBuilder name, int maxLength);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(nint hwnd, StringBuilder text, int maxLength);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
         private static extern nint GetWindowLongPtr(nint hwnd, int index);
         [DllImport("user32.dll")]

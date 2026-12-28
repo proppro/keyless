@@ -1,0 +1,727 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace Keyless.Core.V2;
+
+public enum TermSource { Manual, Auto, Remembered }
+public enum TermScope { Global, App, Project }
+public enum EntryStatus { Active, Candidate, Paused, Disabled }
+
+public sealed record LexiconTerm(
+    Guid TermId,
+    string Written,
+    string NormalizedKey,
+    TermSource Source,
+    TermScope Scope,
+    string ScopeKey,
+    EntryStatus Status,
+    bool LocalOnly,
+    bool Pinned,
+    int UseCount,
+    DateTimeOffset CreatedUtc,
+    DateTimeOffset LastConfirmedUtc,
+    Guid[] EvidenceResultIds);
+
+public sealed record LexiconRelation(
+    Guid RelationId,
+    string Heard,
+    Guid TermId,
+    string Written,
+    TermScope Scope,
+    string ScopeKey,
+    EntryStatus Status,
+    bool AlwaysReplace,
+    TermSource Source,
+    Guid[] EvidenceResultIds,
+    DateTimeOffset LastConfirmedUtc);
+
+public sealed record LexiconSnapshot(
+    int Version,
+    LexiconTerm[] Terms,
+    LexiconRelation[] Relations)
+{
+    public static readonly LexiconSnapshot Empty = new(1, [], []);
+}
+
+public sealed record CloudTermBudget(
+    string[] StandardTerms,
+    int TotalEligible,
+    int AttachedCount,
+    int TruncatedCount);
+
+public sealed record RememberReceipt(
+    Guid TermId,
+    Guid? RelationId,
+    string Written,
+    string? Heard,
+    bool CreatedTerm,
+    bool CreatedRelation);
+
+public sealed record ObservationDiff(string OldSpan, string NewSpan, int OldStart, int OldLength);
+
+/// <summary>
+/// Unified v2.1 dictionary & auto-learning store (D19-D22, D29):
+/// - Single source of truth for standard terms, relations, and always-replace rules.
+/// - Zero-popup auto-learning: high-confidence English tech mishearings activate globally on 1st edit;
+///   Chinese homophones require 2 independent ResultIds and stay in narrow scope.
+/// - R/S/B/F/U attribution: LLM regressions pause bad relations without polluting ASR.
+/// - Single-hit negative feedback immediately pauses only the offending relation (keeps standard term intact).
+/// - D29 hotword budgeter: Pinned > 24h newly learned/remembered > Current scope > Recent high-freq.
+/// </summary>
+public sealed class UnifiedLexicon
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly Lock _gate = new();
+    private readonly string? _path;
+    private readonly Func<byte[], byte[]>? _protect;
+    private readonly Func<byte[], byte[]>? _unprotect;
+    private readonly List<LexiconTerm> _terms = [];
+    private readonly List<LexiconRelation> _relations = [];
+    private int _version = 1;
+
+    public UnifiedLexicon(string? path = null, Func<byte[], byte[]>? protect = null, Func<byte[], byte[]>? unprotect = null)
+    {
+        _path = path;
+        _protect = protect;
+        _unprotect = unprotect;
+        if (path != null) Load();
+    }
+
+    public LexiconSnapshot Snapshot()
+    {
+        lock (_gate) return new(_version, _terms.ToArray(), _relations.ToArray());
+    }
+
+    public static string NormalizeKey(string written)
+    {
+        // Preserve meaningful programming symbols: C, C++, C#, .NET stay distinct!
+        return written.Trim().ToLowerInvariant();
+    }
+
+    public LexiconTerm AddManual(string written, TermScope scope = TermScope.Global, string scopeKey = "",
+        bool localOnly = false, bool pinned = false, DateTimeOffset? nowUtc = null)
+    {
+        string clean = written.Trim();
+        if (clean.Length is < 1 or > 64) throw new ArgumentException("词条长度须在 1 至 64 个字符之间。");
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        string key = NormalizeKey(clean);
+        lock (_gate)
+        {
+            var existing = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
+                t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                var updated = existing with
+                {
+                    Written = clean,
+                    Source = TermSource.Manual,
+                    Status = EntryStatus.Active,
+                    LocalOnly = localOnly,
+                    Pinned = pinned || existing.Pinned,
+                    LastConfirmedUtc = now
+                };
+                ReplaceTermLocked(existing.TermId, updated);
+                SaveLocked();
+                return updated;
+            }
+            var created = new LexiconTerm(Guid.NewGuid(), clean, key, TermSource.Manual, scope, scopeKey,
+                EntryStatus.Active, localOnly, pinned, 1, now, now, []);
+            _terms.Add(created);
+            SaveLocked();
+            return created;
+        }
+    }
+
+    public LexiconRelation AddManualRelation(string heard, string written, bool alwaysReplace = false,
+        TermScope scope = TermScope.Global, string scopeKey = "", bool localOnly = false, DateTimeOffset? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        var term = AddManual(written, scope, scopeKey, localOnly, false, now);
+        string cleanHeard = heard.Trim();
+        lock (_gate)
+        {
+            var existing = _relations.FirstOrDefault(r =>
+                r.Heard.Equals(cleanHeard, StringComparison.OrdinalIgnoreCase) &&
+                r.Scope == scope && r.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                var updated = existing with
+                {
+                    TermId = term.TermId,
+                    Written = term.Written,
+                    Status = EntryStatus.Active,
+                    AlwaysReplace = alwaysReplace,
+                    Source = TermSource.Manual,
+                    LastConfirmedUtc = now
+                };
+                ReplaceRelationLocked(existing.RelationId, updated);
+                SaveLocked();
+                return updated;
+            }
+            var rel = new LexiconRelation(Guid.NewGuid(), cleanHeard, term.TermId, term.Written, scope, scopeKey,
+                EntryStatus.Active, alwaysReplace, TermSource.Manual, [], now);
+            _relations.Add(rel);
+            SaveLocked();
+            return rel;
+        }
+    }
+
+    /// <summary>
+    /// Section 17-18: Observe a verified external edit (F -> U) with R/F attribution.
+    /// Returns true if a term or relation was created/promoted/paused.
+    /// </summary>
+    public bool ObserveExternalEdit(
+        Guid resultId,
+        string rawText,
+        string deliveredText,
+        string observedText,
+        string appName,
+        string? projectName,
+        DateTimeOffset nowUtc,
+        Guid[]? appliedRelationIds = null)
+    {
+        var diff = ExtractSingleWordDiff(deliveredText, observedText);
+        if (diff == null) return false;
+
+        string from = diff.OldSpan;
+        string to = diff.NewSpan;
+
+        // 1. Attribution check (R vs F vs U): if R already had `to`, then LLM or a local rule broke it!
+        bool rawAlreadyHadTarget = rawText.Contains(to, StringComparison.OrdinalIgnoreCase) &&
+                                   !deliveredText.Contains(to, StringComparison.OrdinalIgnoreCase);
+        if (rawAlreadyHadTarget)
+        {
+            // Pause offending relation if one fired, NEVER blame ASR!
+            if (appliedRelationIds is { Length: > 0 })
+            {
+                bool pausedAny = false;
+                lock (_gate)
+                {
+                    foreach (var rid in appliedRelationIds)
+                    {
+                        var rel = _relations.FirstOrDefault(r => r.RelationId == rid &&
+                            r.Written.Equals(from, StringComparison.OrdinalIgnoreCase));
+                        if (rel != null && rel.Status != EntryStatus.Paused)
+                        {
+                            ReplaceRelationLocked(rid, rel with { Status = EntryStatus.Paused });
+                            pausedAny = true;
+                        }
+                    }
+                    if (pausedAny) SaveLocked();
+                }
+                return pausedAny;
+            }
+            return false;
+        }
+
+        // 2. Negative feedback check: if an applied auto-relation produced `from` and user reverted it to `to`
+        if (appliedRelationIds is { Length: > 0 })
+        {
+            lock (_gate)
+            {
+                var reverted = _relations.FirstOrDefault(r => appliedRelationIds.Contains(r.RelationId) &&
+                    r.Written.Equals(from, StringComparison.OrdinalIgnoreCase) &&
+                    r.Heard.Equals(to, StringComparison.OrdinalIgnoreCase));
+                if (reverted != null)
+                {
+                    // Pause ONLY the bad relation, leaving the standard term itself untouched!
+                    ReplaceRelationLocked(reverted.RelationId, reverted with { Status = EntryStatus.Paused });
+                    SaveLocked();
+                    return true;
+                }
+            }
+        }
+
+        // 3. Classify the edit (filters out product swaps, time/money, negation, mixed translation)
+        var cls = PhoneticMatcher.Classify(from, to);
+        if (cls == EditClassification.Rejected) return false;
+
+        lock (_gate)
+        {
+            if (cls is EditClassification.HighConfidencePhoneticTech or EditClassification.TechnicalSpellingVariant)
+            {
+                // High-confidence English/tech term -> 1st reliable edit activates globally as soft hint!
+                var term = UpsertTermLocked(to, TermSource.Auto, TermScope.Global, "", EntryStatus.Active, resultId, nowUtc);
+                UpsertRelationLocked(from, term, TermScope.Global, "", EntryStatus.Active, TermSource.Auto, resultId, nowUtc);
+                SaveLocked();
+                return true;
+            }
+
+            if (cls == EditClassification.ChineseHomophone)
+            {
+                // Chinese homophone -> narrow scope (Project > App), Candidate on 1st ResultId, Active on 2nd independent ResultId!
+                var scope = !string.IsNullOrWhiteSpace(projectName) ? TermScope.Project : TermScope.App;
+                string scopeKey = !string.IsNullOrWhiteSpace(projectName) ? projectName! : appName;
+                var existing = _terms.FirstOrDefault(t => t.NormalizedKey == NormalizeKey(to) &&
+                    t.Scope == scope && t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+
+                if (existing != null && existing.Status == EntryStatus.Paused)
+                    return false;
+
+                var evidence = existing?.EvidenceResultIds ?? [];
+                if (evidence.Contains(resultId))
+                    return false; // Same ResultId never counts twice!
+
+                var nextEvidence = evidence.Append(resultId).ToArray();
+                var nextStatus = nextEvidence.Length >= 2 ? EntryStatus.Active : EntryStatus.Candidate;
+                var term = UpsertTermLocked(to, TermSource.Auto, scope, scopeKey, nextStatus, resultId, nowUtc);
+                UpsertRelationLocked(from, term, scope, scopeKey, nextStatus, TermSource.Auto, resultId, nowUtc);
+                SaveLocked();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Section 19: Explicit "Remember" via floating pill (Plan A) or global hotkey (Plan B).
+    /// - Always saves the selected standard word immediately.
+    /// - Only creates a soft relation when exact position alignment inside the original span succeeds
+    ///   AND semantic filter passes (e.g. 千问 -> DeepSeek saves DeepSeek only, never binds alias).
+    /// </summary>
+    public RememberReceipt? RememberExplicit(
+        string selectedWord,
+        Guid? resultId,
+        string? originalInsertedText,
+        string? currentObservedText,
+        int? selectionStartInObserved,
+        string appName,
+        string? projectName,
+        DateTimeOffset nowUtc)
+    {
+        string clean = selectedWord.Trim();
+        if (clean.Length is < 1 or > 64 || clean.Contains('\n') || PersonalAI.Sensitive(clean))
+            return null;
+
+        bool isAsciiTech = clean.Any(char.IsAsciiLetter) && !clean.Any(c => c is >= '\u4e00' and <= '\u9fff');
+        var scope = isAsciiTech ? TermScope.Global : (!string.IsNullOrWhiteSpace(projectName) ? TermScope.Project : TermScope.App);
+        string scopeKey = scope == TermScope.Global ? "" : (!string.IsNullOrWhiteSpace(projectName) ? projectName! : appName);
+
+        // Attempt exact positional alignment ONLY when all 4 signals are available
+        string? alignedOld = null;
+        if (!string.IsNullOrEmpty(originalInsertedText) && !string.IsNullOrEmpty(currentObservedText) &&
+            selectionStartInObserved is >= 0)
+        {
+            alignedOld = AlignOldWordByPosition(originalInsertedText, currentObservedText, clean, selectionStartInObserved.Value);
+            if (alignedOld != null && !PhoneticMatcher.CanBindExplicitRelation(alignedOld, clean))
+                alignedOld = null; // e.g. 千问 -> DeepSeek: save DeepSeek only, never bind alias!
+        }
+
+        lock (_gate)
+        {
+            string key = NormalizeKey(clean);
+            var existingTerm = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
+                t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+            bool createdTerm = existingTerm == null;
+            var term = UpsertTermLocked(clean, TermSource.Remembered, scope, scopeKey, EntryStatus.Active, resultId, nowUtc);
+
+            Guid? relId = null;
+            bool createdRel = false;
+            if (alignedOld != null && !alignedOld.Equals(clean, StringComparison.OrdinalIgnoreCase))
+            {
+                var existingRel = _relations.FirstOrDefault(r =>
+                    r.Heard.Equals(alignedOld, StringComparison.OrdinalIgnoreCase) &&
+                    r.Scope == scope && r.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+                createdRel = existingRel == null;
+                var rel = UpsertRelationLocked(alignedOld, term, scope, scopeKey, EntryStatus.Active, TermSource.Remembered, resultId, nowUtc);
+                relId = rel.RelationId;
+            }
+            SaveLocked();
+            return new(term.TermId, relId, term.Written, alignedOld, createdTerm, createdRel);
+        }
+    }
+
+    public bool UndoRemember(RememberReceipt receipt)
+    {
+        lock (_gate)
+        {
+            bool changed = false;
+            if (receipt.CreatedRelation && receipt.RelationId.HasValue)
+                changed |= _relations.RemoveAll(r => r.RelationId == receipt.RelationId.Value) > 0;
+            if (receipt.CreatedTerm)
+                changed |= _terms.RemoveAll(t => t.TermId == receipt.TermId && t.Source != TermSource.Manual) > 0;
+            if (changed) SaveLocked();
+            return changed;
+        }
+    }
+
+    /// <summary>Remove unconfirmed candidate evidence linked to a deleted history item.</summary>
+    public void RemoveUnconfirmedEvidence(Guid resultId)
+    {
+        lock (_gate)
+        {
+            bool changed = false;
+            for (int i = _terms.Count - 1; i >= 0; i--)
+            {
+                var t = _terms[i];
+                if (t.Status == EntryStatus.Candidate && t.EvidenceResultIds.Contains(resultId))
+                {
+                    var rem = t.EvidenceResultIds.Where(id => id != resultId).ToArray();
+                    if (rem.Length == 0) _terms.RemoveAt(i);
+                    else _terms[i] = t with { EvidenceResultIds = rem };
+                    changed = true;
+                }
+            }
+            for (int i = _relations.Count - 1; i >= 0; i--)
+            {
+                var r = _relations[i];
+                if (r.Status == EntryStatus.Candidate && r.EvidenceResultIds.Contains(resultId))
+                {
+                    var rem = r.EvidenceResultIds.Where(id => id != resultId).ToArray();
+                    if (rem.Length == 0) _relations.RemoveAt(i);
+                    else _relations[i] = r with { EvidenceResultIds = rem };
+                    changed = true;
+                }
+            }
+            if (changed) SaveLocked();
+        }
+    }
+
+    public void PauseRelation(Guid relationId)
+    {
+        lock (_gate)
+        {
+            var r = _relations.FirstOrDefault(x => x.RelationId == relationId);
+            if (r == null) return;
+            ReplaceRelationLocked(relationId, r with { Status = EntryStatus.Paused });
+            SaveLocked();
+        }
+    }
+
+    public void DeleteTerm(Guid termId)
+    {
+        lock (_gate)
+        {
+            _terms.RemoveAll(t => t.TermId == termId);
+            _relations.RemoveAll(r => r.TermId == termId);
+            SaveLocked();
+        }
+    }
+
+    public void ClearAutoLearned()
+    {
+        lock (_gate)
+        {
+            _terms.RemoveAll(t => t.Source == TermSource.Auto);
+            _relations.RemoveAll(r => r.Source == TermSource.Auto);
+            SaveLocked();
+        }
+    }
+
+    /// <summary>
+    /// D22 & D29: Select eligible standard terms for cloud ASR/Polish within provider capacity.
+    /// Priority: Pinned > 24h newly remembered/confirmed > Current scope > Recent high-freq.
+    /// Recent context terms can ONLY boost priority of ALREADY eligible active terms.
+    /// </summary>
+    public CloudTermBudget SelectForCloud(
+        string appName,
+        string? projectName,
+        int maxCapacity,
+        DateTimeOffset nowUtc,
+        HashSet<string>? recentTermBoost = null)
+    {
+        lock (_gate)
+        {
+            var eligible = _terms
+                .Where(t => t.Status == EntryStatus.Active && !t.LocalOnly && MatchesScope(t.Scope, t.ScopeKey, appName, projectName))
+                .ToList();
+
+            // Deduplicate by NormalizedKey, preferring narrow scope and Manual source
+            var deduped = eligible
+                .GroupBy(t => t.NormalizedKey, StringComparer.Ordinal)
+                .Select(g => g
+                    .OrderByDescending(t => t.Scope == TermScope.Project ? 2 : t.Scope == TermScope.App ? 1 : 0)
+                    .ThenByDescending(t => t.Source == TermSource.Manual ? 2 : t.Source == TermSource.Remembered ? 1 : 0)
+                    .ThenByDescending(t => t.LastConfirmedUtc)
+                    .First())
+                .ToList();
+
+            int total = deduped.Count;
+            if (maxCapacity <= 0) return new([], total, 0, total);
+
+            var recentCutoff = nowUtc - TimeSpan.FromHours(24);
+            var ordered = deduped
+                .OrderByDescending(t => t.Pinned ? 1 : 0)
+                .ThenByDescending(t => t.LastConfirmedUtc >= recentCutoff && t.Source is TermSource.Remembered or TermSource.Auto ? 1 : 0)
+                .ThenByDescending(t => recentTermBoost != null && recentTermBoost.Contains(t.Written) ? 1 : 0)
+                .ThenByDescending(t => t.Scope == TermScope.Project ? 2 : t.Scope == TermScope.App ? 1 : 0)
+                .ThenByDescending(t => t.UseCount)
+                .ThenByDescending(t => t.LastConfirmedUtc)
+                .ThenBy(t => t.Written, StringComparer.Ordinal)
+                .Take(maxCapacity)
+                .Select(t => t.Written)
+                .ToArray();
+
+            return new(ordered, total, ordered.Length, Math.Max(0, total - ordered.Length));
+        }
+    }
+
+    /// <summary>
+    /// Section 16 supplement: Returns ONLY active relation hints whose `Heard` actually appears in current `rawText`.
+    /// Zero unrelated error strings are ever sent to the cloud.
+    /// </summary>
+    public MatchedHint[] MatchedHintsFor(string rawText, string appName, string? projectName)
+    {
+        if (string.IsNullOrWhiteSpace(rawText)) return [];
+        lock (_gate)
+        {
+            return _relations
+                .Where(r => r.Status == EntryStatus.Active &&
+                            MatchesScope(r.Scope, r.ScopeKey, appName, projectName) &&
+                            rawText.Contains(r.Heard, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(r => r.Heard, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(r => r.Source == TermSource.Manual ? 2 : 1)
+                              .ThenByDescending(r => r.LastConfirmedUtc).First())
+                .Select(r => new MatchedHint(r.Heard, r.Written))
+                .Take(8)
+                .ToArray();
+        }
+    }
+
+    /// <summary>Apply explicit `AlwaysReplace` rules locally and return applied relation IDs for negative-feedback tracking.</summary>
+    public (string Text, Guid[] AppliedRelationIds) ApplyAlwaysReplace(string text, string appName, string? projectName)
+    {
+        if (string.IsNullOrEmpty(text)) return (text, []);
+        lock (_gate)
+        {
+            var rules = _relations
+                .Where(r => r.Status == EntryStatus.Active && r.AlwaysReplace &&
+                            MatchesScope(r.Scope, r.ScopeKey, appName, projectName))
+                .OrderByDescending(r => r.Heard.Length)
+                .ToArray();
+            if (rules.Length == 0) return (text, []);
+
+            string result = text;
+            var applied = new List<Guid>();
+            foreach (var r in rules)
+            {
+                if (result.Contains(r.Heard, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = result.Replace(r.Heard, r.Written, StringComparison.OrdinalIgnoreCase);
+                    applied.Add(r.RelationId);
+                }
+            }
+            return (result, applied.ToArray());
+        }
+    }
+
+    private static bool MatchesScope(TermScope scope, string scopeKey, string appName, string? projectName) => scope switch
+    {
+        TermScope.Global => true,
+        TermScope.App => string.Equals(scopeKey, appName, StringComparison.OrdinalIgnoreCase),
+        TermScope.Project => !string.IsNullOrWhiteSpace(projectName) &&
+                             string.Equals(scopeKey, projectName, StringComparison.OrdinalIgnoreCase),
+        _ => false
+    };
+
+    /// <summary>
+    /// Extracts a single word-bounded substitution between `before` and `after`.
+    /// Supports long tech identifiers (SessionCoordinator, C++, .NET, GPT-5) without a 12-char cap or fixed 75% untouched threshold.
+    /// </summary>
+    public static ObservationDiff? ExtractSingleWordDiff(string before, string after)
+    {
+        if (string.IsNullOrWhiteSpace(before) || string.IsNullOrWhiteSpace(after) || before == after)
+            return null;
+
+        int prefix = 0;
+        int minLen = Math.Min(before.Length, after.Length);
+        while (prefix < minLen && before[prefix] == after[prefix]) prefix++;
+
+        int bEnd = before.Length;
+        int aEnd = after.Length;
+        while (bEnd > prefix && aEnd > prefix && before[bEnd - 1] == after[aEnd - 1])
+        {
+            bEnd--;
+            aEnd--;
+        }
+
+        // Expand across contiguous ASCII tech identifier chars (e.g. Keyles -> Keyless, C -> C++, .NET)
+        while (prefix > 0 && IsTechChar(before[prefix - 1]) && IsTechChar(after[prefix - 1])) prefix--;
+        while (bEnd < before.Length && aEnd < after.Length && IsTechChar(before[bEnd]) && IsTechChar(after[aEnd]))
+        {
+            bEnd++;
+            aEnd++;
+        }
+
+        // For 1-character Han homophone edits (e.g. "项目叫云洲" -> "项目叫云舟"),
+        // expand 1 non-particle Han character to the left or right so the 2-char name ("云洲" -> "云舟") is captured!
+        if (bEnd - prefix == 1 && aEnd - prefix == 1 && IsHanChar(before[prefix]) && IsHanChar(after[prefix]))
+        {
+            if (prefix > 0 && IsHanNameChar(before[prefix - 1]) && before[prefix - 1] == after[prefix - 1])
+                prefix--;
+            else if (bEnd < before.Length && aEnd < after.Length && IsHanNameChar(before[bEnd]) && before[bEnd] == after[aEnd])
+            {
+                bEnd++;
+                aEnd++;
+            }
+        }
+
+        string oldSpan = before[prefix..bEnd].Trim();
+        string newSpan = after[prefix..aEnd].Trim();
+        if (oldSpan.Length < 1 || newSpan.Length < 1 || oldSpan.Length > 48 || newSpan.Length > 48)
+            return null;
+        if (oldSpan.Contains('\n') || newSpan.Contains('\n'))
+            return null;
+
+        // Guard against full-sentence rewrite (multiple punctuation marks inside the changed span)
+        if (oldSpan.Count(c => c is '，' or '。' or '！' or '？' or ',') >= 1 ||
+            newSpan.Count(c => c is '，' or '。' or '！' or '？' or ',') >= 1)
+            return null;
+
+        return new(oldSpan, newSpan, prefix, bEnd - prefix);
+    }
+
+    /// <summary>
+    /// Aligns the selected new word in `observed` to its exact corresponding old span in `original`
+    /// using the selection offset — correctly disambiguating duplicate occurrences in the same sentence!
+    /// </summary>
+    internal static string? AlignOldWordByPosition(string original, string observed, string selectedWord, int selStart)
+    {
+        if (selStart < 0 || selStart + selectedWord.Length > observed.Length) return null;
+        if (!observed.AsSpan(selStart, selectedWord.Length).Equals(selectedWord.AsSpan(), StringComparison.Ordinal))
+            return null;
+
+        // Match left context before selection and right context after selection in `original`
+        string leftCtx = observed[..selStart];
+        string rightCtx = observed[(selStart + selectedWord.Length)..];
+
+        int leftMatch = 0;
+        while (leftMatch < leftCtx.Length && leftMatch < original.Length && leftCtx[leftMatch] == original[leftMatch])
+            leftMatch++;
+
+        int rightMatch = 0;
+        while (rightMatch < rightCtx.Length && rightMatch < original.Length - leftMatch &&
+               rightCtx[^(rightMatch + 1)] == original[^(rightMatch + 1)])
+            rightMatch++;
+
+        // Ensure both immediate neighbors around the edited position actually anchored cleanly
+        bool leftAnchored = leftCtx.Length == 0 || leftMatch == leftCtx.Length;
+        bool rightAnchored = rightCtx.Length == 0 || rightMatch == rightCtx.Length;
+        if (!leftAnchored || !rightAnchored) return null;
+
+        int oldEnd = original.Length - rightMatch;
+        if (oldEnd <= leftMatch) return null;
+        string oldSpan = original[leftMatch..oldEnd].Trim();
+        return oldSpan.Length is >= 1 and <= 48 ? oldSpan : null;
+    }
+
+    private static bool IsTechChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '+' or '#' or '_' or '-' or '.';
+    private static bool IsHanChar(char c) => c is >= '\u4e00' and <= '\u9fff';
+    private static bool IsHanNameChar(char c) => IsHanChar(c) &&
+        c is not ('的' or '了' or '是' or '叫' or '在' or '用' or '和' or '与' or '把' or '给' or '到' or '从' or '为' or '让' or '请' or '要' or '有' or '这' or '那');
+
+    private LexiconTerm UpsertTermLocked(string written, TermSource source, TermScope scope, string scopeKey,
+        EntryStatus status, Guid? resultId, DateTimeOffset nowUtc)
+    {
+        string key = NormalizeKey(written);
+        var existing = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
+            t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            var ev = resultId.HasValue && !existing.EvidenceResultIds.Contains(resultId.Value)
+                ? existing.EvidenceResultIds.Append(resultId.Value).ToArray()
+                : existing.EvidenceResultIds;
+            var mergedSource = existing.Source == TermSource.Manual ? TermSource.Manual
+                : source == TermSource.Remembered ? TermSource.Remembered : existing.Source;
+            var mergedStatus = existing.Status == EntryStatus.Active ? EntryStatus.Active : status;
+            var updated = existing with
+            {
+                Written = written,
+                Source = mergedSource,
+                Status = mergedStatus,
+                UseCount = existing.UseCount + 1,
+                LastConfirmedUtc = nowUtc,
+                EvidenceResultIds = ev
+            };
+            ReplaceTermLocked(existing.TermId, updated);
+            return updated;
+        }
+        Guid[] initialEv = resultId.HasValue ? [resultId.Value] : [];
+        var created = new LexiconTerm(Guid.NewGuid(), written, key, source, scope, scopeKey,
+            status, LocalOnly: false, Pinned: false, UseCount: 1, nowUtc, nowUtc, initialEv);
+        _terms.Add(created);
+        return created;
+    }
+
+    private LexiconRelation UpsertRelationLocked(string heard, LexiconTerm term, TermScope scope, string scopeKey,
+        EntryStatus status, TermSource source, Guid? resultId, DateTimeOffset nowUtc)
+    {
+        var existing = _relations.FirstOrDefault(r =>
+            r.Heard.Equals(heard, StringComparison.OrdinalIgnoreCase) &&
+            r.Scope == scope && r.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            var ev = resultId.HasValue && !existing.EvidenceResultIds.Contains(resultId.Value)
+                ? existing.EvidenceResultIds.Append(resultId.Value).ToArray()
+                : existing.EvidenceResultIds;
+            var mergedStatus = existing.Status == EntryStatus.Active ? EntryStatus.Active : status;
+            var updated = existing with
+            {
+                TermId = term.TermId,
+                Written = term.Written,
+                Status = mergedStatus,
+                Source = existing.Source == TermSource.Manual ? TermSource.Manual : source,
+                EvidenceResultIds = ev,
+                LastConfirmedUtc = nowUtc
+            };
+            ReplaceRelationLocked(existing.RelationId, updated);
+            return updated;
+        }
+        Guid[] initialEv = resultId.HasValue ? [resultId.Value] : [];
+        var created = new LexiconRelation(Guid.NewGuid(), heard, term.TermId, term.Written, scope, scopeKey,
+            status, AlwaysReplace: false, source, initialEv, nowUtc);
+        _relations.Add(created);
+        return created;
+    }
+
+    private void ReplaceTermLocked(Guid id, LexiconTerm next)
+    {
+        int idx = _terms.FindIndex(t => t.TermId == id);
+        if (idx >= 0) _terms[idx] = next;
+    }
+
+    private void ReplaceRelationLocked(Guid id, LexiconRelation next)
+    {
+        int idx = _relations.FindIndex(r => r.RelationId == id);
+        if (idx >= 0) _relations[idx] = next;
+    }
+
+    private void Load()
+    {
+        if (string.IsNullOrEmpty(_path) || !File.Exists(_path)) return;
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(_path);
+            if (_unprotect != null) bytes = _unprotect(bytes);
+            var snap = JsonSerializer.Deserialize<LexiconSnapshot>(bytes, Json);
+            if (snap == null) return;
+            _version = snap.Version;
+            _terms.Clear();
+            _terms.AddRange(snap.Terms ?? []);
+            _relations.Clear();
+            _relations.AddRange(snap.Relations ?? []);
+        }
+        catch { /* Never overwrite unreadable lexicon file with empty data. */ }
+    }
+
+    private void SaveLocked()
+    {
+        _version++;
+        if (string.IsNullOrEmpty(_path)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new LexiconSnapshot(_version, _terms.ToArray(), _relations.ToArray()), Json);
+            if (_protect != null) bytes = _protect(bytes);
+            string tmp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(tmp, bytes);
+            File.Move(tmp, _path, true);
+        }
+        catch { /* Storage failure never crashes dictation. */ }
+    }
+}

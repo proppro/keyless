@@ -216,9 +216,10 @@ public abstract class CompletionEditor : IPlanText
             ? "https://api.deepseek.com/chat/completions" : "https://ark.cn-beijing.volces.com/api/v3/chat/completions");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key);
         var messages = new[] { new { role = "system", content = instructions }, new { role = "user", content } };
+        int maxTokens = Math.Clamp(content.Length + 256, 256, 2048);
         request.Content = _deepSeek
-            ? JsonContent.Create(new { model = _model, thinking = new { type = "disabled" }, temperature = 0.1, messages })
-            : JsonContent.Create(new { model = _model, reasoning_effort = "minimal", messages });
+            ? JsonContent.Create(new { model = _model, thinking = new { type = "disabled" }, temperature = 0.1, max_tokens = maxTokens, messages })
+            : JsonContent.Create(new { model = _model, reasoning_effort = "minimal", temperature = 0.1, max_tokens = maxTokens, messages });
         using var response = await Client.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) throw new PlanException($"{name} 整理失败（{(int)response.StatusCode}），请检查密钥与模型授权。");
         var data = await response.Content.ReadFromJsonAsync<JsonElement>(ct);

@@ -101,12 +101,16 @@ public partial class CloudWindow : Window
         (_prefs, _preferencesLocked) = startup.GetAwaiter().GetResult();
         LoadProfile(root);
         _useDevice = input == null;
-        _input = input ?? (() => new Microphone(_prefs.Device, 250));
+        _input = input ?? (() => new Microphone(_prefs.Device, 1500));
         _meterTimer.Tick += MeterTick;
-        _control = new RightControl(() => _ = BeginAsync(true), cancel =>
-        {
-            if (_run?.Held == true) End(cancel);
-        }, ToggleContinuous, () => _prefs.VoiceCommands && EditorAI != null, () => _ = BeginAsync(true, command: true), StartPending, CancelPending);
+        _control = new RightControl(
+            startHold: () => _ = BeginAsync(true),
+            finish: cancel => { if (_run != null) End(cancel); },
+            startHandsFree: () => { if (_run == null) _ = BeginAsync(false, continuous: true); },
+            allowCommand: () => _prefs.VoiceCommands && EditorAI != null,
+            command: () => _ = BeginAsync(true, command: true),
+            press: StartPending,
+            abandon: CancelPending);
         _connections = new ConnectionStore(Path.Combine(root, "qwen.dat"));
         _toastTimer.Tick += (_, _) => Notify("");
         _timer.Tick += Tick;
@@ -124,6 +128,7 @@ public partial class CloudWindow : Window
         }
 
         InitProviders(root);
+        InitV2Engine(root);
         SelectPage("Dictate");
         Idle();
         if (_prefs.StartExpanded && _speech != null) SetExpanded(true, false);
@@ -139,6 +144,7 @@ public partial class CloudWindow : Window
         HwndSource.FromHwnd(handle)?.AddHook(AudioDeviceChanged);
         _hotkeys = new Hotkeys(handle);
         _hotkeys.Cancel += () => End(true);
+        _hotkeys.Learn += RememberFocusedSelection;
         Arm();
     }
 
@@ -202,6 +208,8 @@ public partial class CloudWindow : Window
             }, DispatcherPriority.ContextIdle);
         }
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
+        // Register low-conflict Remember hotkey gracefully; never block dictation if unavailable.
+        _hotkeys.SetLearn(true);
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击伙伴试说。");
     }
 

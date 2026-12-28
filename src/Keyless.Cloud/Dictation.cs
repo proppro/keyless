@@ -268,12 +268,12 @@ public partial class CloudWindow
         }
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
-        // Coalesce snapshots while a slow accessibility provider is busy.
-        if (run.Writing.IsCompleted && run.Previews.Take() is { } snapshot)
+        // Coalesce interim Partial snapshots: in-app writes live to TextBoxStream,
+        // external apps display live captions inside the floating capsule (never garbling external input boxes!).
+        if (run.Previews.Take() is { } snapshot)
         {
             if (run.Local != null) run.Live |= run.Local.Update(snapshot);
-            else if (run.Target != null)
-                run.Writing = run.Target.PreviewAsync(snapshot, _prefs.UsePaste, run.Cancel.Token);
+            else if (!run.Trial) Overlay.UpdateCaption(snapshot);
         }
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
@@ -357,6 +357,9 @@ public partial class CloudWindow
         if (command && (editorAI == null || !_prefs.VoiceCommands)) return;
         StopTest();
         _watch?.Cancel();
+        var sessionId = Guid.NewGuid();
+        var resultId = Guid.NewGuid();
+        var totalWatch = Stopwatch.StartNew();
         var window = forceInApp != null ? 0 : (held || continuous ? InputTarget.GetForegroundWindow() : 0);
         bool external = forceInApp == null && (held || continuous) && window != 0 && !InputTarget.IsOwnWindow(window);
         if (!external && (_activePage is "Stats" or "Personal" || InSettings)) { CancelPending(); return; }
@@ -379,7 +382,7 @@ public partial class CloudWindow
                 session.Local = new TextBoxStream(inAppTarget ?? Editor, session.Trial);
             try { BeginDisplay(session, external ? window : 0); }
             catch { session.Cancel.Cancel(); _ = DisposeLateCaptureAsync(opening); throw; }
-            string overlayLabel = command ? "语音指令" : continuous ? "连续听写" : "";
+            string overlayLabel = command ? "语音指令" : continuous ? "免提听写" : "";
             var capture = session.Input = await opening;
             token.ThrowIfCancellationRequested();
             session.Clock.Start();
@@ -404,22 +407,34 @@ public partial class CloudWindow
                     : (inAppTarget?.SelectedText ?? Editor.SelectedText);
                 if (string.IsNullOrWhiteSpace(selected)) { Feedback("请先在可编辑框中选中文字"); return; }
             }
-            var process = external ? InputTarget.ApplicationName(window) : "";
+            var process = external ? InputTarget.ApplicationName(window) : "Keyless";
+            var windowTitle = target?.WindowTitle ?? "Keyless";
             var context = AppContextInfo.For(process);
-            bool adaptive = external && !command && _vocabulary.Enabled && _prefs.Mode != DictationMode.Original;
-            bool correctNames = !command && _prefs.Mode != DictationMode.Original;
+            var now = DateTimeOffset.UtcNow;
+
+            // D22 + D29 + Section 21: Resolve budgeted active dictionary terms & verified same-session context
+            var sessionIdentity = new Keyless.Core.V2.SessionIdentity(
+                process, target?.WindowHandle ?? 0, windowTitle,
+                StableConversationId: external ? null : "keyless-main-draft");
+            var resolvedContext = _v2Context.Resolve(
+                Keyless.Core.V2.ContextLevel.TermsAndSessionBody,
+                sessionIdentity, projectName: null, _v2Lexicon, _v2History,
+                termCapacity: 100, now);
+
             bool approved = api is not DoubaoSpeech || _providers.SeedHotwords;
+            string[] sharedHotwords = approved
+                ? resolvedContext.StandardTerms.Concat(_prefs.SharedNames).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray()
+                : [];
             var speechOptions = new Preferences
             {
                 TechnicalTerms = _prefs.TechnicalTerms,
                 Language = _prefs.Language,
-                SharedNames = approved ? _prefs.SharedNames : [],
-                SessionWeights = correctNames && approved ? _vocabulary.SpeechWeights(context, DateTimeOffset.UtcNow) : null
+                SharedNames = sharedHotwords,
+                SessionWeights = approved ? _vocabulary.SpeechWeights(context, now) : null
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
-            bool stream = !command && (session.Local != null || target != null && _prefs.InsertAtCursor);
-            if (stream) target?.StartStreaming(held && _prefs.CloudKey == DictationKey.RightControl);
-            Action<string> preview = stream ? session.Previews.Publish : static _ => { };
+            // Always publish interim captions to the capsule (external) or local editor — never overwrite third-party editors!
+            Action<string> preview = !command ? session.Previews.Publish : static _ => { };
             var raw = await Task.Run(() => api.TranscribeAsync(Frames(capture, token),
                 speechOptions, style, preview, token), token);
             var pending = session.Previews.Take(close: true);
@@ -427,71 +442,80 @@ public partial class CloudWindow
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
             session.Clock.Stop();
+            long asrTailMs = session.Stopped.ElapsedMilliseconds;
             if (string.IsNullOrWhiteSpace(raw)) { Feedback("没听清，请重试"); return; }
 
-            var scene = adaptive ? context.Scene : Preferences.SceneFor(process);
+            var scene = Preferences.SceneFor(process);
             _scene = scene;
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
-            var notes = _seedEditor == null ? _ai?.Memory.Notes ?? [] : [];
-            var now = DateTimeOffset.UtcNow;
-            var names = correctNames ? _vocabulary.ResolveNames(context, raw, now, _prefs.Words, notes)
-                : new NameCorrection(raw, [], null);
-            var rules = adaptive ? _vocabulary.Rules(context, names.Text, now, _prefs.Words, notes) : [];
-            var options = _prefs;
-            if (rules.Length > 0)
-            {
-                options = _prefs with { Words = _prefs.Words.Concat(rules).Take(Writing.MaxRules).ToArray() };
-                writer = new Writing(options.Words, technicalTerms: true);
-            }
-            var draft = _prefs.Mode == DictationMode.Original ? raw :
-                editorAI?.Memory.Apply(names.Text, scene, options, writer) ?? options.FinalizeDictation(writer, names.Text, scene);
-            // A final snapshot can arrive between the last 40 ms tick and end of audio.
-            bool live = session.Live || target?.HasPreview == true;
-            if (pending != null && session.Local != null) session.Local.Update(pending);
-            var local = AutomaticWriting.Apply(draft, _prefs);
-            string text = selected ?? local;
-            bool structured = _prefs.SplitParagraphs && (_prefs.Mode == DictationMode.Structured ||
-                _prefs.Mode == DictationMode.Smart && (local.Length >= 78 || local.Contains('\n')));
+
+            // R -> S -> B -> C -> F via Keyless v2.1 fast single-mode pipeline
+            var matchedHints = _v2Lexicon.MatchedHintsFor(raw, process, null);
+            var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Length > 0);
+            var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, process, null);
+            var localDraft = _prefs.Mode == DictationMode.Original
+                ? raw
+                : _prefs.FinalizeDictation(writer, alwaysReplaced, scene);
+            var localBase = editPlan.Action == Keyless.Core.V2.SpokenAction.KeepVerbatim
+                ? editPlan.ContentText
+                : AutomaticWriting.Apply(localDraft, _prefs);
+
+            string text = selected ?? localBase;
             bool onlineApplied = false;
             string? alert = null;
-            bool edit = editorAI != null && !command && _prefs.Mode != DictationMode.Original &&
-                PersonalAI.ShouldCorrect(local) && (_prefs.SimplifySpeech || structured);
-            if (stream && edit && target is { Moved: false } && pending != null && !target.HasPreview &&
-                session.Stopped.Elapsed < TimeSpan.FromSeconds(3))
-                await target.PreviewAsync(pending, _prefs.UsePaste, token);
-            var remaining = TimeSpan.FromSeconds(8) - session.Stopped.Elapsed;
-            if (editorAI != null && (command || edit && remaining > TimeSpan.Zero) && target?.Moved != true)
+            var choice = Keyless.Core.V2.TextChoice.Base;
+            string[] v2Reasons = editPlan.Reasons;
+            long editMs = 0;
+
+            if (command && editorAI != null && target?.Moved != true)
             {
                 session.Editing = true;
+                var editWatch = Stopwatch.StartNew();
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(command ? TimeSpan.FromSeconds(40) :
-                    TimeSpan.FromMilliseconds(Math.Min(structured ? 7800 : 5000, remaining.TotalMilliseconds)));
+                deadline.CancelAfter(TimeSpan.FromSeconds(30));
                 try
                 {
-                    var action = command ? EditTask.Command : structured ? EditTask.Format : EditTask.Correct;
-                    var spellings = command ? [] : names.ProtectedNames(local, rules);
-                    string result = (await editorAI.EditAsync(selected ?? local, scene, action, deadline.Token, command ? raw : null,
-                        adaptive && _seedEditor == null ? context.Preference : "", spellings, _seedEditor == null ? names.Review : null)).Trim();
-                    deadline.Token.ThrowIfCancellationRequested();
-                    if (command) { text = result; onlineApplied = true; }
-                    else if (names.Accept(local, result, structured, spellings))
-                    {
-                        var formatted = AutomaticWriting.Apply(editorAI.Memory.Ending(result, scene, _prefs), _prefs);
-                        if (!local.Contains('\n') || formatted.Contains('\n'))
-                        {
-                            text = formatted;
-                            onlineApplied = true;
-                        }
-                        else alert = "已保留原有分段";
-                    }
-                    else alert = "改动较大，已采用本地整理";
+                    text = (await editorAI.EditAsync(selected!, scene, EditTask.Command, deadline.Token, raw)).Trim();
+                    onlineApplied = true;
+                    choice = Keyless.Core.V2.TextChoice.Manual;
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
-                    alert = command ? EditFailure(ex) : "在线整理暂不可用，已采用本地排版";
+                    alert = EditFailure(ex);
                 }
+                editMs = editWatch.ElapsedMilliseconds;
             }
-            else if (command) alert = "已保留原稿，请检查账户或焦点";
+            else if (!command)
+            {
+                session.Editing = true;
+                var editWatch = Stopwatch.StartNew();
+                int remainingMs = (int)Math.Max(0, Keyless.Core.V2.SessionCoordinator.PolishCeilingMs - session.Stopped.ElapsedMilliseconds);
+                bool aiEnabled = _prefs.Mode != DictationMode.Original && _prefs.SimplifySpeech && editorAI != null;
+                bool omitPeriod = _prefs.OmitDictationPeriod || (_prefs.OmitChatPeriod && scene == Scene.Chat);
+                var outcome = await Keyless.Core.V2.TextPipelineV2.RunAsync(
+                    new Keyless.Core.V2.PolishRequest(
+                        RawText: raw,
+                        Plan: editPlan,
+                        BaseText: localBase,
+                        Scene: scene,
+                        StandardTerms: resolvedContext.StandardTerms,
+                        MatchedLocalHints: matchedHints,
+                        RecentContextSnippets: resolvedContext.BodySnippets,
+                        OmitEndingPeriod: omitPeriod),
+                    llm: editorAI?.Plan,
+                    aiPolishEnabled: aiEnabled,
+                    remainingBudgetMs: remainingMs,
+                    ct: token);
+                editMs = editWatch.ElapsedMilliseconds;
+                text = outcome.FinalText;
+                choice = outcome.Choice;
+                v2Reasons = outcome.Reasons;
+                onlineApplied = outcome.Choice == Keyless.Core.V2.TextChoice.Polished;
+                if (v2Reasons.Contains("COUNT_MISMATCH")) alert = $"只听到 {editPlan.ActualCount} 项，已按实际内容排版";
+                else if (v2Reasons.Contains("POLISH_TIMEOUT")) alert = "整理较慢，已采用本地快稿";
+                else if (v2Reasons.Contains("FACT_CHANGED")) alert = "已保护原意并采用安全稿";
+            }
+
             token.ThrowIfCancellationRequested();
             if (_exiting) return;
 
@@ -500,21 +524,24 @@ public partial class CloudWindow
             if (_prefs.CollectStats)
             {
                 var mode = command ? "指令" : _prefs.Mode == DictationMode.Original ? "原文"
-                    : onlineApplied ? EditorName : alert != null ? "本地回退" : "基础排版";
-                var status = live ? "实时写入" : !stream ? "预览" : "结束写入";
+                    : onlineApplied ? EditorName : v2Reasons.Contains("FAST_PATH_SKIP") ? "极速直出" : "本地整理";
+                var status = !_prefs.InsertAtCursor ? "仅预览" : "直接写入";
                 LastRun.Text = $"上次  {words} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
-                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {status}" +
-                    (!live && stream && target != null ? "  ·  " + target.StreamStatus : "") +
-                    (alert == null ? "" : "  ·  " + alert);
+                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {status}" + (alert == null ? "" : "  ·  " + alert);
                 LastRun.Visibility = Visibility.Visible;
             }
-            // In-app editable TextBox (e.g. 对话训练 ChatInput / 词库记忆 / Editor) writes directly at the caret
+
+            // In-app editable TextBox writes directly at the caret
             if (inAppTarget != null)
             {
                 if (session.Local!.Update(text, final: true))
                 {
                     characters = count;
-                    if (alert != null) Overlay.ShowNotice(alert, 2800);
+                    RecordV2Outcome(sessionId, resultId, "Keyless", "Keyless", "keyless-main-draft",
+                        raw, localBase, text, choice, Keyless.Core.V2.DeliveryDisposition.AppApplied, v2Reasons,
+                        totalWatch.ElapsedMilliseconds, (long)session.Clock.Elapsed.TotalMilliseconds,
+                        asrTailMs, editMs, resolvedContext.StandardTerms.Length, resolvedContext.BodySnippets.Length);
+                    if (alert != null) Overlay.ShowNotice(alert, 2400);
                     else Overlay.ShowDone("已输入", 900);
                     return;
                 }
@@ -522,7 +549,7 @@ public partial class CloudWindow
                 {
                     Display(text);
                     characters = count;
-                    _revert = selected ?? draft;
+                    _revert = selected ?? localDraft;
                 }
                 Overlay.ShowNotice(inAppTarget == Editor ? "文稿已变动，已停止写入" : "焦点已切换，文字留在听写页", 3000);
                 return;
@@ -534,15 +561,30 @@ public partial class CloudWindow
                 : await target.TryInsertAsync(text, _prefs.UsePaste, token, CanInsert);
             if (_exiting) return;
             target?.Trace($"outcome={delivery}, moved={target.Movement}, left={target.LeftWindow}, stopped={session.Stopped.ElapsedMilliseconds}ms");
+
+            var v2Disp = delivery switch
+            {
+                DeliveryResult.Inserted => Keyless.Core.V2.DeliveryDisposition.Confirmed,
+                DeliveryResult.Incomplete => Keyless.Core.V2.DeliveryDisposition.Uncertain,
+                DeliveryResult.Blocked => Keyless.Core.V2.DeliveryDisposition.Blocked,
+                _ => Keyless.Core.V2.DeliveryDisposition.Preview
+            };
+            RecordV2Outcome(sessionId, resultId, process, windowTitle, external ? null : "keyless-main-draft",
+                raw, localBase, text, choice, v2Disp, v2Reasons,
+                totalWatch.ElapsedMilliseconds, (long)session.Clock.Elapsed.TotalMilliseconds,
+                asrTailMs, editMs, resolvedContext.StandardTerms.Length, resolvedContext.BodySnippets.Length);
+
             if (_prefs.CollectStats && external && delivery != DeliveryResult.Inserted) LastRun.Text = $"上次  {count} 字   ·   已留在文稿";
             if (delivery == DeliveryResult.Inserted)
             {
                 characters = count;
-                if (adaptive && context.CanLearn && !session.Cancel.IsCancellationRequested &&
-                    target?.Watch is { } watch && DictationChange.Eligible(raw))
-                    _ = WatchInsertion(watch, context, text);
-                if (alert != null) Overlay.ShowNotice(alert, 2800);
-                else Overlay.Dismiss();
+                if (!command && !session.Cancel.IsCancellationRequested &&
+                    target?.Watch is { } watch && DictationChange.Eligible(text))
+                {
+                    _ = WatchExternalEditV2Async(watch, resultId, process, raw, text, appliedRelationIds, context);
+                }
+                if (alert != null) Overlay.ShowNotice(alert, 2400);
+                else Overlay.ShowDone("已输入", 800);
                 return;
             }
 
@@ -550,7 +592,7 @@ public partial class CloudWindow
             if (session.Trial) session.Local!.Update(text, final: true);
             Display(text);
             characters = count;
-            _revert = selected ?? draft;
+            _revert = selected ?? localDraft;
             if (alert != null) Notify(alert);
             if (!external) return;
             if (delivery == DeliveryResult.Preview && target?.Moved != true)
@@ -562,7 +604,7 @@ public partial class CloudWindow
                 DeliveryResult.FocusChanged => "焦点已切换，文字留在 Keyless",
                 DeliveryResult.Incomplete => "可能只输入了部分文字，点击核对",
                 DeliveryResult.ModifiersHeld => "组合键未松开，文字留在 Keyless",
-                _ => "未能输入，点击查看听写稿"
+                _ => "未能写入，点击查看听写稿"
             }, 3500);
         }
         catch (OperationCanceledException) { Feedback(_run?.Fault ?? "已取消"); }
@@ -591,7 +633,7 @@ public partial class CloudWindow
                 else if (!TryRelease(run.Input)) Feedback("麦克风未正常关闭，请重试");
             }
             _run = null;
-            _control.Reset();
+            _control.NotifySessionEnded();
             if (!_exiting)
             {
                 if (run?.Trial == true)

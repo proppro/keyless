@@ -232,10 +232,12 @@ public partial class CloudWindow
 
     private void SyncDeliveryLabel()
     {
-        DeliveryLabel.Text = _speech == null ? "等待连接" : !_prefs.InsertAtCursor ? "仅预览"
-            : _speech is OfflineSpeech ? "逐句识别" : "实时输入";
-        DeliveryLabel.ToolTip = _speech == null ? "在上方选择识别模型" :
-            _prefs.InsertAtCursor ? "在支持光标校验的输入框中边说边写" : "结果只显示在 Keyless";
+        DeliveryLabel.Text = _speech == null ? "等待连接"
+            : _prefs.InsertAtCursor ? "直接写入应用" : "仅展示预览";
+        DeliveryToggle.ToolTip = _speech == null ? "在上方选择识别模型"
+            : _prefs.InsertAtCursor
+                ? "当前：直接写入当前应用输入框（点击切换为仅展示预览）"
+                : "当前：仅在 Keyless 预览框展示，不写入外部应用（点击切换为直接写入）";
     }
 
     private void RefreshPool()
