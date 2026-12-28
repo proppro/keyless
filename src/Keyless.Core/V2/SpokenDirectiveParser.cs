@@ -178,10 +178,11 @@ public static partial class SpokenDirectiveParser
         int units = VisibleUnits(text);
         bool hasDisfluency = SpokenDisfluency().IsMatch(text);
         bool hasSelfCorrection = SelfCorrection().IsMatch(text);
+        bool hasHomophoneTrap = text.AsSpan().IndexOfAny("在再的地得做作那哪像象以已") >= 0;
         // D28: <=120 chars keep single block; >150 chars allow natural paragraph breaks on topic shift (never auto-number)
         bool allowNaturalParagraphs = units > 150;
-        // D09: Fast-path skip for clean short utterances (<= 12 visible units) — zero LLM wait!
-        bool skipFastPath = units <= 12 && !hasDisfluency && !hasSelfCorrection && !hasUnresolvedCandidateTerm;
+        // D09: Fast-path skip for ultra-short clean utterances (<= 6 visible units, no disfluencies or homophone traps)
+        bool skipFastPath = units <= 6 && !hasDisfluency && !hasSelfCorrection && !hasUnresolvedCandidateTerm && !hasHomophoneTrap;
         return new(SpokenAction.Default, text, null, null, 1, false, allowNaturalParagraphs, skipFastPath, reasons);
     }
 
