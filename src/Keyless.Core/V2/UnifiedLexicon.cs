@@ -487,25 +487,143 @@ public sealed class UnifiedLexicon
         }
     }
 
+    private static readonly (string Heard, string Written, string[] PositiveCues, string[] NegativePatterns)[] BuiltInContextualHints =
+    [
+        (
+            "千万", "千问",
+            ["豆包", "模型", "语音", "识别", "阿里", "通义", "大模型", "千问", "DeepSeek", "Codex", "ChatGPT", "百炼", "热词", "Qwen", "ASR", "转写"],
+            ["千万不要", "千万别", "千万不能", "千万注意", "千万小心", "千万记得", "千万记住", "一千万", "两千万", "二千万", "三千万", "四千万", "五千万", "六千万", "七千万", "八千万", "九千万", "几千万", "上千万", "数千万", "千万级", "千万次", "千万个", "千万元", "千万块", "千万美", "千万年", "千万倍", "千万人口"]
+        ),
+        (
+            "斗包", "豆包",
+            ["模型", "语音", "识别", "字节", "千问", "大模型", "豆包", "DeepSeek", "Codex", "热词", "ASR"],
+            []
+        ),
+        (
+            "兜包", "豆包",
+            ["模型", "语音", "识别", "字节", "千问", "大模型", "豆包", "DeepSeek", "Codex", "热词", "ASR"],
+            []
+        ),
+        (
+            "飞鼠", "飞书",
+            ["文档", "消息", "群", "会议", "表格", "应用", "发给", "微信", "钉钉", "飞书", "多维表格"],
+            []
+        )
+    ];
+
     /// <summary>
-    /// Section 16 supplement: Returns ONLY active relation hints whose `Heard` actually appears in current `rawText`.
+    /// Section 16 supplement: Returns ONLY active relation hints whose `Heard` actually appears in current `rawText`,
+    /// plus built-in context-gated homophone soft hints (e.g. 千万->千问 ONLY in AI/model context, never for 千万不要/一千万).
     /// Zero unrelated error strings are ever sent to the cloud.
     /// </summary>
-    public MatchedHint[] MatchedHintsFor(string rawText, string appName, string? projectName)
+    public MatchedHint[] MatchedHintsFor(string rawText, string appName, string? projectName, string[]? recentContext = null)
     {
         if (string.IsNullOrWhiteSpace(rawText)) return [];
         lock (_gate)
         {
-            return _relations
+            var results = _relations
                 .Where(r => r.Status == EntryStatus.Active &&
                             MatchesScope(r.Scope, r.ScopeKey, appName, projectName) &&
-                            rawText.Contains(r.Heard, StringComparison.OrdinalIgnoreCase))
+                            rawText.Contains(r.Heard, StringComparison.OrdinalIgnoreCase) &&
+                            !IsGuardedAmbiguousContext(r.Heard, r.Written, rawText))
                 .GroupBy(r => r.Heard, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(r => r.Source == TermSource.Manual ? 2 : 1)
                               .ThenByDescending(r => r.LastConfirmedUtc).First())
                 .Select(r => new MatchedHint(r.Heard, r.Written))
                 .Take(8)
-                .ToArray();
+                .ToList();
+
+            var seenHeard = new HashSet<string>(results.Select(h => h.Heard), StringComparer.OrdinalIgnoreCase);
+            string combinedContext = recentContext is { Length: > 0 }
+                ? rawText + "\n" + string.Join("\n", recentContext)
+                : rawText;
+
+            foreach (var (heard, written, positiveCues, negativePatterns) in BuiltInContextualHints)
+            {
+                if (results.Count >= 8) break;
+                if (seenHeard.Contains(heard)) continue;
+                if (!rawText.Contains(heard, StringComparison.Ordinal)) continue;
+
+                // Respect user's explicit paused/disabled rule or ignored term
+                bool blockedByUser = _relations.Any(r =>
+                    r.Heard.Equals(heard, StringComparison.OrdinalIgnoreCase) &&
+                    r.Written.Equals(written, StringComparison.OrdinalIgnoreCase) &&
+                    r.Status is EntryStatus.Paused or EntryStatus.Disabled) ||
+                    _terms.Any(t =>
+                    t.NormalizedKey == NormalizeKey(written) &&
+                    t.Status is EntryStatus.Paused or EntryStatus.Disabled);
+                if (blockedByUser) continue;
+
+                if (negativePatterns.Any(neg => rawText.Contains(neg, StringComparison.Ordinal))) continue;
+                if (IsPrecededByNumeral(rawText, heard)) continue;
+
+                bool hasCue = positiveCues.Any(cue => combinedContext.Contains(cue, StringComparison.OrdinalIgnoreCase));
+                if (!hasCue) continue;
+
+                results.Add(new MatchedHint(heard, written));
+                seenHeard.Add(heard);
+            }
+
+            return results.ToArray();
+        }
+    }
+
+    private static bool IsGuardedAmbiguousContext(string heard, string written, string rawText)
+    {
+        if (!heard.Equals("千万", StringComparison.Ordinal) || !written.Equals("千问", StringComparison.Ordinal))
+            return false;
+        var guard = BuiltInContextualHints[0].NegativePatterns;
+        return guard.Any(neg => rawText.Contains(neg, StringComparison.Ordinal)) || IsPrecededByNumeral(rawText, heard);
+    }
+
+    private static bool IsPrecededByNumeral(string text, string token)
+    {
+        int idx = text.IndexOf(token, StringComparison.Ordinal);
+        while (idx >= 0)
+        {
+            if (idx > 0)
+            {
+                char prev = text[idx - 1];
+                if (char.IsAsciiDigit(prev) || "零〇一二两三四五六七八九十百几上数".Contains(prev))
+                    return true;
+            }
+            idx = text.IndexOf(token, idx + token.Length, StringComparison.Ordinal);
+        }
+        return false;
+    }
+
+    /// <summary>Explicitly mark a term (and any relations pointing to it) as Disabled/Ignored.</summary>
+    public void IgnoreTerm(string written, DateTimeOffset? nowUtc = null)
+    {
+        string clean = written.Trim();
+        if (clean.Length is < 1 or > 64) return;
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        string key = NormalizeKey(clean);
+        lock (_gate)
+        {
+            bool found = false;
+            for (int i = 0; i < _terms.Count; i++)
+            {
+                if (_terms[i].NormalizedKey == key)
+                {
+                    _terms[i] = _terms[i] with { Status = EntryStatus.Disabled, LastConfirmedUtc = now };
+                    found = true;
+                }
+            }
+            if (!found)
+            {
+                _terms.Add(new LexiconTerm(Guid.NewGuid(), clean, key, TermSource.Manual, TermScope.Global, "",
+                    EntryStatus.Disabled, LocalOnly: true, Pinned: false, UseCount: 0, now, now, []));
+            }
+            for (int i = 0; i < _relations.Count; i++)
+            {
+                if (_relations[i].Written.Equals(clean, StringComparison.OrdinalIgnoreCase) ||
+                    _relations[i].Heard.Equals(clean, StringComparison.OrdinalIgnoreCase))
+                {
+                    _relations[i] = _relations[i] with { Status = EntryStatus.Disabled, AlwaysReplace = false, LastConfirmedUtc = now };
+                }
+            }
+            SaveLocked();
         }
     }
 
@@ -604,15 +722,16 @@ public sealed class UnifiedLexicon
 
     /// <summary>
     /// Aligns the selected new word in `observed` to its exact corresponding old span in `original`
-    /// using the selection offset — correctly disambiguating duplicate occurrences in the same sentence!
+    /// using the selection offset — correctly disambiguating duplicate occurrences in the same sentence
+    /// and supporting wider surrounding textbox slices.
     /// </summary>
-    internal static string? AlignOldWordByPosition(string original, string observed, string selectedWord, int selStart)
+    public static string? AlignOldWordByPosition(string original, string observed, string selectedWord, int selStart)
     {
         if (selStart < 0 || selStart + selectedWord.Length > observed.Length) return null;
         if (!observed.AsSpan(selStart, selectedWord.Length).Equals(selectedWord.AsSpan(), StringComparison.Ordinal))
             return null;
 
-        // Match left context before selection and right context after selection in `original`
+        // 1. Exact span match (when observed == edited original span)
         string leftCtx = observed[..selStart];
         string rightCtx = observed[(selStart + selectedWord.Length)..];
 
@@ -625,15 +744,53 @@ public sealed class UnifiedLexicon
                rightCtx[^(rightMatch + 1)] == original[^(rightMatch + 1)])
             rightMatch++;
 
-        // Ensure both immediate neighbors around the edited position actually anchored cleanly
         bool leftAnchored = leftCtx.Length == 0 || leftMatch == leftCtx.Length;
         bool rightAnchored = rightCtx.Length == 0 || rightMatch == rightCtx.Length;
-        if (!leftAnchored || !rightAnchored) return null;
+        if (leftAnchored && rightAnchored)
+        {
+            int oldEnd = original.Length - rightMatch;
+            if (oldEnd > leftMatch)
+            {
+                string oldSpan = original[leftMatch..oldEnd].Trim();
+                if (oldSpan.Length is >= 1 and <= 48) return oldSpan;
+            }
+        }
 
-        int oldEnd = original.Length - rightMatch;
-        if (oldEnd <= leftMatch) return null;
-        string oldSpan = original[leftMatch..oldEnd].Trim();
-        return oldSpan.Length is >= 1 and <= 48 ? oldSpan : null;
+        // 2. Wider textbox window anchor: match immediate left + right context anchors inside `original`
+        string leftAnchor = leftCtx.Length > 6 ? leftCtx[^6..] : leftCtx;
+        string rightAnchor = rightCtx.Length > 6 ? rightCtx[..6] : rightCtx;
+        if (leftAnchor.Length < 2 && rightAnchor.Length < 2) return null;
+
+        int startInOrig = 0;
+        if (leftAnchor.Length >= 2)
+        {
+            int idx = original.IndexOf(leftAnchor, StringComparison.Ordinal);
+            if (idx < 0 || original.IndexOf(leftAnchor, idx + 1, StringComparison.Ordinal) >= 0)
+            {
+                // Try shorter 3-char anchor if 6-char crossed textbox prefix boundary
+                leftAnchor = leftCtx.Length > 3 ? leftCtx[^3..] : leftCtx;
+                idx = leftAnchor.Length >= 2 ? original.IndexOf(leftAnchor, StringComparison.Ordinal) : -1;
+                if (idx < 0 || original.IndexOf(leftAnchor, idx + 1, StringComparison.Ordinal) >= 0) return null;
+            }
+            startInOrig = idx + leftAnchor.Length;
+        }
+
+        int endInOrig = original.Length;
+        if (rightAnchor.Length >= 2)
+        {
+            int idx = original.IndexOf(rightAnchor, startInOrig, StringComparison.Ordinal);
+            if (idx < 0)
+            {
+                rightAnchor = rightCtx.Length > 3 ? rightCtx[..3] : rightCtx;
+                idx = rightAnchor.Length >= 2 ? original.IndexOf(rightAnchor, startInOrig, StringComparison.Ordinal) : -1;
+                if (idx < 0) return null;
+            }
+            endInOrig = idx;
+        }
+
+        if (endInOrig <= startInOrig) return null;
+        string span = original[startInOrig..endInOrig].Trim();
+        return span.Length is >= 1 and <= 48 ? span : null;
     }
 
     private static bool IsTechChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '+' or '#' or '_' or '-' or '.';

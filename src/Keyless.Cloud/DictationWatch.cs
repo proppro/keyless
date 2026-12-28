@@ -51,11 +51,19 @@ internal sealed partial class InputTarget
             return new(before, after, head, tail);
         }
 
+        internal sealed record FocusedSelectionInfo(
+            string Selected,
+            string? ProcessName,
+            string? ObservedText,
+            int? SelectionStart,
+            System.Windows.Rect? ScreenBounds);
+
         /// <summary>
         /// Dedicated selection reader separate from caret-only watch loop (Section 19).
         /// Returns null when selection is empty (caret only), password-protected, or unsupported.
+        /// Captures surrounding text, selection offset, and screen bounds for positional alignment and quick-remember menu.
         /// </summary>
-        internal static (string Selected, string? ProcessName)? TryReadFocusedSelection()
+        internal static FocusedSelectionInfo? TryReadFocusedSelection()
         {
             var hwnd = GetForegroundWindow();
             if (hwnd == 0) return null;
@@ -74,9 +82,39 @@ internal sealed partial class InputTarget
                 const TextPatternRangeEndpoint start = TextPatternRangeEndpoint.Start, end = TextPatternRangeEndpoint.End;
                 // Empty range (caret only) means user selected nothing -> stop immediately!
                 if (sel[0].CompareEndpoints(start, sel[0], end) == 0) return null;
-                string text = sel[0].GetText(80).Trim();
+                string rawSel = sel[0].GetText(80);
+                string text = rawSel.Trim();
                 if (text.Length is < 1 or > 64 || text.Contains('\n')) return null;
-                return (text, process);
+
+                string? observed = null;
+                int? selStart = null;
+                try
+                {
+                    var left = sel[0].Clone();
+                    var right = sel[0].Clone();
+                    left.MoveEndpointByUnit(end, TextUnit.Character, 0);
+                    left.MoveEndpointByRange(end, sel[0], start);
+                    left.MoveEndpointByUnit(start, TextUnit.Character, -64);
+                    right.MoveEndpointByRange(start, sel[0], end);
+                    right.MoveEndpointByUnit(end, TextUnit.Character, 64);
+                    string before = left.GetText(65);
+                    string after = right.GetText(65);
+                    int leadTrim = rawSel.Length - rawSel.TrimStart().Length;
+                    observed = before + rawSel + after;
+                    selStart = before.Length + leadTrim;
+                }
+                catch { /* Fallback to selected word only */ }
+
+                System.Windows.Rect? bounds = null;
+                try
+                {
+                    var rects = sel[0].GetBoundingRectangles();
+                    if (rects is { Length: > 0 } && !rects[0].IsEmpty)
+                        bounds = rects[0];
+                }
+                catch { /* Optional anchor */ }
+
+                return new FocusedSelectionInfo(text, process, observed, selStart, bounds);
             }
             catch { return null; }
         }

@@ -117,11 +117,11 @@ public sealed record SessionTransition(SessionState State, SessionEffect[] Effec
 /// </summary>
 public static class SessionCoordinator
 {
-    public const int AutoDeliveryBudgetMs = 8_000;
-    public const int PolishCeilingMs = 7_500;
+    public const int AutoDeliveryBudgetMs = 9_000;
+    public const int PolishCeilingMs = 8_500;
     public const int MinPolishBudgetMs = 650;
-    public const int NormalPolishTimeoutMs = 2_800;
-    public const int ComplexPolishTimeoutMs = 4_500;
+    public const int NormalPolishTimeoutMs = 5_000;
+    public const int ComplexPolishTimeoutMs = 7_000;
     public const int AsrTailLimitMs = 12_000;
 
     public static SessionTransition Reduce(SessionState state, SessionEvent ev)

@@ -22,12 +22,22 @@ public static partial class PhoneticMatcher
     [GeneratedRegex(@"^(?:[+-]?\d+(?:[.:/-]\d+)*%?|[\u4e00-\u9fff]*[零〇一二两三四五六七八九十百千万亿]+(?:点|元|块|万|亿|月|号|日|年|分|秒|天|次|个|周|条|项)?)$")]
     private static partial Regex NumberOrTime();
 
+    [GeneratedRegex(@"\d|[点元块月号日年分秒天次个周条项]$|^[零〇一二两三四五六七八九十百]+[千万亿]")]
+    private static partial Regex ExplicitQuantityOrTime();
+
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_.+#-]{1,47}$|^\.[A-Za-z][A-Za-z0-9_.+#-]{1,31}$")]
     private static partial Regex TechIdentifier();
 
-    private static readonly HashSet<string> KnownProductOrBusinessWords = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> KnownProducts = new(StringComparer.OrdinalIgnoreCase)
     {
-        "千问", "通义", "豆包", "文心", "元宝", "智谱", "讯飞", "微信", "飞书", "钉钉", "企微", "百度", "阿里", "腾讯", "字节", "华为", "苹果", "微软", "谷歌",
+        "千问", "通义", "豆包", "文心", "元宝", "智谱", "讯飞", "微信", "飞书", "钉钉", "企微",
+        "百度", "阿里", "腾讯", "字节", "华为", "苹果", "微软", "谷歌",
+        "DeepSeek", "ChatGPT", "Codex", "Claude", "Gemini", "Cursor", "OpenAI", "Qwen", "Kimi",
+        "Typeless", "Wispr", "GitHub", "GitLab"
+    };
+
+    private static readonly HashSet<string> StrictBusinessOrPolarityWords = new(StringComparer.OrdinalIgnoreCase)
+    {
         "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS", "TRUE", "FALSE", "NULL", "AND", "OR", "NOT",
         "ON", "OFF", "YES", "NO", "ADD", "DEL", "MIN", "MAX", "ASC", "DESC", "DEV", "PROD", "TEST", "MAIN",
         "今天", "明天", "后天", "昨天", "上午", "下午", "晚上", "可以", "不行", "同意", "反对", "赞成", "开启", "关闭", "保留", "删除", "增加", "减少"
@@ -39,7 +49,7 @@ public static partial class PhoneticMatcher
         ['阿'] = "a", ['艾'] = "ai", ['爱'] = "ai", ['安'] = "an", ['奥'] = "ao",
         ['巴'] = "ba", ['白'] = "bai", ['班'] = "ban", ['包'] = "bao", ['贝'] = "bei", ['本'] = "ben", ['比'] = "bi", ['必'] = "bi", ['边'] = "bian", ['博'] = "bo", ['布'] = "bu",
         ['查'] = "cha", ['茶'] = "cha", ['陈'] = "chen", ['程'] = "cheng", ['池'] = "chi", ['初'] = "chu",
-        ['达'] = "da", ['大'] = "da", ['代'] = "dai", ['丹'] = "dan", ['道'] = "dao", ['得'] = "de", ['德'] = "de", ['的'] = "de", ['迪'] = "di", ['地'] = "di", ['蒂'] = "di", ['点'] = "dian", ['丁'] = "ding", ['东'] = "dong", ['豆'] = "dou", ['杜'] = "du", ['度'] = "du", ['多'] = "duo",
+        ['达'] = "da", ['大'] = "da", ['代'] = "dai", ['丹'] = "dan", ['道'] = "dao", ['得'] = "de", ['德'] = "de", ['的'] = "de", ['迪'] = "di", ['地'] = "di", ['蒂'] = "di", ['点'] = "dian", ['丁'] = "ding", ['钉'] = "ding", ['顶'] = "ding", ['东'] = "dong", ['豆'] = "dou", ['斗'] = "dou", ['兜'] = "dou", ['杜'] = "du", ['度'] = "du", ['多'] = "duo",
         ['尔'] = "er", ['二'] = "er",
         ['发'] = "fa", ['法'] = "fa", ['凡'] = "fan", ['方'] = "fang", ['飞'] = "fei", ['菲'] = "fei", ['费'] = "fei", ['分'] = "fen", ['风'] = "feng", ['弗'] = "fu", ['福'] = "fu", ['付'] = "fu",
         ['盖'] = "gai", ['高'] = "gao", ['哥'] = "ge", ['格'] = "ge", ['歌'] = "ge", ['根'] = "gen", ['谷'] = "gu", ['古'] = "gu", ['顾'] = "gu", ['光'] = "guang", ['国'] = "guo",
@@ -53,9 +63,9 @@ public static partial class PhoneticMatcher
         ['帕'] = "pa", ['派'] = "pai", ['拍'] = "pai", ['潘'] = "pan", ['佩'] = "pei", ['彭'] = "peng", ['皮'] = "pi", ['平'] = "ping", ['普'] = "pu", ['浦'] = "pu",
         ['奇'] = "qi", ['琪'] = "qi", ['齐'] = "qi", ['启'] = "qi", ['千'] = "qian", ['钱'] = "qian", ['强'] = "qiang", ['乔'] = "qiao", ['青'] = "qing", ['清'] = "qing", ['庆'] = "qing", ['全'] = "quan", ['群'] = "qun",
         ['然'] = "ran", ['热'] = "re", ['人'] = "ren", ['日'] = "ri", ['荣'] = "rong", ['融'] = "rong", ['如'] = "ru", ['瑞'] = "rui", ['润'] = "run",
-        ['萨'] = "sa", ['赛'] = "sai", ['塞'] = "sai", ['三'] = "san", ['森'] = "sen", ['沙'] = "sha", ['山'] = "shan", ['尚'] = "shang", ['神'] = "shen", ['深'] = "shen", ['沈'] = "shen", ['生'] = "sheng", ['圣'] = "sheng", ['盛'] = "sheng", ['师'] = "shi", ['石'] = "shi", ['时'] = "shi", ['实'] = "shi", ['史'] = "shi", ['世'] = "shi", ['士'] = "shi", ['事'] = "shi", ['书'] = "shu", ['数'] = "shu", ['水'] = "shui", ['顺'] = "shun", ['思'] = "si", ['斯'] = "si", ['丝'] = "si", ['司'] = "si", ['四'] = "si", ['松'] = "song", ['宋'] = "song", ['苏'] = "su", ['速'] = "su", ['孙'] = "sun", ['索'] = "suo",
+        ['萨'] = "sa", ['赛'] = "sai", ['塞'] = "sai", ['三'] = "san", ['森'] = "sen", ['沙'] = "sha", ['山'] = "shan", ['尚'] = "shang", ['神'] = "shen", ['深'] = "shen", ['沈'] = "shen", ['生'] = "sheng", ['圣'] = "sheng", ['盛'] = "sheng", ['师'] = "shi", ['石'] = "shi", ['时'] = "shi", ['实'] = "shi", ['史'] = "shi", ['世'] = "shi", ['士'] = "shi", ['事'] = "shi", ['书'] = "shu", ['鼠'] = "shu", ['舒'] = "shu", ['输'] = "shu", ['数'] = "shu", ['水'] = "shui", ['顺'] = "shun", ['思'] = "si", ['斯'] = "si", ['丝'] = "si", ['司'] = "si", ['四'] = "si", ['松'] = "song", ['宋'] = "song", ['苏'] = "su", ['速'] = "su", ['孙'] = "sun", ['索'] = "suo",
         ['塔'] = "ta", ['太'] = "tai", ['泰'] = "tai", ['坦'] = "tan", ['唐'] = "tang", ['陶'] = "tao", ['特'] = "te", ['腾'] = "teng", ['提'] = "ti", ['天'] = "tian", ['田'] = "tian", ['通'] = "tong", ['同'] = "tong", ['图'] = "tu", ['拓'] = "tuo",
-        ['瓦'] = "wa", ['万'] = "wan", ['王'] = "wang", ['网'] = "wang", ['威'] = "wei", ['微'] = "wei", ['维'] = "wei", ['韦'] = "wei", ['伟'] = "wei", ['玮'] = "wei", ['卫'] = "wei", ['文'] = "wen", ['问'] = "wen", ['沃'] = "wo", ['乌'] = "wu", ['无'] = "wu", ['吴'] = "wu", ['武'] = "wu", ['物'] = "wu",
+        ['瓦'] = "wa", ['万'] = "wan", ['王'] = "wang", ['网'] = "wang", ['威'] = "wei", ['微'] = "wei", ['维'] = "wei", ['韦'] = "wei", ['伟'] = "wei", ['玮'] = "wei", ['卫'] = "wei", ['文'] = "wen", ['问'] = "wen", ['闻'] = "wen", ['沃'] = "wo", ['乌'] = "wu", ['无'] = "wu", ['吴'] = "wu", ['武'] = "wu", ['物'] = "wu",
         ['西'] = "xi", ['希'] = "xi", ['溪'] = "xi", ['夏'] = "xia", ['先'] = "xian", ['祥'] = "xiang", ['小'] = "xiao", ['晓'] = "xiao", ['协'] = "xie", ['谢'] = "xie", ['新'] = "xin", ['心'] = "xin", ['信'] = "xin", ['星'] = "xing", ['兴'] = "xing", ['修'] = "xiu", ['徐'] = "xu", ['许'] = "xu", ['轩'] = "xuan", ['雪'] = "xue", ['讯'] = "xun",
         ['亚'] = "ya", ['雅'] = "ya", ['严'] = "yan", ['言'] = "yan", ['颜'] = "yan", ['阳'] = "yang", ['杨'] = "yang", ['尧'] = "yao", ['耀'] = "yao", ['叶'] = "ye", ['一'] = "yi", ['伊'] = "yi", ['依'] = "yi", ['易'] = "yi", ['意'] = "yi", ['艺'] = "yi", ['亿'] = "yi", ['音'] = "yin", ['银'] = "yin", ['英'] = "ying", ['盈'] = "ying", ['永'] = "yong", ['优'] = "you", ['友'] = "you", ['于'] = "yu", ['余'] = "yu", ['宇'] = "yu", ['雨'] = "yu", ['语'] = "yu", ['玉'] = "yu", ['元'] = "yuan", ['源'] = "yuan", ['远'] = "yuan", ['月'] = "yue", ['越'] = "yue", ['云'] = "yun", ['运'] = "yun",
         ['泽'] = "ze", ['张'] = "zhang", ['章'] = "zhang", ['赵'] = "zhao", ['兆'] = "zhao", ['哲'] = "zhe", ['真'] = "zhen", ['震'] = "zhen", ['正'] = "zheng", ['政'] = "zheng", ['郑'] = "zheng", ['之'] = "zhi", ['知'] = "zhi", ['智'] = "zhi", ['中'] = "zhong", ['钟'] = "zhong", ['周'] = "zhou", ['舟'] = "zhou", ['洲'] = "zhou", ['朱'] = "zhu", ['竹'] = "zhu", ['卓'] = "zhuo", ['子'] = "zi", ['紫'] = "zi", ['自'] = "zi", ['宗'] = "zong", ['祖'] = "zu", ['左'] = "zuo"
@@ -64,12 +74,28 @@ public static partial class PhoneticMatcher
     public static bool IsBlockedBusinessSwap(string from, string to)
     {
         if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to)) return true;
-        if (NumberOrTime().IsMatch(from) || NumberOrTime().IsMatch(to)) return true;
-        if (KnownProductOrBusinessWords.Contains(from) || KnownProductOrBusinessWords.Contains(to))
-        {
-            // Two distinct known products/business tokens (e.g. 千问 -> DeepSeek, GET -> POST) must NEVER bind
-            if (!from.Equals(to, StringComparison.OrdinalIgnoreCase)) return true;
-        }
+
+        // 1. Strict business / HTTP / polarity / relative-time tokens must NEVER be bound on either side (e.g. GET -> POST).
+        if (StrictBusinessOrPolarityWords.Contains(from) || StrictBusinessOrPolarityWords.Contains(to))
+            return true;
+
+        // 2. Two-sided distinct known product swaps (e.g. 千问 -> DeepSeek, 豆包 -> 千问) must NEVER bind.
+        //    One-sided phonetic mishearings INTO a known product (e.g. 千万 -> 千问, 斗包 -> 豆包, 酷得克斯 -> Codex) ARE allowed as context-sensitive soft hints!
+        if (KnownProducts.Contains(from) && KnownProducts.Contains(to) && !from.Equals(to, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // 3. Never bind an already-known product away to a different unrelated word.
+        if (KnownProducts.Contains(from) && !from.Equals(to, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // 4. Block two-sided numeric/time edits (3点 -> 4点, 五百 -> 五千) and explicit digit/unit edits (except tech identifiers like GPT-5).
+        bool fromNum = NumberOrTime().IsMatch(from);
+        bool toNum = NumberOrTime().IsMatch(to);
+        if (fromNum && toNum) return true;
+        if ((fromNum && ExplicitQuantityOrTime().IsMatch(from) && !TechIdentifier().IsMatch(to)) ||
+            (toNum && ExplicitQuantityOrTime().IsMatch(to) && !TechIdentifier().IsMatch(to)))
+            return true;
+
         return false;
     }
 

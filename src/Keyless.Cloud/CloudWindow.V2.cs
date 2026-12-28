@@ -414,53 +414,172 @@ public partial class CloudWindow
         Options.V2DiagnosticsList.ItemsSource = V2GetDiagnostics()
             .Reverse()
             .Take(12)
-            .Select(d => $"[{d.TimestampUtc.ToLocalTime():HH:mm:ss}] {d.Choice}/{d.Result} · 总{d.ElapsedMs}ms (润色{d.EditMs}ms) · 词{d.TermCount}/文{d.ContextRecords} · {string.Join(",", d.Reasons)}")
+            .Select(d => $"[{d.TimestampUtc.ToLocalTime():HH:mm:ss}] {d.Choice}/{d.Result} · 总{d.ElapsedMs}ms (ASR尾{d.AsrTailMs}ms / 润色{d.EditMs}ms) · 词{d.TermCount}/文{d.ContextRecords} · {string.Join(",", d.Reasons)}")
             .ToArray();
     }
+
+    private QuickRememberMenu? _quickRememberMenu;
+
+    public void V2IgnoreTerm(string word)
+    {
+        if (string.IsNullOrWhiteSpace(word)) return;
+        _v2Lexicon.IgnoreTerm(word, DateTimeOffset.UtcNow);
+        Notify($"已忽略词条：{word.Trim()}");
+        Overlay.ShowNotice($"已忽略：{word.Trim()}", 2000);
+        SyncV2EnginePrefs();
+    }
+
+    public RememberReceipt? V2RememberSelection(TermScope? forceScope = null, bool alwaysReplace = false)
+    {
+        var focused = InputTarget.DictationWatch.TryReadFocusedSelection();
+        if (focused == null) return null;
+        return ApplyRememberSelection(focused, forceScope, alwaysReplace);
+    }
+
+    public void V2ShowQuickRememberMenu() => RememberFocusedSelection();
 
     private void RememberFocusedSelection()
     {
         var focused = InputTarget.DictationWatch.TryReadFocusedSelection();
-        if (focused is not var (selected, process))
+        if (focused == null)
         {
             Notify("请先在可编辑框中选中要记住的词");
+            Overlay.ShowNotice("请先选中要记住的词", 2000);
             return;
         }
-        string app = process ?? "";
+
+        string app = focused.ProcessName ?? "";
+        string? alignedOld = TryResolveAlignedOldWord(focused, app, out _, out _);
+
+        _quickRememberMenu?.Close();
+        var menu = new QuickRememberMenu(
+            focused.Selected,
+            alignedOld,
+            app,
+            canUndo: _lastRememberReceipt != null,
+            screenBounds: focused.ScreenBounds,
+            onPick: choice =>
+            {
+                switch (choice)
+                {
+                    case QuickRememberChoice.RememberGlobal:
+                        ApplyRememberSelection(focused, forceScope: TermScope.Global, alwaysReplace: false);
+                        break;
+                    case QuickRememberChoice.RememberAppOnly:
+                        ApplyRememberSelection(focused, forceScope: TermScope.App, alwaysReplace: false);
+                        break;
+                    case QuickRememberChoice.AlwaysReplace:
+                        ApplyRememberSelection(focused, forceScope: null, alwaysReplace: true);
+                        break;
+                    case QuickRememberChoice.IgnoreWord:
+                        V2IgnoreTerm(focused.Selected);
+                        break;
+                    case QuickRememberChoice.UndoLast:
+                        V2UndoLastRemember();
+                        break;
+                }
+            });
+        _quickRememberMenu = menu;
+        menu.Closed += (_, _) => { if (_quickRememberMenu == menu) _quickRememberMenu = null; };
+        menu.Show();
+        menu.Activate();
+    }
+
+    private string? TryResolveAlignedOldWord(
+        InputTarget.DictationWatch.FocusedSelectionInfo focused,
+        string app,
+        out Guid? relResultId,
+        out string? origInserted)
+    {
+        relResultId = null;
+        origInserted = null;
         var now = DateTimeOffset.UtcNow;
-        Guid? relResultId = null;
-        string? origInserted = null;
         if (_lastExternalDelivery is { } last &&
-            now - last.DeliveredUtc <= TimeSpan.FromSeconds(30) &&
+            now - last.DeliveredUtc <= TimeSpan.FromSeconds(45) &&
             last.AppName.Equals(app, StringComparison.OrdinalIgnoreCase))
         {
             relResultId = last.ResultId;
             origInserted = last.FinalText;
+            if (!string.IsNullOrEmpty(focused.ObservedText) && focused.SelectionStart is >= 0)
+            {
+                string? aligned = UnifiedLexicon.AlignOldWordByPosition(
+                    origInserted, focused.ObservedText, focused.Selected, focused.SelectionStart.Value);
+                if (aligned != null && PhoneticMatcher.CanBindExplicitRelation(aligned, focused.Selected))
+                    return aligned;
+            }
+        }
+        return null;
+    }
+
+    private RememberReceipt? ApplyRememberSelection(
+        InputTarget.DictationWatch.FocusedSelectionInfo focused,
+        TermScope? forceScope,
+        bool alwaysReplace)
+    {
+        string app = focused.ProcessName ?? "";
+        var now = DateTimeOffset.UtcNow;
+        string? alignedOld = TryResolveAlignedOldWord(focused, app, out var relResultId, out var origInserted);
+
+        if (alwaysReplace && !string.IsNullOrEmpty(alignedOld))
+        {
+            var scope = forceScope ?? (string.IsNullOrWhiteSpace(app) ? TermScope.Global : TermScope.App);
+            string scopeKey = scope == TermScope.Global ? "" : app;
+            var rel = _v2Lexicon.AddManualRelation(alignedOld, focused.Selected, alwaysReplace: true, scope, scopeKey, false, now);
+            var receipt = new RememberReceipt(rel.TermId, rel.RelationId, rel.Written, rel.Heard, CreatedTerm: false, CreatedRelation: true);
+            _lastRememberReceipt = receipt;
+            string autoMsg = $"已设为自动纠正：{rel.Heard} → {rel.Written}";
+            Notify(autoMsg);
+            Overlay.ShowNotice(autoMsg, 2400);
+            SyncV2EnginePrefs();
+            return receipt;
         }
 
-        var receipt = _v2Lexicon.RememberExplicit(
-            selectedWord: selected,
+        if (forceScope is TermScope.Global or TermScope.App)
+        {
+            string scopeKey = forceScope == TermScope.App ? app : "";
+            var term = _v2Lexicon.AddManual(focused.Selected, forceScope.Value, scopeKey, localOnly: false, pinned: false, nowUtc: now);
+            Guid? relId = null;
+            if (!string.IsNullOrEmpty(alignedOld))
+            {
+                var rel = _v2Lexicon.AddManualRelation(alignedOld, focused.Selected, alwaysReplace: false, forceScope.Value, scopeKey, false, now);
+                relId = rel.RelationId;
+            }
+            var manualReceipt = new RememberReceipt(term.TermId, relId, term.Written, alignedOld, CreatedTerm: true, CreatedRelation: relId.HasValue);
+            _lastRememberReceipt = manualReceipt;
+            string scopeLabel = forceScope == TermScope.App && !string.IsNullOrWhiteSpace(app) ? $"（仅 {app}）" : "";
+            string msg = alignedOld != null
+                ? $"已记住{scopeLabel}：{alignedOld} → {term.Written}"
+                : $"已记住{scopeLabel}：{term.Written}";
+            Notify(msg);
+            Overlay.ShowNotice(msg, 2400);
+            SyncV2EnginePrefs();
+            return manualReceipt;
+        }
+
+        var defaultReceipt = _v2Lexicon.RememberExplicit(
+            selectedWord: focused.Selected,
             resultId: relResultId,
             originalInsertedText: origInserted,
-            currentObservedText: null,
-            selectionStartInObserved: null,
+            currentObservedText: focused.ObservedText,
+            selectionStartInObserved: focused.SelectionStart,
             appName: app,
             projectName: null,
             nowUtc: now);
 
-        if (receipt == null)
+        if (defaultReceipt == null)
         {
             Notify("该内容无法加入词典");
-            return;
+            return null;
         }
 
-        _lastRememberReceipt = receipt;
-        string msg = receipt.Heard != null
-            ? $"已记住：{receipt.Heard} → {receipt.Written}"
-            : $"已记住：{receipt.Written}";
-        Notify(msg);
-        Overlay.ShowNotice(msg, 2400);
+        _lastRememberReceipt = defaultReceipt;
+        string defaultMsg = defaultReceipt.Heard != null
+            ? $"已记住：{defaultReceipt.Heard} → {defaultReceipt.Written}"
+            : $"已记住：{defaultReceipt.Written}";
+        Notify(defaultMsg);
+        Overlay.ShowNotice(defaultMsg, 2400);
         SyncV2EnginePrefs();
+        return defaultReceipt;
     }
 
     private void RecordV2Outcome(

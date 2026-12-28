@@ -1,0 +1,169 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Keyless.Core;
+using Keyless.Core.V2;
+
+namespace Keyless.Tests;
+
+public sealed class V2_3CodexAndCorrectionTests
+{
+    private sealed class MockTransport(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => handler(request);
+    }
+
+    private sealed class CapturingLlm(Func<string, string, string> responder) : IPlanText
+    {
+        public string LastBody { get; private set; } = "";
+        public Task<string> AskAsync(string instructions, string content, CancellationToken ct)
+        {
+            LastBody = content;
+            return Task.FromResult(responder(instructions, content));
+        }
+    }
+
+    private static HttpResponseMessage CompletedSse(string text) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            $"data: {{\"type\":\"response.completed\",\"response\":{{\"status\":\"completed\",\"output\":[{{\"type\":\"message\",\"content\":[{{\"type\":\"output_text\",\"text\":\"{text}\"}}]}}]}}}}\n")
+    };
+
+    [Fact]
+    public async Task ChatPlanSendsLowReasoningEffortAndCachesHttp400FallbackForLegacyModels()
+    {
+        var reasoningEfforts = new List<string?>();
+        using var http = new HttpClient(new MockTransport(async req =>
+        {
+            var body = await req.Content!.ReadFromJsonAsync<JsonElement>();
+            string? effort = body.TryGetProperty("reasoning", out var r) && r.TryGetProperty("effort", out var e)
+                ? e.GetString()
+                : null;
+            reasoningEfforts.Add(effort);
+
+            string model = body.GetProperty("model").GetString()!;
+            if (model == "gpt-legacy" && effort != null)
+                return new(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"reasoning unsupported\"}") };
+
+            return CompletedSse("整理完成。");
+        }));
+
+        // 1. Modern Codex model sends reasoning.effort = "low" on first try
+        var codexAccount = new PlanAccount
+        {
+            ClientId = "c1", Subject = "s1", Access = "tok",
+            Scopes = PlanLogin.Permission, Expires = DateTimeOffset.UtcNow.AddHours(1),
+            Model = "gpt-5-codex"
+        };
+        var codexPlan = new ChatPlan(new() { Accounts = [codexAccount], ActiveId = "c1" }, _ => { }, http);
+        Assert.Equal("整理完成。", await codexPlan.AskAsync("sys", "hello", CancellationToken.None));
+        Assert.Equal(["low"], reasoningEfforts);
+
+        // 2. Legacy model rejecting reasoning with HTTP 400 falls back once and caches for future turns
+        reasoningEfforts.Clear();
+        var legacyAccount = new PlanAccount
+        {
+            ClientId = "c2", Subject = "s2", Access = "tok",
+            Scopes = PlanLogin.Permission, Expires = DateTimeOffset.UtcNow.AddHours(1),
+            Model = "gpt-legacy"
+        };
+        var legacyPlan = new ChatPlan(new() { Accounts = [legacyAccount], ActiveId = "c2" }, _ => { }, http);
+        Assert.Equal("整理完成。", await legacyPlan.AskAsync("sys", "turn1", CancellationToken.None));
+        Assert.Equal("整理完成。", await legacyPlan.AskAsync("sys", "turn2", CancellationToken.None));
+        Assert.Equal(["low", null, null], reasoningEfforts);
+
+        // 3. Default model picker prefers fast mini/nano/instant variants when available
+        Assert.Equal("gpt-5-codex-mini", ChatPlan.PreferredDefaultModel(["gpt-5.3-codex", "gpt-5-codex-mini", "gpt-5"]));
+        Assert.Equal("gpt-5.3-codex", ChatPlan.PreferredDefaultModel(["gpt-5.3-codex", "gpt-5"]));
+    }
+
+    [Fact]
+    public void PhoneticMatcherAllowsProductHomophonesWhileBlockingProductAndNumberSwaps()
+    {
+        // Phonetic mishearings INTO known products MUST be allowed as ChineseHomophone / HighConfidencePhoneticTech
+        Assert.Equal(EditClassification.ChineseHomophone, PhoneticMatcher.Classify("千万", "千问"));
+        Assert.Equal(EditClassification.ChineseHomophone, PhoneticMatcher.Classify("斗包", "豆包"));
+        Assert.Equal(EditClassification.ChineseHomophone, PhoneticMatcher.Classify("飞鼠", "飞书"));
+        Assert.Equal(EditClassification.HighConfidencePhoneticTech, PhoneticMatcher.Classify("酷得克斯", "Codex"));
+
+        // Two-sided product swaps, HTTP/polarity tokens, and number/time edits MUST stay strictly Rejected!
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("千问", "DeepSeek"));
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("豆包", "千问"));
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("GET", "POST"));
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("3点", "4点"));
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("五百", "五千"));
+        Assert.Equal(EditClassification.Rejected, PhoneticMatcher.Classify("一千万", "千问"));
+    }
+
+    [Fact]
+    public void ContextualQianwanToQianwenFiresOnlyInAiContextAndNeverTouchesLiteralOrNumbers()
+    {
+        var lexicon = new UnifiedLexicon();
+
+        // Positive AI/model contexts -> soft hint 千万 -> 千问 fires!
+        Assert.Contains(lexicon.MatchedHintsFor("豆包和千万哪个好", "Codex", null), h => h is { Heard: "千万", Written: "千问" });
+        Assert.Contains(lexicon.MatchedHintsFor("阿里的千万模型", "Codex", null), h => h is { Heard: "千万", Written: "千问" });
+        Assert.Contains(lexicon.MatchedHintsFor("识别模型豆包和千万，我感觉识别的也不是很准。", "Codex", null), h => h is { Heard: "千万", Written: "千问" });
+
+        // Cross-turn recent context cue -> fires!
+        Assert.Contains(
+            lexicon.MatchedHintsFor("千万效果怎么样", "Codex", null, ["我们对比一下豆包和阿里语音模型"]),
+            h => h is { Heard: "千万", Written: "千问" });
+
+        // Negative literal & numeric contexts -> MUST NEVER fire!
+        Assert.Empty(lexicon.MatchedHintsFor("千万不要删除文件", "Codex", null));
+        Assert.Empty(lexicon.MatchedHintsFor("这个项目价值一千万", "Codex", null));
+        Assert.Empty(lexicon.MatchedHintsFor("千万别忘了提交代码", "Codex", null, ["我们正在测试豆包模型"]));
+        Assert.Empty(lexicon.MatchedHintsFor("预算大概两千万左右", "Codex", null, ["AI模型预算"]));
+
+        // Even after explicitly learning 千万 -> 千问, guarded literal contexts remain protected!
+        lexicon.AddManualRelation("千万", "千问", alwaysReplace: false, TermScope.App, "Codex");
+        Assert.Empty(lexicon.MatchedHintsFor("千万不要删除文件", "Codex", null));
+        Assert.Empty(lexicon.MatchedHintsFor("这个项目价值一千万", "Codex", null));
+
+        // Explicitly ignoring "千问" suppresses the built-in contextual hint too
+        lexicon.IgnoreTerm("千问");
+        Assert.Empty(lexicon.MatchedHintsFor("豆包和千万哪个好", "Codex", null));
+    }
+
+    [Fact]
+    public void WiderTextboxPositionalAlignmentFindsEditedOldWordInsideSurroundingChatDraft()
+    {
+        string orig = "识别模型豆包和千万，我感觉识别的也不是很准。";
+        string observed = "上一轮的草稿内容。\n识别模型豆包和千问，我感觉识别的也不是很准。\n后面还有一行";
+        int selStart = observed.IndexOf("千问", StringComparison.Ordinal);
+
+        string? old = UnifiedLexicon.AlignOldWordByPosition(orig, observed, "千问", selStart);
+        Assert.Equal("千万", old);
+        Assert.True(PhoneticMatcher.CanBindExplicitRelation("千万", "千问"));
+    }
+
+    [Fact]
+    public async Task SlimPayloadSeventyFiveUnitParagraphsAndLocalFillerCleanupWorkCleanly()
+    {
+        // 1. Natural paragraphs now unlock at >= 75 visible units (down from 150)
+        string eightyUnits = "今天上午我们先把后端语音识别的延迟问题彻底梳理清楚，确认每一步耗时到底卡在哪里，然后再把大模型润色的推理参数和超时策略全部调优，确保在常用开发场景里能快速稳定地返回清晰的中文标点和通顺表达。";
+        var longPlan = SpokenDirectiveParser.Parse(eightyUnits);
+        Assert.True(SpokenDirectiveParser.VisibleUnits(eightyUnits) >= 75);
+        Assert.True(longPlan.AllowNaturalParagraphs);
+
+        // 2. Normal turn omits redundant few-shot examples to cut Codex TTFT tokens
+        var llm = new CapturingLlm((_, _) => "豆包和千问这两个识别模型，我感觉识别得都不太准。");
+        string raw = "识别模型豆包和千万，我感觉识别的也不是很准。";
+        var plan = SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: true);
+        var outcome = await TextPipelineV2.RunAsync(
+            new PolishRequest(raw, plan, raw, Scene.Editor, [], [new MatchedHint("千万", "千问")], [], false, ToneScene.AiCodingPrompt),
+            llm, aiPolishEnabled: true, remainingBudgetMs: 6000, CancellationToken.None);
+        Assert.Equal(TextChoice.Polished, outcome.Choice);
+        Assert.DoesNotContain("\"examples\"", llm.LastBody);
+        Assert.Contains("千问", llm.LastBody);
+
+        // 3. Heavy filler removal on short sentence passes FidelityGuard without false truncation
+        Assert.True(FidelityGuard.Evaluate("嗯，呃，那个，就是说，我觉得行", "我觉得行。").Accepted);
+
+        // 4. Local SpokenText.Clean handles mid-sentence fillers conservatively without harming valid sentences
+        Assert.Equal("今天下午，我们先把接口对齐一下。", SpokenText.Clean("今天下午，就是说，然后呢，我们先把接口对齐一下。"));
+        Assert.Equal("嗯。", SpokenText.Clean("嗯。"));
+        Assert.Equal("我想，那个文件别删。", SpokenText.Clean("我想，那个文件别删。"));
+    }
+}

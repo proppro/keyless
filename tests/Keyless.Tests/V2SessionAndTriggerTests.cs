@@ -86,15 +86,15 @@ public sealed class V2SessionAndTriggerTests
         var t3 = SessionCoordinator.Reduce(t2.State, new StopSessionEvent(sid, 3000));
         Assert.Equal(SessionStage.Finalizing, t3.State.Stage);
 
-        // ASR finishes at T0 + 8100ms -> past 8s deadline -> must go to Preview, NEVER auto-deliver!
-        var t4 = SessionCoordinator.Reduce(t3.State, new AsrFinalEvent(sid, 11_100, "测试句子", "测试句子。", NeedsPolish: false));
+        // ASR finishes at T0 + 9100ms -> past 9s deadline -> must go to Preview, NEVER auto-deliver!
+        var t4 = SessionCoordinator.Reduce(t3.State, new AsrFinalEvent(sid, 12_100, "测试句子", "测试句子。", NeedsPolish: false));
         Assert.Equal(SessionStage.Ended, t4.State.Stage);
         Assert.Equal(DeliveryDisposition.Preview, t4.State.Disposition);
         Assert.Contains("DELIVERY_DEADLINE", t4.State.Reasons);
         Assert.False(t4.State.PermitConsumed);
 
         // Stale event for finished session is rejected
-        var stale = SessionCoordinator.Reduce(t4.State, new PolishCompletedEvent(sid, 11_200, "迟到稿", TextChoice.Polished, false, []));
+        var stale = SessionCoordinator.Reduce(t4.State, new PolishCompletedEvent(sid, 12_200, "迟到稿", TextChoice.Polished, false, []));
         Assert.False(stale.Accepted);
         Assert.Equal("StaleSession", stale.RejectReason);
     }

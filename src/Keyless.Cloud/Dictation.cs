@@ -459,7 +459,7 @@ public partial class CloudWindow
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
 
             // R -> S -> B -> C -> F via Keyless v2.2 zero-click automatic 6-scene pipeline
-            var matchedHints = _v2Lexicon.MatchedHintsFor(raw, windowCtx.AppName, windowCtx.ProjectName);
+            var matchedHints = _v2Lexicon.MatchedHintsFor(raw, windowCtx.AppName, windowCtx.ProjectName, resolvedContext.BodySnippets);
             var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Length > 0);
             var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, windowCtx.AppName, windowCtx.ProjectName);
             var localDraft = _prefs.Mode == DictationMode.Original
@@ -532,8 +532,10 @@ public partial class CloudWindow
                 v2Reasons = outcome.Reasons;
                 onlineApplied = outcome.Choice == Keyless.Core.V2.TextChoice.Polished;
                 if (v2Reasons.Contains("COUNT_MISMATCH")) alert = $"只听到 {editPlan.ActualCount} 项，已按实际内容排版";
-                else if (v2Reasons.Contains("POLISH_TIMEOUT")) alert = "整理较慢，已采用本地快稿";
-                else if (v2Reasons.Contains("FACT_CHANGED")) alert = "已保护原意并采用安全稿";
+                else if (v2Reasons.Contains("POLISH_TIMEOUT")) alert = $"整理超时（{editMs / 1000.0:0.0}s），已采用本地快稿";
+                else if (v2Reasons.Contains("POLISH_FAILED")) alert = "整理请求失败，已采用本地快稿";
+                else if (v2Reasons.Contains("FACT_CHANGED") || v2Reasons.Contains("CONTENT_TRUNCATED") || v2Reasons.Contains("CONTENT_EXPANDED") || v2Reasons.Contains("CHATTY_PREAMBLE"))
+                    alert = "已保护原意并采用安全稿";
             }
 
             token.ThrowIfCancellationRequested();
@@ -544,10 +546,17 @@ public partial class CloudWindow
             if (_prefs.CollectStats)
             {
                 var mode = command ? "指令" : _prefs.Mode == DictationMode.Original ? "原文"
-                    : onlineApplied ? EditorName : v2Reasons.Contains("FAST_PATH_SKIP") ? "极速直出" : "本地整理";
+                    : onlineApplied ? EditorName
+                    : v2Reasons.Contains("POLISH_TIMEOUT") ? "超时退回本地"
+                    : v2Reasons.Contains("POLISH_FAILED") ? "失败退回本地"
+                    : v2Reasons.Contains("FACT_CHANGED") ? "原意保护退回本地"
+                    : v2Reasons.Contains("FAST_PATH_SKIP") ? "极速直出" : "本地整理";
                 var status = !_prefs.InsertAtCursor ? "仅预览" : "直接写入";
+                string timingNote = editMs > 0
+                    ? $"ASR收尾 {asrTailMs / 1000.0:0.0}s + {mode} {editMs / 1000.0:0.0}s"
+                    : $"ASR收尾 {asrTailMs / 1000.0:0.0}s · {mode}";
                 LastRun.Text = $"上次  {words} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
-                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {status}" + (alert == null ? "" : "  ·  " + alert);
+                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {timingNote}  ·  {status}" + (alert == null ? "" : "  ·  " + alert);
                 LastRun.Visibility = Visibility.Visible;
             }
 

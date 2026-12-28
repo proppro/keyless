@@ -64,7 +64,7 @@ public static partial class FidelityGuard
         if (dst.Length > src.Length * 1.85 + 24)
             return FidelityVerdict.Reject("CONTENT_EXPANDED", "输出异常扩写，疑似代答");
 
-        if (src.Length >= 12 && dst.Length < Math.Max(4, src.Length * 0.35))
+        if (src.Length >= 18 && dst.Length < Math.Max(4, src.Length * 0.28))
             return FidelityVerdict.Reject("CONTENT_TRUNCATED", "输出异常截断");
 
         foreach (char c in dst)

@@ -55,7 +55,7 @@ public static partial class SpokenDirectiveParser
     private static partial Regex ThirdPartyRequest();
 
     // Filler words / disfluencies that benefit from cloud LLM cleanup
-    [GeneratedRegex(@"(?:^|[，,。\s])(?:嗯+|呃+|啊+|那个|就是说|然后那个|怎么说呢|我我觉得|这这个|对对对)(?:[，,。\s]|$)")]
+    [GeneratedRegex(@"(?:^|[，,。\s])(?:嗯+|呃+|啊+|那个|就是说|然后呢|然后那个|其实吧|怎么说呢|那个啥|我我觉得|这这个|对对对)(?:[，,。\s]|$)|(?:就是说|然后呢|其实吧|怎么说呢|那个啥)")]
     private static partial Regex SpokenDisfluency();
 
     // High-risk self-correction signals ("三千，不对，三万")
@@ -179,8 +179,8 @@ public static partial class SpokenDirectiveParser
         bool hasDisfluency = SpokenDisfluency().IsMatch(text);
         bool hasSelfCorrection = SelfCorrection().IsMatch(text);
         bool hasHomophoneTrap = text.AsSpan().IndexOfAny("在再的地得做作那哪像象以已") >= 0;
-        // D28: <=120 chars keep single block; >150 chars allow natural paragraph breaks on topic shift (never auto-number)
-        bool allowNaturalParagraphs = units > 150;
+        // >=75 units allow natural paragraph breaks on topic shift (never auto-number without spoken cue)
+        bool allowNaturalParagraphs = units >= 75;
         // D09: Fast-path skip for ultra-short clean utterances (<= 6 visible units, no disfluencies or homophone traps)
         bool skipFastPath = units <= 6 && !hasDisfluency && !hasSelfCorrection && !hasUnresolvedCandidateTerm && !hasHomophoneTrap;
         return new(SpokenAction.Default, text, null, null, 1, false, allowNaturalParagraphs, skipFastPath, reasons);

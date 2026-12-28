@@ -52,6 +52,7 @@ public sealed class ChatPlan : IPlanText
     private readonly HttpClient _http;
     private readonly Action<PlanProfiles> _save;
     private readonly SemaphoreSlim _gate = new(1);
+    private readonly HashSet<string> _noReasoningModels = new(StringComparer.OrdinalIgnoreCase);
     public PlanProfiles Profiles { get; private set; }
     public event Action<string, long, double?>? UsageReceived;
     public bool Ready => Profiles.Active is { Allowed: true, Model.Length: > 0 };
@@ -187,7 +188,17 @@ public sealed class ChatPlan : IPlanText
                 !new[] { "audio", "image", "realtime", "transcribe", "tts" }.Any(t => s.Contains(t, StringComparison.OrdinalIgnoreCase)))
             .Distinct().ToArray();
         if (Models.Length == 0) throw new PlanException("当前订阅没有可用的 GPT 文字模型。");
-        if (!Models.Contains(account.Model)) Choose(Models[0]);
+        if (!Models.Contains(account.Model)) Choose(PreferredDefaultModel(Models));
+    }
+
+    internal static string PreferredDefaultModel(string[] models)
+    {
+        // For interactive voice dictation polishing, prefer fast mini/nano/instant variants when auto-picking initial default.
+        string? fast = models.FirstOrDefault(m =>
+            m.Contains("mini", StringComparison.OrdinalIgnoreCase) ||
+            m.Contains("nano", StringComparison.OrdinalIgnoreCase) ||
+            m.Contains("instant", StringComparison.OrdinalIgnoreCase));
+        return fast ?? models[0];
     }
 
     public void Choose(string model)
@@ -257,23 +268,52 @@ public sealed class ChatPlan : IPlanText
         {
             var account = await ActiveAsync(ct);
             if (account.Model.Length == 0) await DiscoverAsync(account, ct);
-            using var request = Request(account, "/responses", HttpMethod.Post);
-            request.Headers.Accept.Add(new("text/event-stream"));
-            request.Content = JsonContent.Create(new
+            bool useLowReasoning = !_noReasoningModels.Contains(account.Model);
+            var response = await SendResponsesAsync(account, instructions, content, useLowReasoning, ct);
+            try
             {
-                model = account.Model, instructions, input = new[] { new { role = "user", content } },
-                stream = true, store = false
-            });
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            Check(response);
-            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
-            double? left = null;
-            if (response.Headers.TryGetValues("x-codex-primary-used-percent", out var values) &&
-                double.TryParse(values.FirstOrDefault(), System.Globalization.CultureInfo.InvariantCulture, out var used) &&
-                used is >= 0 and <= 100) left = 100 - used;
-            return await ReadStreamAsync(reader, ct, tokens => UsageReceived?.Invoke(account.ClientId, tokens, left));
+                if (useLowReasoning && response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                {
+                    response.Dispose();
+                    _noReasoningModels.Add(account.Model);
+                    response = await SendResponsesAsync(account, instructions, content, useLowReasoning: false, ct);
+                }
+                Check(response);
+                using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+                double? left = null;
+                if (response.Headers.TryGetValues("x-codex-primary-used-percent", out var values) &&
+                    double.TryParse(values.FirstOrDefault(), System.Globalization.CultureInfo.InvariantCulture, out var used) &&
+                    used is >= 0 and <= 100) left = 100 - used;
+                return await ReadStreamAsync(reader, ct, tokens => UsageReceived?.Invoke(account.ClientId, tokens, left));
+            }
+            finally { response.Dispose(); }
         }
         finally { _gate.Release(); }
+    }
+
+    private async Task<HttpResponseMessage> SendResponsesAsync(
+        PlanAccount account,
+        string instructions,
+        string content,
+        bool useLowReasoning,
+        CancellationToken ct)
+    {
+        using var request = Request(account, "/responses", HttpMethod.Post);
+        request.Headers.Accept.Add(new("text/event-stream"));
+        var input = new[] { new { role = "user", content } };
+        request.Content = useLowReasoning
+            ? JsonContent.Create(new
+            {
+                model = account.Model, instructions, input,
+                reasoning = new { effort = "low" },
+                stream = true, store = false
+            })
+            : JsonContent.Create(new
+            {
+                model = account.Model, instructions, input,
+                stream = true, store = false
+            });
+        return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
     internal static async Task<string> ReadStreamAsync(TextReader reader, CancellationToken ct, Action<long>? observe = null)
