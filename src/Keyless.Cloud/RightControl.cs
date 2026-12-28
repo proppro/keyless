@@ -17,7 +17,7 @@ internal sealed class RightControl(Action startHold, Action<bool> finish, Action
     Func<bool>? allowCommand = null, Action? command = null, Action? press = null, Action? abandon = null,
     Func<int, bool>? triggerDown = null) : IDisposable
 {
-    private readonly TriggerGesture _gesture = new();
+    private readonly TriggerGesture _gesture = new() { Mode = startHandsFree == null ? TriggerMode.HoldOnly : TriggerMode.Auto };
     private const nuint TimerId = 0x4B31;
     private const uint IdleMs = 15, HeldMs = 10;
     private HwndSource? _source;

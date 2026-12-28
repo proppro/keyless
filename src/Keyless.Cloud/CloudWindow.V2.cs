@@ -28,15 +28,18 @@ public partial class CloudWindow
         _v2Lexicon = new UnifiedLexicon(Path.Combine(root, "lexicon-v2.dat"), ProtectLocal, UnprotectLocal);
         _v2History = new HistoryStore(Path.Combine(root, "history-v2.dat"), ProtectLocal, UnprotectLocal);
 
-        // Migrate any existing manual words from Preferences into UnifiedLexicon idempotently (D22).
+        // D30: Migrate existing legacy words preserving prior cloud-sharing limits
+        // (words not previously in SharedNames stay localOnly; new v2 terms follow D22).
+        var sharedLegacy = new HashSet<string>(_prefs.SharedNames, StringComparer.OrdinalIgnoreCase);
         foreach (var rule in _prefs.Words)
         {
             try
             {
+                bool localOnly = !sharedLegacy.Contains(rule.Written);
                 if (string.Equals(rule.Heard, rule.Written, StringComparison.OrdinalIgnoreCase))
-                    _v2Lexicon.AddManual(rule.Written, TermScope.Global, "", localOnly: false);
+                    _v2Lexicon.AddManual(rule.Written, TermScope.Global, "", localOnly: localOnly);
                 else
-                    _v2Lexicon.AddManualRelation(rule.Heard, rule.Written, alwaysReplace: true, TermScope.Global, "", localOnly: false);
+                    _v2Lexicon.AddManualRelation(rule.Heard, rule.Written, alwaysReplace: true, TermScope.Global, "", localOnly: localOnly);
             }
             catch { /* Ignore invalid legacy rule during migration. */ }
         }
