@@ -338,13 +338,9 @@ internal sealed partial class InputTarget
                 return DeliveryResult.ManualOnly;
             if (Protected || current.Kind == FieldKind.Password || current.Kind == FieldKind.ReadOnly)
                 return DeliveryResult.CannotVerify;
-            // Default to safe one-shot clipboard paste for multiline, modern chat/IDE/browser apps, or stable opaque targets
-            // so users don't get unexpectedly dumped into an empty preview box!
-            bool automatic = _field.SupportsAutoPaste(current, process) ||
-                (!TextDelivery.CanType(text) && !Protected) ||
-                (current.Kind == FieldKind.Opaque && _field.Kind == FieldKind.Opaque && !_field.DifferentId(current.Id));
-            bool preferClipboard = paste || automatic && (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process) || current.Kind == FieldKind.Opaque);
-            if (!_field.CanDeliver(current, paste || automatic) && !preferClipboard) return DeliveryResult.CannotVerify;
+            bool automatic = !paste && _field.SupportsAutoPaste(current, process) &&
+                (!TextDelivery.CanType(text) || DictationField.PrefersPaste(process));
+            if (!_field.CanDeliver(current, paste || automatic)) return DeliveryResult.CannotVerify;
             if (!canStillInsert()) return DeliveryResult.ManualOnly;
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             if (_anchor != null && await _anchor != null)
@@ -353,9 +349,9 @@ internal sealed partial class InputTarget
                     return _streamed.Length == 0 ? DeliveryResult.FocusChanged : DeliveryResult.Incomplete;
                 if (text == _streamed) return DeliveryResult.Inserted;
                 text = Delta(text);
-                preferClipboard |= !TextDelivery.CanType(text);
+                automatic |= !TextDelivery.CanType(text);
             }
-            return await SubmitAsync(text, preferClipboard, !paste && _field.CanDeliver(current, false),
+            return await SubmitAsync(text, paste || automatic, !paste && _field.CanDeliver(current, false),
                 token, canStillInsert);
         }
 
