@@ -304,7 +304,7 @@ internal static partial class UiChecks
         }
         for (int i = 0; i < 240 && box.Text != "前" + expected + "后"; i++) await Task.Delay(50);
         Require(box.Text == "前" + expected + "后",
-            $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(expected)}, focused {box.IsKeyboardFocused}.");
+            $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(expected)}, focused {box.IsKeyboardFocused}, actual='{box.Text}' [{string.Join(" ", box.Text.Select(c => $"U+{(int)c:X4}"))}].");
         await Task.Delay(scenario is "cancel" or "switch" ? 600 : 200);
         Require(box.Text == "前" + expected + "后" && other.Text == "另一栏", "Duplicate or misdirected delivery");
         host.Close();

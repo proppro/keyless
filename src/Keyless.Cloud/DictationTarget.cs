@@ -323,6 +323,10 @@ internal sealed partial class InputTarget
             if (Moved || _focus == 0 || FocusOf(_thread) != _focus) return DeliveryResult.FocusChanged;
             for (int i = 0; i < 40 && ModifiersHeld(); i++) await Task.Delay(20, token);
             if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
+            // Give the target window's message queue a brief settle tick so WM_KEYUP
+            // (e.g. Right Ctrl release) is processed before VK_PACKET / Ctrl+V arrives.
+            await Task.Delay(35, token);
+            if (ModifiersHeld()) return DeliveryResult.ModifiersHeld;
             var current = await ReadBoundAsync(token);
             Trace($"final={current.Kind}, id={current.Id?.Length}, changed={_field.DifferentId(current.Id)}");
             token.ThrowIfCancellationRequested();
