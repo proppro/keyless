@@ -166,4 +166,61 @@ public sealed class V2_3CodexAndCorrectionTests
         Assert.Equal("嗯。", SpokenText.Clean("嗯。"));
         Assert.Equal("我想，那个文件别删。", SpokenText.Clean("我想，那个文件别删。"));
     }
+
+    [Fact]
+    public void DoubaoEnablesNativeSemanticSmoothingAndVadPreservesSoftTrailingSpeech()
+    {
+        var prefs = new Preferences { SharedNames = ["Keyless"] };
+        using var natural = JsonDocument.Parse(DoubaoSpeech.Configuration(prefs, WritingStyle.Natural));
+        Assert.True(natural.RootElement.GetProperty("request").GetProperty("enable_ddc").GetBoolean());
+
+        using var verbatim = JsonDocument.Parse(DoubaoSpeech.Configuration(prefs, WritingStyle.Verbatim));
+        Assert.False(verbatim.RootElement.GetProperty("request").GetProperty("enable_ddc").GetBoolean());
+
+        // Soft speech frame (RMS ~0.0045f) must be detected as speech and not clipped
+        var softFrame = new float[320];
+        for (int i = 0; i < softFrame.Length; i++)
+            softFrame[i] = (float)(0.0064 * Math.Sin(i * 0.4));
+        Assert.True(LocalVad.IsSpeechFrame(softFrame));
+        Assert.Equal(10, LocalVad.DefaultKeepTailFrames);
+    }
+
+    [Fact]
+    public async Task LocalFallbackPolisherHandlesSelfCorrectionFillersContextualHintsQuestionsAndParagraphsWithZeroModel()
+    {
+        // 1. Local self-correction (numbers & action clauses) while protecting contrast statements
+        Assert.Equal("明天四点开会。", LocalFallbackPolisher.Polish("明天三点，不对，改四点开会。"));
+        Assert.Equal("先备份。", LocalFallbackPolisher.Polish("先删掉，不对，先备份。"));
+        Assert.Equal("这个配置千万别删，不是改成五百，是五千。",
+            LocalFallbackPolisher.Polish("这个配置千万别删，不是改成五百，是五千。"));
+
+        // 2. Deep oral filler cleanup + quote/standalone protection
+        Assert.Equal("今天下午，我们先把接口对齐一下。",
+            LocalFallbackPolisher.Polish("嗯，那个，就是说，今天下午，然后呢，我们先把接口对齐一下，对吧。"));
+        Assert.Equal("嗯。", LocalFallbackPolisher.Polish("嗯。"));
+        Assert.Equal("我想，那个文件别删。", LocalFallbackPolisher.Polish("我想，那个文件别删。"));
+        Assert.Equal("我说的是“嗯，那个试试”。", LocalFallbackPolisher.Polish("我说的是“嗯，那个试试”。"));
+
+        // 3. Offline / LLM-timeout fallback STILL fixes contextual 千万 -> 千问 AND spoken question mark!
+        var lexicon = new UnifiedLexicon();
+        string spoken = "豆包和千万哪个好。";
+        var hints = lexicon.MatchedHintsFor(spoken, "Codex", null);
+        var plan = SpokenDirectiveParser.Parse(spoken, hasUnresolvedCandidateTerm: hints.Length > 0);
+        var offlineOutcome = await TextPipelineV2.RunAsync(
+            new PolishRequest(spoken, plan, spoken, Scene.Editor, [], hints, [], false, ToneScene.AiCodingPrompt),
+            llm: null, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+        Assert.Equal(TextChoice.Base, offlineOutcome.Choice);
+        Assert.Equal("豆包和千问哪个好？", offlineOutcome.FinalText);
+
+        // Literal "千万不要" stays untouched even offline!
+        string safeSpoken = "千万不要删除文件。";
+        var safeHints = lexicon.MatchedHintsFor(safeSpoken, "Codex", null);
+        Assert.Empty(safeHints);
+        Assert.Equal("千万不要删除文件。", LocalFallbackPolisher.Polish(safeSpoken, safeHints));
+
+        // 4. Natural local paragraphing on long multi-topic utterance
+        string longTalk = "今天上午我们先把后端语音识别的延迟问题彻底梳理清楚，确认每一步耗时到底卡在哪里。另外下周我们要开始推进新版前端页面的联调，把侧边栏历史和词典交互一起接通。";
+        string paragraphed = LocalFallbackPolisher.Polish(longTalk, allowNaturalParagraphs: true);
+        Assert.Contains("\n\n另外", paragraphed);
+    }
 }

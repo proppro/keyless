@@ -25,8 +25,12 @@ public sealed class DoubaoSpeech(string key, Action<long> billedMilliseconds) : 
     {
         var request = new Dictionary<string, object>
         {
-            ["model_name"] = "bigmodel", ["enable_punc"] = true, ["enable_itn"] = style != WritingStyle.Verbatim,
-            ["result_type"] = "full", ["show_utterances"] = true
+            ["model_name"] = "bigmodel",
+            ["enable_punc"] = true,
+            ["enable_itn"] = style != WritingStyle.Verbatim,
+            ["enable_ddc"] = style != WritingStyle.Verbatim,
+            ["result_type"] = "full",
+            ["show_utterances"] = true
         };
         var words = QwenRealtime.SharedHotwords(prefs, style).Keys.Take(100).Select(word => new { word }).ToArray();
         if (words.Length > 0)

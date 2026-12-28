@@ -43,7 +43,6 @@
             <TextBlock x:Name="SeedHint" VerticalAlignment="Center" FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource Ink2Brush}"/>
           </DockPanel>
           <PasswordBox x:Name="SeedKey" Style="{StaticResource AuraPassword}" MaxLength="2048" AutomationProperties.Name="豆包语音 API Key"/>
-              <CheckBox x:Name="SeedTerms" Margin="0,10,0,0" Style="{StaticResource AuraCheck}" Content="向豆包同步已授权的千问热词" FontSize="{StaticResource UiBodySize}"/>
           <TextBlock x:Name="SeedWarning" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,6,0,0"
                      FontSize="{StaticResource UiBodySize}" Foreground="{DynamicResource RecBrush}"/>
 

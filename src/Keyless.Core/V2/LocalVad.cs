@@ -10,8 +10,8 @@ namespace Keyless.Core.V2;
 /// </summary>
 public static class LocalVad
 {
-    public const float DefaultSpeechRmsThreshold = 0.0065f;
-    public const int DefaultKeepTailFrames = 6; // 6 * 20ms = 120ms natural trailing breath
+    public const float DefaultSpeechRmsThreshold = 0.0035f;
+    public const int DefaultKeepTailFrames = 10; // 10 * 20ms = 200ms natural trailing breath & soft Chinese finals
 
     public static float ComputeRms(ReadOnlySpan<float> frame)
     {

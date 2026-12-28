@@ -11,7 +11,7 @@ public partial class CloudWindow
 {
     private sealed record Providers(string Speech = "", string Ark = "", string Model = DoubaoEditor.DefaultModel,
         bool PreferQwen = false, bool PreferGpt = false, bool LocalOnly = false,
-        bool Offline = false, string DeepSeekKey = "", bool PreferDeepSeek = false, bool SeedHotwords = false);
+        bool Offline = false, string DeepSeekKey = "", bool PreferDeepSeek = false, bool SeedHotwords = true);
     private sealed record Usage(string Month, long Ms = 0, long Input = 0, long Output = 0, long Calls = 0,
         long Tokens = 0, long DeepTokens = 0);
     private static string Month => DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -153,7 +153,6 @@ public partial class CloudWindow
     {
         Models.ArkModel.Text = _providers.Model;
         Models.SeedWarning.Visibility = Visibility.Collapsed;
-        Models.SeedTerms.IsChecked = _providers.SeedHotwords;
         Models.SeedHint.Text = _providers.Speech.Length > 0 ? "已保存 · 留空沿用" : "豆包语音专用 API Key";
         Models.ArkHint.Text = _providers.Ark.Length > 0 ? "已保存 · 留空沿用" : "方舟 API Key";
         Models.ForgetProvider.Visibility = (Models.ArkFields.Visibility == Visibility.Visible ? _providers.Ark : _providers.Speech).Length > 0
@@ -201,7 +200,7 @@ public partial class CloudWindow
         }
         if (!SaveProviders(edit
             ? _providers with { Ark = key, Model = model, PreferGpt = false, PreferDeepSeek = false, LocalOnly = false }
-            : _providers with { Speech = key, SeedHotwords = Models.SeedTerms.IsChecked == true, PreferQwen = false, Offline = false })) return;
+            : _providers with { Speech = key, SeedHotwords = true, PreferQwen = false, Offline = false })) return;
         Models.SeedKey.Clear(); Models.ArkKey.Clear();
         FillProviderFields();
         Notify(edit ? "已保存，首次调用时验证授权" : "已连接豆包流式语音识别 2.0");
@@ -211,7 +210,7 @@ public partial class CloudWindow
     {
         if (Busy || !SaveProviders(Models.ArkFields.IsVisible
             ? _providers with { Ark = "", PreferGpt = true, LocalOnly = _providers.LocalOnly || _seedEditor != null && !_providers.PreferDeepSeek }
-            : _providers with { Speech = "", PreferQwen = true, SeedHotwords = false })) return;
+            : _providers with { Speech = "", PreferQwen = true, SeedHotwords = true })) return;
         Models.SeedKey.Clear(); Models.ArkKey.Clear();
         FillProviderFields();
         Notify("已清除豆包密钥");

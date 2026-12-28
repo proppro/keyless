@@ -421,20 +421,22 @@ public partial class CloudWindow
                 windowCtx, _v2Lexicon, _v2History,
                 termCapacity: 100, now, _useDevice ? _v2StyleMiner : null);
 
-            bool approved = api is not DoubaoSpeech || _providers.SeedHotwords;
+            // Always enable hotword sync for both Qwen and Doubao (no manual toggle required).
             // For real speech APIs include L1 window-title & consensus terms; keep synthetic probe hotwords strictly lexicon-only
             IEnumerable<string> asrTerms = _useDevice
                 ? resolvedContext.StandardTerms
                 : _v2Lexicon.SelectForCloud(windowCtx.AppName, windowCtx.ProjectName, 100, now).StandardTerms;
-            string[] sharedHotwords = approved
-                ? asrTerms.Concat(_prefs.SharedNames).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray()
-                : [];
+            string[] sharedHotwords = asrTerms
+                .Concat(_prefs.SharedNames)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(100)
+                .ToArray();
             var speechOptions = new Preferences
             {
                 TechnicalTerms = _prefs.TechnicalTerms,
                 Language = _prefs.Language,
                 SharedNames = sharedHotwords,
-                SessionWeights = approved ? _vocabulary.SpeechWeights(context, now) : null
+                SessionWeights = _vocabulary.SpeechWeights(context, now)
             };
             var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
             // Always publish interim captions to the capsule (if ShowCapsuleCaption is ON) or local editor
