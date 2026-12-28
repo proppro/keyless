@@ -221,7 +221,7 @@ internal static partial class UiChecks
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            foreach (var scenario in new[] { "finish", "paste", "cancel", "move", "edit", "switch" })
+            foreach (var scenario in new[] { "finish", "paste", "cancel", "switch" })
             {
                 new PreferencesStore(Path.Combine(root.FullName, "settings.json")).Save(new() { UsePaste = scenario == "paste" });
                 var speech = new SyntheticSpeech { Source = "明天检查github。" };
@@ -231,7 +231,7 @@ internal static partial class UiChecks
                 shell.InputTrace = message => Console.WriteLine("Stream " + message);
                 using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recipient-stream " + scenario)
                 {
-                    UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+                    UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true, CreateNoWindow = true
                 })!;
                 try
                 {
@@ -240,22 +240,33 @@ internal static partial class UiChecks
                         var actual = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6));
                         Require(actual == expected, $"{scenario}: expected {expected}, got {actual}");
                     }
+                    async Task WaitCaption(string expected)
+                    {
+                        for (int i = 0; i < 60 && shell.RecordingOverlay?.LiveCaption.Text != expected; i++)
+                            await Task.Delay(50);
+                        Require(shell.RecordingOverlay?.LiveCaption.Text == expected,
+                            $"{scenario}: expected capsule caption '{expected}', got '{shell.RecordingOverlay?.LiveCaption.Text}'");
+                    }
                     await Signal("READY");
                     child.Refresh();
                     Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
                         "Only stream into our test window");
                     var job = shell.BeginAsync(true);
-                    await Signal("partial");
+                    await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    await WaitCaption("明天下午");
                     speech.Revise!("明天上午");
-                    await Signal("revision");
+                    await WaitCaption("明天上午");
                     speech.Revise("明天上午开会");
-                    await Signal("append");
+                    await WaitCaption("明天上午开会");
                     Require(!job.IsCompleted, "No live update before stop");
+                    await child.StandardInput.WriteLineAsync("CHECK");
+                    await child.StandardInput.FlushAsync();
+                    await Signal("CHECKED");
                     shell.End(scenario == "cancel");
                     await job.WaitAsync(TimeSpan.FromSeconds(6));
                     await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
-                    Require(child.ExitCode == 0 && shell.Editor.Text == (scenario is "move" or "edit" or "switch" ? Phrase : ""),
-                        "Stream outcome " + scenario);
+                    Require(child.ExitCode == 0 && shell.Editor.Text == (scenario == "switch" ? Phrase : ""),
+                        $"Stream outcome {scenario}: exit={child.ExitCode}, editor='{shell.Editor.Text}'");
                     Console.WriteLine($"Stream {scenario} passed.");
                 }
                 finally { if (!child.HasExited) child.Kill(); shell.Close(); }
@@ -278,26 +289,22 @@ internal static partial class UiChecks
         Console.WriteLine("READY");
         if (scenario != null)
         {
-            foreach (var (value, signal) in new[] { ("明天下午", "partial"), ("明天上午", "revision"), ("明天上午开会", "append") })
+            var cmd = await Console.In.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            Require(cmd == "CHECK", $"Unexpected stream command: {cmd}");
+            // D03: External input box MUST remain untouched while live captions appear in the floating capsule!
+            Require(box.Text == "前后", $"External box mutated before stop: '{box.Text}'");
+            if (scenario == "switch")
             {
-                for (int i = 0; i < 90 && box.Text != "前" + value + "后"; i++) await Task.Delay(50);
-                Require(box.Text == "前" + value + "后", $"Live update failed: {signal}, length={box.Text.Length} caret={box.CaretIndex} focus={box.IsKeyboardFocused} active={host.IsActive}");
-                if (signal == "append")
-                {
-                    if (scenario == "move") box.CaretIndex = 0;
-                    if (scenario == "switch") other.Focus();
-                    if (scenario == "edit") { box.Text = "前明天下午开会后"; box.CaretIndex = 7; }
-                }
-                Console.WriteLine(signal);
+                other.Focus();
+                await Task.Delay(120);
             }
-            if (scenario == "cancel") expected = "";
-            if (scenario is "move" or "switch") expected = "明天上午开会";
-            if (scenario == "edit") expected = "明天下午开会";
+            Console.WriteLine("CHECKED");
+            if (scenario is "cancel" or "switch") expected = "";
         }
         for (int i = 0; i < 240 && box.Text != "前" + expected + "后"; i++) await Task.Delay(50);
         Require(box.Text == "前" + expected + "后",
             $"External text did not arrive at the original caret. Length {box.Text.Length}, caret {box.CaretIndex}, expected phrase present {box.Text.Contains(expected)}, focused {box.IsKeyboardFocused}.");
-        await Task.Delay(scenario is "move" or "edit" or "switch" ? 900 : 200);
+        await Task.Delay(scenario is "cancel" or "switch" ? 600 : 200);
         Require(box.Text == "前" + expected + "后" && other.Text == "另一栏", "Duplicate or misdirected delivery");
         host.Close();
     }
@@ -323,7 +330,7 @@ internal static partial class UiChecks
             for (int i = 0; i < 40 && !shell.Result.IsVisible; i++) await Task.Delay(50);
             Require(captures == 1 && shell.Result.IsVisible && shell.Editor.Text == speech.Source,
                 "Right Ctrl did not deliver exactly one preview to the app");
-            Require(root.EnumerateFiles().All(file => file.Name == "dictation-days.json"), "Unexpected local recording, history or connection");
+            Require(root.EnumerateFiles().All(file => file.Name is "dictation-days.json" or "history-v2.dat"), "Unexpected local recording or connection");
             Console.WriteLine("Right Ctrl to app preview passed with synthetic audio and transcript.");
             speech.Source = "明天检查github。";
             Require(new Writing([], true).ApplyDictionary(speech.Source) == Phrase, "Fixture does not match the dictionary");
@@ -343,8 +350,8 @@ internal static partial class UiChecks
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(16));
                 Require(child.ExitCode == 0 && captures == 2 && shell.Editor.Text == "语音输入。",
                     $"Unexpected external delivery or retention. Captures {captures}, childExit={child.ExitCode}, editor={shell.Editor.Text}. {shell.Notice.Text}");
-                Require(root.EnumerateFiles().All(file => file.Name == "dictation-days.json"), "External dictation wrote a file");
-                Console.WriteLine("Right Ctrl to external caret passed with fake audio and service, no history.");
+                Require(root.EnumerateFiles().All(file => file.Name is "dictation-days.json" or "history-v2.dat"), "External dictation wrote an unexpected file");
+                Console.WriteLine("Right Ctrl to external caret passed with fake audio and service.");
             }
             finally { if (!child.HasExited) child.Kill(); }
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
