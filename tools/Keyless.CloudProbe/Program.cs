@@ -289,7 +289,8 @@ internal static partial class UiChecks
         Console.WriteLine("READY");
         if (scenario != null)
         {
-            var cmd = await Console.In.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            // Keep the child WPF UI thread pumping WM_GETOBJECT for UIA while waiting on stdin!
+            var cmd = await Task.Run(Console.In.ReadLine).WaitAsync(TimeSpan.FromSeconds(8));
             Require(cmd == "CHECK", $"Unexpected stream command: {cmd}");
             // D03: External input box MUST remain untouched while live captions appear in the floating capsule!
             Require(box.Text == "前后", $"External box mutated before stop: '{box.Text}'");
