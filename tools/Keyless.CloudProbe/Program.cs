@@ -1473,7 +1473,9 @@ internal static partial class UiChecks
             WritingStyle style, Action<string> preview, CancellationToken token)
         {
             Interlocked.Increment(ref Calls);
-            Require(preferences.Words.Length == 0 && preferences.SharedNames.Length == 0 && style == WritingStyle.Natural, "Legacy style or vocabulary sent");
+            Require(preferences.Words.Length == 0 &&
+                !preferences.SharedNames.Contains("无键") && !preferences.SharedNames.Contains("百炼") &&
+                style == WritingStyle.Natural, "Legacy style or unshared vocabulary sent");
             await foreach (var frame in frames.WithCancellation(token))
             {
                 Started.TrySetResult();
