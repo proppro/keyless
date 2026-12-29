@@ -251,7 +251,10 @@ internal static partial class UiChecks
                     await Task.Delay(80);
                     speech.Revise("明天上午开会");
                     await Task.Delay(80);
-                    Require(shell.RecordingCapsuleVisible && shell.RecordingOverlay?.LiveCaption.Visibility != Visibility.Visible,
+                    Require(shell.RecordingCapsuleVisible &&
+                        shell.RecordingOverlay?.CaptionBubble.Visibility != Visibility.Visible &&
+                        shell.RecordingOverlay?.LiveCaption.IsVisible != true &&
+                        string.IsNullOrEmpty(shell.RecordingOverlay?.LiveCaption.Text),
                         $"{scenario}: capsule should stay minimalist without live captions");
                     Require(!job.IsCompleted, "No live update before stop");
                     await child.StandardInput.WriteLineAsync("CHECK");
