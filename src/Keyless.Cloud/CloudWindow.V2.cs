@@ -22,7 +22,8 @@ public sealed record V2FrontendState(
     int HistoryCount,
     int ActiveTermCount,
     int LearnedHabitCount,
-    bool CanUndoRemember);
+    bool CanUndoRemember,
+    string GptReasoningEffort = "low");
 
 public partial class CloudWindow
 {
@@ -70,6 +71,7 @@ public partial class CloudWindow
         {
             AutoLearnEnabled = _prefs.AutoStyleLearning
         };
+        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
 
         // D30: Migrate existing legacy words preserving prior cloud-sharing limits
         // (words not previously in SharedNames stay localOnly; new v2 terms follow D22).
@@ -92,8 +94,25 @@ public partial class CloudWindow
     {
         _v2History.Retention = CurrentHistoryRetention();
         _v2StyleMiner.AutoLearnEnabled = _prefs.AutoStyleLearning;
+        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        if (ModelPicker.Child != null) SyncGptEffortButtons();
         if (OptionsHost.Child != null) SyncV2ReferenceControls();
         V2StateChanged?.Invoke();
+    }
+
+    private void SyncGptEffortButtons()
+    {
+        if (ModelPicker.Child == null) return;
+        string effort = ChatPlan.NormalizeReasoningEffort(_prefs.GptReasoningEffort);
+        Models.GptEffortLow.IsChecked = effort == "low";
+        Models.GptEffortMedium.IsChecked = effort == "medium";
+        Models.GptEffortHigh.IsChecked = effort == "high";
+    }
+
+    private void GptEffortClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string tag })
+            V2SetGptReasoningEffort(tag);
     }
 
     // ==================== Public Frontend Integration API (for new UI redesign) ====================
@@ -115,7 +134,22 @@ public partial class CloudWindow
             HistoryCount: hist.TotalCount,
             ActiveTermCount: lex.Terms.Count(t => t.Status == EntryStatus.Active),
             LearnedHabitCount: _v2StyleMiner.ListLearnedHabits().Length,
-            CanUndoRemember: _lastRememberReceipt != null);
+            CanUndoRemember: _lastRememberReceipt != null,
+            GptReasoningEffort: ChatPlan.NormalizeReasoningEffort(_prefs.GptReasoningEffort));
+    }
+
+    public void V2SetGptReasoningEffort(string effort)
+    {
+        if (Busy) return;
+        string normalized = ChatPlan.NormalizeReasoningEffort(effort);
+        string label = normalized switch
+        {
+            "medium" => "ChatGPT 推理档位：中（均衡）",
+            "high" => "ChatGPT 推理档位：高（深度，响应较慢）",
+            _ => "ChatGPT 推理档位：低（默认，极速响应）"
+        };
+        Notify(SavePreferences(_prefs with { GptReasoningEffort = normalized }) ?? label);
+        SyncV2EnginePrefs();
     }
 
     public void V2SetDirectWrite(bool enabled)

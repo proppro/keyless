@@ -53,6 +53,18 @@ public sealed class ChatPlan : IPlanText
     private readonly Action<PlanProfiles> _save;
     private readonly SemaphoreSlim _gate = new(1);
     private readonly HashSet<string> _noReasoningModels = new(StringComparer.OrdinalIgnoreCase);
+    private string _reasoningEffort = "low";
+    public string ReasoningEffort
+    {
+        get => _reasoningEffort;
+        set => _reasoningEffort = NormalizeReasoningEffort(value);
+    }
+    public static string NormalizeReasoningEffort(string? effort) => effort?.Trim().ToLowerInvariant() switch
+    {
+        "medium" => "medium",
+        "high" => "high",
+        _ => "low"
+    };
     public PlanProfiles Profiles { get; private set; }
     public event Action<string, long, double?>? UsageReceived;
     public bool Ready => Profiles.Active is { Allowed: true, Model.Length: > 0 };
@@ -305,7 +317,7 @@ public sealed class ChatPlan : IPlanText
             ? JsonContent.Create(new
             {
                 model = account.Model, instructions, input,
-                reasoning = new { effort = "low" },
+                reasoning = new { effort = _reasoningEffort },
                 stream = true, store = false
             })
             : JsonContent.Create(new

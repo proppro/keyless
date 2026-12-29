@@ -178,9 +178,8 @@ public partial class CloudWindow
     private void BeginDisplay(Session run, nint targetWindow)
     {
         Notify("");
-        ModeList.IsOpen = false;
         SetPool(false, false);
-        Routes.IsEnabled = TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = false;
+        Routes.IsEnabled = TopNav.IsEnabled = StatusBadge.IsEnabled = false;
         _hotkeys?.SetCancel(true);
         _timer.Start();
         if (run.Trial)
@@ -438,7 +437,9 @@ public partial class CloudWindow
                 SharedNames = sharedHotwords,
                 SessionWeights = _vocabulary.SpeechWeights(context, now)
             };
-            var style = _prefs.Mode == DictationMode.Original ? WritingStyle.Verbatim : WritingStyle.Natural;
+            // Unified v2 automatic pipeline: always capture natural speech with native smoothing & hotwords.
+            // One-off verbatim output is triggered cleanly by speaking "保留原话", and raw text stays viewable in history.
+            const WritingStyle style = WritingStyle.Natural;
             // Always publish interim captions to the capsule (if ShowCapsuleCaption is ON) or local editor
             Action<string> preview = !command ? session.Previews.Publish : static _ => { };
             Keyless.Core.V2.LocalVad.StreamFilter? vad = _prefs.LocalVadTrim && _useDevice
@@ -460,16 +461,15 @@ public partial class CloudWindow
             _scene = scene;
             var writer = _writing ??= new Writing(_prefs.Words, technicalTerms: true);
 
-            // R -> S -> B -> C -> F via Keyless v2.2 zero-click automatic 6-scene pipeline
+            // R -> S -> B -> C -> F via Keyless v2 zero-click automatic 6-scene pipeline
             var matchedHints = _v2Lexicon.MatchedHintsFor(raw, windowCtx.AppName, windowCtx.ProjectName, resolvedContext.BodySnippets);
             var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Length > 0);
             var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, windowCtx.AppName, windowCtx.ProjectName);
-            var localDraft = _prefs.Mode == DictationMode.Original
-                ? raw
-                : _prefs.FinalizeDictation(writer, alwaysReplaced, scene);
+            var autoPrefs = _prefs.Mode == DictationMode.Original ? _prefs with { Mode = DictationMode.Smart } : _prefs;
+            var localDraft = autoPrefs.FinalizeDictation(writer, alwaysReplaced, scene);
             var localBase = editPlan.Action == Keyless.Core.V2.SpokenAction.KeepVerbatim
                 ? editPlan.ContentText
-                : AutomaticWriting.Apply(localDraft, _prefs);
+                : AutomaticWriting.Apply(localDraft, autoPrefs);
 
             string text = selected ?? localBase;
             bool onlineApplied = false;
@@ -501,7 +501,7 @@ public partial class CloudWindow
                 session.Editing = true;
                 var editWatch = Stopwatch.StartNew();
                 int remainingMs = (int)Math.Max(0, Keyless.Core.V2.SessionCoordinator.PolishCeilingMs - session.Stopped.ElapsedMilliseconds);
-                bool aiEnabled = _prefs.Mode != DictationMode.Original && _prefs.SimplifySpeech && editorAI != null;
+                bool aiEnabled = _prefs.SimplifySpeech && editorAI != null;
                 var (styleHint, preserveIdioms) = _prefs.AutoStyleLearning
                     ? _v2StyleMiner.BuildPromptGuidance(windowCtx.ToneScene)
                     : (null, []);
@@ -547,7 +547,7 @@ public partial class CloudWindow
             int count = command ? 0 : words;
             if (_prefs.CollectStats)
             {
-                var mode = command ? "指令" : _prefs.Mode == DictationMode.Original ? "原文"
+                var mode = command ? "指令" : choice == Keyless.Core.V2.TextChoice.Raw ? "口述原话"
                     : onlineApplied ? EditorName
                     : v2Reasons.Contains("POLISH_TIMEOUT") ? "超时退回本地"
                     : v2Reasons.Contains("POLISH_FAILED") ? "失败退回本地"

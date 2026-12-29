@@ -47,13 +47,6 @@ public partial class CloudWindow
             ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OpenModes(object sender, RoutedEventArgs e)
-    {
-        if (Busy) return;
-        ModeList.IsOpen = true;
-        (RawMode.IsChecked == true ? RawMode : FormatMode.IsChecked == true ? FormatMode : SmartMode).Focus();
-    }
-
     private void MaximizeApp(object sender, RoutedEventArgs e)
     {
         if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
@@ -128,12 +121,6 @@ public partial class CloudWindow
     {
         SizeSidebar();
         SyncTrigger();
-        ModeLabel.Text = _prefs.Mode switch
-        {
-            DictationMode.Original => "原文",
-            DictationMode.Structured => "长文排版",
-            _ => "智能整理"
-        };
         if (DeviceSection.Child != null) AudioOptions.PrepareOption.IsChecked = _prefs.PrepareInput;
         if (OptionsHost.Child == null) return;
         Options.StatsOption.IsChecked = _prefs.CollectStats;

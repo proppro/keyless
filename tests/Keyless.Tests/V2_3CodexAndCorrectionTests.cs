@@ -48,16 +48,23 @@ public sealed class V2_3CodexAndCorrectionTests
             return CompletedSse("整理完成。");
         }));
 
-        // 1. Modern Codex model sends reasoning.effort = "low" on first try
+        // 1. Modern Codex model defaults to reasoning.effort = "low", and supports switching to "medium" / "high"
         var codexAccount = new PlanAccount
         {
             ClientId = "c1", Subject = "s1", Access = "tok",
             Scopes = PlanLogin.Permission, Expires = DateTimeOffset.UtcNow.AddHours(1),
-            Model = "gpt-5-codex"
+            Model = "gpt-6-luna"
         };
         var codexPlan = new ChatPlan(new() { Accounts = [codexAccount], ActiveId = "c1" }, _ => { }, http);
+        Assert.Equal("low", codexPlan.ReasoningEffort);
         Assert.Equal("整理完成。", await codexPlan.AskAsync("sys", "hello", CancellationToken.None));
-        Assert.Equal(["low"], reasoningEfforts);
+        codexPlan.ReasoningEffort = "medium";
+        Assert.Equal("整理完成。", await codexPlan.AskAsync("sys", "hello2", CancellationToken.None));
+        codexPlan.ReasoningEffort = "high";
+        Assert.Equal("整理完成。", await codexPlan.AskAsync("sys", "hello3", CancellationToken.None));
+        codexPlan.ReasoningEffort = "invalid";
+        Assert.Equal("low", codexPlan.ReasoningEffort);
+        Assert.Equal(["low", "medium", "high"], reasoningEfforts);
 
         // 2. Legacy model rejecting reasoning with HTTP 400 falls back once and caches for future turns
         reasoningEfforts.Clear();

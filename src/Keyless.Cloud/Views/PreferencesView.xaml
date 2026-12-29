@@ -30,13 +30,7 @@
     <DockPanel Margin="0,15,0,10" LastChildFill="False">
       <TextBlock x:Name="RulesHeading" Text="文字整理" Style="{StaticResource SectionTitle}" VerticalAlignment="Center"/>
       <Button x:Name="CompactPreview" Style="{StaticResource AuraChip}" Margin="10,0,0,0" Content="看示例" Visibility="Collapsed"/>
-      <Border DockPanel.Dock="Right" Background="{DynamicResource CardBrush}" CornerRadius="9" Padding="3">
-        <StackPanel Orientation="Horizontal">
-          <RadioButton x:Name="SettingRaw" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Original" Content="原文" ToolTip="只输出识别结果"/>
-          <RadioButton x:Name="SettingSmart" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Smart" Content="智能整理" ToolTip="短句精简，长文按话题排版"/>
-          <RadioButton x:Name="SettingLong" GroupName="SettingMode" Style="{StaticResource AuraSegSolid}" Tag="Structured" Content="长文排版" ToolTip="优先按话题分段，保留句间关系"/>
-        </StackPanel>
-      </Border>
+      <TextBlock DockPanel.Dock="Right" Text="自动判断（口述“保留原话”出原文）" FontSize="{StaticResource UiCaptionSize}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
     </DockPanel>
     <Border Style="{StaticResource OptionGroup}" x:Name="FormattingOptions">
       <StackPanel>

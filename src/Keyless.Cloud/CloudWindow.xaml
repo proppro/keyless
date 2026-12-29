@@ -423,30 +423,6 @@
               <local:CapsuleVisual x:Name="TrialMeter" Width="96" Height="20" VerticalAlignment="Center"/>
             </DockPanel>
             <DockPanel x:Name="DraftControls" Margin="0,9,0,0" Grid.Row="2" LastChildFill="False">
-              <Grid x:Name="Modes" DockPanel.Dock="Left">
-                <Button Style="{StaticResource Plain}" Click="OpenModes" x:Name="ModeButton" ToolTip="选择听写模式">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Width="15" Height="13" Stretch="Fill" Data="M3,7 H6 M10,7 H21 M3,17 H14 M18,17 H21 M6,7 A2,2 0 1 0 10,7 A2,2 0 1 0 6,7 M14,17 A2,2 0 1 0 18,17 A2,2 0 1 0 14,17" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                    <TextBlock Margin="7,0" x:Name="ModeLabel" VerticalAlignment="Center"/>
-                    <Path Width="8" Height="4" Stretch="Fill" Data="M5,9 L12,16 L19,9" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                  </StackPanel>
-                </Button>
-                <Popup x:Name="ModeList" Placement="Top" PlacementTarget="{Binding ElementName=ModeButton}" StaysOpen="False" AllowsTransparency="True" PopupAnimation="None" Opened="AnimatePopup">
-                  <Border CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource BorderStrongBrush}" Background="{DynamicResource SurfaceBrush}" Padding="6" Width="272">
-                    <StackPanel>
-      <RadioButton x:Name="RawMode" GroupName="DictMode" Style="{StaticResource SideItem}" Tag="Original" Click="SetMode" Height="48" AutomationProperties.Name="原文">
-        <StackPanel><TextBlock Text="原文"/><TextBlock Text="保留语音识别原文" FontSize="{StaticResource UiBodySize}" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
-      </RadioButton>
-      <RadioButton x:Name="SmartMode" GroupName="DictMode" Style="{StaticResource SideItem}" Tag="Smart" Click="SetMode" Height="48" AutomationProperties.Name="智能整理">
-        <StackPanel><TextBlock Text="智能整理"/><TextBlock Text="短句精简，长文按主题分段" FontSize="{StaticResource UiBodySize}" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
-      </RadioButton>
-      <RadioButton x:Name="FormatMode" GroupName="DictMode" Style="{StaticResource SideItem}" Tag="Structured" Click="SetMode" Height="48" AutomationProperties.Name="长文排版">
-        <StackPanel><TextBlock Text="长文排版"/><TextBlock Text="优先梳理段落，保留因果和转折" FontSize="{StaticResource UiBodySize}" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
-      </RadioButton>
-                    </StackPanel>
-                  </Border>
-                </Popup>
-              </Grid>
             <Button DockPanel.Dock="Right" x:Name="Again" Background="{DynamicResource ActionAccent}" Foreground="White" Click="Listen" ToolTip="试说" AutomationProperties.Name="试说" Style="{StaticResource AuraPrimary}" Padding="18,0" Height="34" Margin="8,0,0,0">
               <StackPanel Orientation="Horizontal">
                   <Path Width="15" Height="15" Stretch="Fill" Data="M3,10 V14 M7.5,6 V18 M12,3 V21 M16.5,7 V17 M21,10 V14" Stroke="White" VerticalAlignment="Center" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>

@@ -530,14 +530,6 @@ public partial class CloudWindow
         Notify(SavePreferences(_prefs with { VoiceCommands = Options.CommandMode.IsChecked == true }) ?? "");
     }
 
-    private void SetMode(object sender, RoutedEventArgs e)
-    {
-        if (Busy) return;
-        ModeList.IsOpen = false;
-        var mode = Enum.Parse<DictationMode>((string)((RadioButton)sender).Tag);
-        Notify(SavePreferences(_prefs with { Mode = mode }) ?? "");
-    }
-
     private void Revert(object sender, RoutedEventArgs e)
     {
         if (!Busy && _revert.Length != 0)
@@ -564,7 +556,7 @@ public partial class CloudWindow
         string before = Editor.Text;
         using var edit = _editing = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         _control.Dispose();
-        Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = Modes.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = false;
+        Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = false;
         foreach (UIElement child in ArrangeStrip.Children)
             if (child != ArrangeCancelBtn) child.IsEnabled = false;
         ArrangeCancelBtn.Visibility = Visibility.Visible;
@@ -584,7 +576,7 @@ public partial class CloudWindow
         finally
         {
             _editing = null;
-            Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = Modes.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = true;
+            Mic.IsEnabled = ArrangeButton.IsEnabled = ExpandBtn.IsEnabled = TopNav.IsEnabled = Clear.IsEnabled = Again.IsEnabled = Coach.IsEnabled = Copy.IsEnabled = RevertBtn.IsEnabled = true;
             foreach (UIElement child in ArrangeStrip.Children)
                 if (child != ArrangeCancelBtn) child.IsEnabled = true;
             ArrangeCancelBtn.Visibility = Visibility.Collapsed;

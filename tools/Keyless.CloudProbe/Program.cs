@@ -598,10 +598,6 @@ internal static partial class UiChecks
             connected.OpenSettings("Input");
             await ShotSettings(connected, "63-writing");
             Require(connected.Options.WrittenExample.Text.Length > 0 && connected.Options.WrittenExample.Text != connected.Options.SpokenExample.Text, "Missing punctuation preview");
-            Click(connected.Options.SettingLong);
-            Require(connected.Options.WrittenExample.Text.Contains("\n\n"), "Structured sample should split topics");
-            await ShotSettings(connected, "69-long");
-            Click(connected.Options.SettingSmart);
             connected.Options.PreviewList.IsChecked = true;
             Click(connected.Options.PreviewList);
             Require(connected.Options.WrittenExample.Text.Contains('\n'), "Missing list preview");
@@ -993,8 +989,10 @@ internal static partial class UiChecks
             Require(connected.Options.MoonIcon.Visibility == Visibility.Visible && connected.Options.SunIcon.Visibility != Visibility.Visible, "Theme toggle did not switch back to Moon icon in Light mode");
 
             var saved = new PreferencesStore(Path.Combine(root.FullName, "settings.json"));
-            connected.FormatMode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(saved.Load(out _).Mode == DictationMode.Structured, "Offline mode selection did not persist");
+            connected.V2SetGptReasoningEffort("medium");
+            Require(saved.Load(out _).GptReasoningEffort == "medium", "GPT reasoning effort selection did not persist");
+            connected.V2SetGptReasoningEffort("low");
+            Require(saved.Load(out _).GptReasoningEffort == "low", "GPT reasoning effort reset to low did not persist");
 
             // Verify dedicated Capsule page (placed after Lexicon, before Settings) + White/Black & 01/02/06/08 persistence
             connected.SelectPage("Capsule");

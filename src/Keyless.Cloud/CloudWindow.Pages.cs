@@ -134,12 +134,16 @@ public partial class CloudWindow
         view.PlanRefreshBtn.Click += ReloadPlanClick;
         view.UseGpt.Click += ProviderClick;
         view.PlanConnectBtn.Click += ConnectPlanClick;
+        view.GptEffortLow.Click += GptEffortClick;
+        view.GptEffortMedium.Click += GptEffortClick;
+        view.GptEffortHigh.Click += GptEffortClick;
         view.ChooseDeep.Click += SettingsTabClick;
         view.OpenConsoleDeepButton.Click += OpenConsole;
         view.DeepSave.Click += ConnectDeep;
         view.DeepForget.Click += ForgetDeep;
         view.QwenEditorPanel.Visibility = _connection == null ? Visibility.Visible : Visibility.Collapsed;
         if (_modelWarning != null) Warn(_modelWarning);
+        SyncGptEffortButtons();
         return view;
     }
 
@@ -158,9 +162,6 @@ public partial class CloudWindow
         view.LocalVadOption.Click += ToggleLocalVadClick;
         view.StartWithNote.Click += RuleClick;
         view.CompactPreview.Click += TogglePreview;
-        view.SettingRaw.Click += SetMode;
-        view.SettingSmart.Click += SetMode;
-        view.SettingLong.Click += SetMode;
         view.CleanOption.Click += RuleClick;
         view.GroupOption.Click += RuleClick;
         view.SplitOption.Click += RuleClick;

@@ -35,7 +35,6 @@ public partial class CloudWindow
         if (Busy) return;
         _beforeSearch = Keyboard.FocusedElement;
         SetPool(false, false);
-        ModeList.IsOpen = false;
         CloseModelDropdown();
         Finder.Visibility = Visibility.Visible;
         PageQuery.Clear();

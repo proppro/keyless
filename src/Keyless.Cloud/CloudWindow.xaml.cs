@@ -320,7 +320,6 @@ public partial class CloudWindow : Window
     {
         if (_run != null) return;
         VisitPage(page, section);
-        ModeList.IsOpen = false;
         if (page is "Settings" or "Capsule" or "PlanAccount")
         {
             PresentSettings(page, section);
@@ -341,7 +340,6 @@ public partial class CloudWindow : Window
         // another workspace page is visible, including the editor scroll offset.
         DictatePane.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Hidden;
         LexiconPane.Visibility = page == "Lexicon" ? Visibility.Visible : Visibility.Collapsed;
-        Modes.Visibility = page == "Dictate" ? Visibility.Visible : Visibility.Collapsed;
         CloseModelDropdown();
         SyncNavRadios();
 
@@ -368,7 +366,7 @@ public partial class CloudWindow : Window
     {
         SyncOptions();
         SyncConnectionBadge();
-        Routes.IsEnabled = TopNav.IsEnabled = Modes.IsEnabled = StatusBadge.IsEnabled = true;
+        Routes.IsEnabled = TopNav.IsEnabled = StatusBadge.IsEnabled = true;
         Result.Visibility = _hasResult ? Visibility.Visible : Visibility.Collapsed;
         Mic.ToolTip = _speech == null ? "先选择语音识别模型" : "点击试说，或按住设定的听写键说话";
         AutomationProperties.SetName(Mic, "开始听写");
@@ -451,15 +449,11 @@ public partial class CloudWindow : Window
 
     private void SyncOptions()
     {
-        RawMode.IsChecked = _prefs.Mode == DictationMode.Original;
-        SmartMode.IsChecked = _prefs.Mode == DictationMode.Smart;
-        FormatMode.IsChecked = _prefs.Mode == DictationMode.Structured;
+        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        if (ModelPicker.Child != null) SyncGptEffortButtons();
         if (OptionsHost.Child != null)
         {
-            Options.SettingRaw.IsChecked = _prefs.Mode == DictationMode.Original;
-            Options.SettingSmart.IsChecked = _prefs.Mode == DictationMode.Smart;
-            Options.SettingLong.IsChecked = _prefs.Mode == DictationMode.Structured;
-            Options.FormattingOptions.IsEnabled = _prefs.Mode != DictationMode.Original;
+            Options.FormattingOptions.IsEnabled = true;
             Options.CommandMode.IsChecked = _prefs.VoiceCommands;
             Options.DirectMode.IsChecked = _prefs.InsertAtCursor;
             Options.PasteMode.IsChecked = _prefs.UsePaste;
@@ -729,7 +723,6 @@ public partial class CloudWindow : Window
         }
         if (e.Key != Key.Escape) return;
         e.Handled = true;
-        if (ModeList.IsOpen) { ModeList.IsOpen = false; return; }
         if (ModelPicker.Child != null && Models.ModelDropdownPopup.IsOpen) { CloseModelDropdown(); return; }
         if (_editing != null) _editing.Cancel();
         else if (_checking != null) _checking.Cancel();

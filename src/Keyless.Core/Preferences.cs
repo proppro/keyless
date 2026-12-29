@@ -60,6 +60,7 @@ public sealed record Preferences
     public bool LocalVadTrim { get; init; } = true;
     public int HistoryRetentionDays { get; init; } = 30;
     public int ContextMode { get; init; } = 0;
+    public string GptReasoningEffort { get; init; } = "low";
 
     public static Scene SceneFor(string processName) => processName.ToLowerInvariant() switch
     {

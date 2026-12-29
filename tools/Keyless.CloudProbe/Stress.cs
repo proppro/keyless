@@ -245,7 +245,7 @@ internal static partial class UiChecks
             Show(window);
             Require(window.Editor.IsEnabled && window.TotalWords.Text == "—", "Corrupt data should not block the editor");
             window.OpenSettings("Input");
-            window.Options.SettingLong.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.Options.SplitOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(File.ReadAllText(settings) == "{broken" && File.ReadAllText(days) == "[broken", "Damaged files overwritten");
         }
         finally { window.Close(); }
