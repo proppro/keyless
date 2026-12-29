@@ -17,7 +17,7 @@ public static partial class LocalFallbackPolisher
     [GeneratedRegex(@"(?<old>(?:\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百千万亿]+)(?:点|元|块|万|亿|月|号|日|年|分|秒|天|次|个|周|条|项)?)[，,\s]*(?:不对|说错了|错了)[，,\s]*(?:改成?|换成?|应该是|是)?\s*(?<new>(?:\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百千万亿]+)(?:点|元|块|万|亿|月|号|日|年|分|秒|天|次|个|周|条|项)?)")]
     private static partial Regex NumberSelfCorrection();
 
-    [GeneratedRegex(@"(?<prefix>先|再|去|发|用|改|开|关|把)[^，,。！？\n]{1,6}[，,\s]*(?:不对|说错了|不是)[，,\s]*(?:改成?|换成?|应该是)?\s*(?=\k<prefix>[^，,。！？\n]{1,10})")]
+    [GeneratedRegex(@"(?<prefix>先|再|去|发|用|改|开|关|把)[^，,。！？\n]{1,6}[，,\s]*(?:不对|说错了|重说)[，,\s]*(?:改成?|换成?|应该是)?\s*(?=\k<prefix>[^，,。！？\n]{1,10})")]
     private static partial Regex ClauseSelfCorrection();
 
     [GeneratedRegex(@"\A(?:(?:嗯+|呃+|啊+|哦+|那个|就是说|然后呢|其实吧|怎么说呢|那个啥|反正就是|对吧)[，,、\s]+)+")]
@@ -65,14 +65,11 @@ public static partial class LocalFallbackPolisher
         {
             text = ResolveSelfCorrection(text);
             text = CleanOralFillers(text);
-        }
 
-        // Apply already context-gated soft hints (e.g. 千万 -> 千问 in AI context, guarded against 千万不要/一千万)
-        if (matchedHints is { Length: > 0 })
-            text = ApplyMatchedHints(text, matchedHints);
+            // Apply already context-gated soft hints only outside quoted/code literals
+            if (matchedHints is { Length: > 0 })
+                text = ApplyMatchedHints(text, matchedHints);
 
-        if (!hasProtectedLiteral)
-        {
             text = RepairPunctuation(text);
             if (allowNaturalParagraphs && !text.Contains('\n'))
                 text = SplitLocalParagraphs(text);
@@ -89,7 +86,7 @@ public static partial class LocalFallbackPolisher
         if (!text.Contains("不对", StringComparison.Ordinal) &&
             !text.Contains("说错了", StringComparison.Ordinal) &&
             !text.Contains("错了", StringComparison.Ordinal) &&
-            !text.Contains("不是", StringComparison.Ordinal))
+            !text.Contains("重说", StringComparison.Ordinal))
             return text;
 
         string result = NumberSelfCorrection().Replace(text, m => m.Groups["new"].Value);

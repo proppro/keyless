@@ -307,4 +307,145 @@ public sealed class V2_3CodexAndCorrectionTests
         Assert.Contains("\"cursorBefore\"", llm.LastBody);
         Assert.Contains("NormalPolishTimeoutMs", llm.LastBody);
     }
+
+    [Fact]
+    public async Task NegationContrastAndAmbiguousHomophonesAreStrictlyProtected()
+    {
+        var lexicon = new UnifiedLexicon();
+
+        // 1. Contrast / negation sentences MUST NEVER reverse meaning
+        Assert.Equal("先备份，不是先删除。", LocalFallbackPolisher.Polish("先备份，不是先删除。"));
+        Assert.Equal("我要用千问，不是用豆包。", LocalFallbackPolisher.Polish("我要用千问，不是用豆包。"));
+
+        // 2. Adverbial / quantifier / quoted animal homophones MUST NOT be over-replaced
+        string[] protectedSentences =
+        [
+            "模型千万要保密。",
+            "豆包有千万用户。",
+            "文档中的“飞鼠”是动物。",
+            "千万别删，一千万。"
+        ];
+        foreach (string s in protectedSentences)
+        {
+            var hints = lexicon.MatchedHintsFor(s, "Codex", null);
+            var plan = SpokenDirectiveParser.Parse(s, hasUnresolvedCandidateTerm: hints.Any(h => !h.LocalOnly));
+            var res = await TextPipelineV2.RunAsync(
+                new PolishRequest(s, plan, s, Scene.Editor, [], hints, [], false, ToneScene.AiCodingPrompt),
+                llm: null, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+            Assert.Equal(s, res.FinalText);
+        }
+
+        // 3. Explicit oral self-correction & clear AI-context mishearing still work
+        Assert.Equal("先备份。", LocalFallbackPolisher.Polish("先删掉，不对，先备份。"));
+        var aiHints = lexicon.MatchedHintsFor("豆包和千万哪个好。", "Codex", null);
+        Assert.Equal("豆包和千问哪个好？", LocalFallbackPolisher.Polish("豆包和千万哪个好。", aiHints));
+    }
+
+    [Fact]
+    public async Task ShortRepliesSkipCloudLlmAndNoPunctuationKeepVerbatimWorks()
+    {
+        int llmCalls = 0;
+        var llm = new CapturingLlm((_, _) => { llmCalls++; return "should-not-run"; });
+
+        foreach (string reply in new[] { "收到", "好的", "我在家", "我已经到了" })
+        {
+            var plan = SpokenDirectiveParser.Parse(reply);
+            Assert.True(plan.SkipLlmFastPath, $"Expected fast-path skip for '{reply}'");
+            var res = await TextPipelineV2.RunAsync(
+                new PolishRequest(reply, plan, reply, Scene.Chat, [], [], [], false, ToneScene.InstantChat),
+                llm, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+            Assert.Equal(TextChoice.Base, res.Choice);
+            Assert.Contains("FAST_PATH_SKIP", res.Reasons);
+        }
+        Assert.Equal(0, llmCalls);
+
+        // Zero-punctuation verbatim command ("保留原话嗯那个明天见。") strips cue and skips LLM
+        var keepPlan = SpokenDirectiveParser.Parse("保留原话嗯那个明天见。");
+        Assert.Equal(SpokenAction.KeepVerbatim, keepPlan.Action);
+        Assert.Equal("嗯那个明天见。", keepPlan.ContentText);
+        var keepRes = await TextPipelineV2.RunAsync(
+            new PolishRequest("保留原话嗯那个明天见。", keepPlan, "保留原话嗯那个明天见。", Scene.Chat, [], [], [], false, ToneScene.InstantChat),
+            llm, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+        Assert.Equal(TextChoice.Raw, keepRes.Choice);
+        Assert.Equal("嗯那个明天见。", keepRes.FinalText);
+        Assert.Equal(0, llmCalls);
+    }
+
+    [Fact]
+    public async Task UnifiedLexiconHandlesMenuUndoCascadingPauseLocalOnlyPrivacyOneTimeMigrationAndTombstones()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tmpDir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string lexPath = Path.Combine(tmpDir.FullName, "lexicon-v2.dat");
+            var lex = new UnifiedLexicon(lexPath);
+
+            // 1. Menu remember ("添加到个人词典") supports immediate Undo cleanly
+            var menuReceipt = lex.RememberInScope("NeptuneMenu", null, TermScope.Global, "", alwaysReplace: false, now);
+            Assert.NotNull(menuReceipt);
+            Assert.True(menuReceipt!.CreatedTerm);
+            Assert.Contains(lex.Snapshot().Terms, t => t.Written == "NeptuneMenu");
+            Assert.True(lex.UndoRemember(menuReceipt));
+            Assert.DoesNotContain(lex.Snapshot().Terms, t => t.Written == "NeptuneMenu");
+
+            // 2. Cascading pause stops AlwaysReplace AND ambiguous "千万别删，一千万" is always guarded
+            var qRel = lex.AddManualRelation("千万", "千问", alwaysReplace: true, TermScope.Global, "", localOnly: false, now);
+            Assert.Equal("千万别删，一千万。", lex.ApplyAlwaysReplace("千万别删，一千万。", "Codex", null).Text);
+            Assert.True(lex.ToggleTermStatus(qRel.TermId)); // Pause term -> cascades to relation
+            Assert.Equal("请用千万模型。", lex.ApplyAlwaysReplace("请用千万模型。", "Codex", null).Text);
+
+            // 3. DeleteByWordRule removes both term & replacement relation permanently
+            lex.AddManualRelation("云洲", "云舟", alwaysReplace: true, TermScope.Global, "", localOnly: false, now);
+            Assert.Equal("请打开云舟项目。", lex.ApplyAlwaysReplace("请打开云洲项目。", "Codex", null).Text);
+            Assert.True(lex.DeleteByWordRule("云洲", "云舟"));
+            Assert.Equal("请打开云洲项目。", lex.ApplyAlwaysReplace("请打开云洲项目。", "Codex", null).Text);
+
+            // 4. Tombstone prevents slow-burn history miner from resurrecting deleted term
+            var history = new HistoryStore();
+            history.Record(new Keyless.Core.V2.HistoryEntry(Guid.NewGuid(), Guid.NewGuid(), now.AddHours(-2), "Codex", "Codex", null,
+                "请打开云洲项目。", "请打开云洲项目。", "请打开云舟项目。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+            history.Record(new Keyless.Core.V2.HistoryEntry(Guid.NewGuid(), Guid.NewGuid(), now.AddHours(-1), "Codex", "Codex", null,
+                "看看云洲的接口。", "看看云洲的接口。", "看看云舟的接口。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+            new StyleAndHistoryMiner().RefreshFromHistory(history, now, lex);
+            Assert.DoesNotContain(lex.Snapshot().Terms, t => t.Written == "云舟");
+
+            // 5. Cancel hotword (SetTermLocalOnly) + LocalOnly relation MUST NOT leak into cloud ASR or LLM payload
+            lex.AddManual("ProjectNova", TermScope.Global, "", localOnly: false, nowUtc: now);
+            Assert.Contains("ProjectNova", lex.SelectForCloud("Codex", null, 50, now).StandardTerms);
+            Assert.True(lex.SetTermLocalOnly("ProjectNova", localOnly: true));
+            Assert.DoesNotContain("ProjectNova", lex.SelectForCloud("Codex", null, 50, now).StandardTerms);
+
+            lex.AddManualRelation("内部代号", "AlphaPrivate", alwaysReplace: false, TermScope.Global, "", localOnly: true, now);
+            var privHints = lex.MatchedHintsFor("请记得更新内部代号。", "Codex", null);
+            Assert.Contains(privHints, h => h.Written == "AlphaPrivate" && h.LocalOnly);
+            var llm = new CapturingLlm((_, _) => "请记得更新内部代号。");
+            var plan = SpokenDirectiveParser.Parse("请记得更新内部代号。", hasUnresolvedCandidateTerm: privHints.Any(h => !h.LocalOnly));
+            await TextPipelineV2.RunAsync(
+                new PolishRequest("请记得更新内部代号。", plan, "请记得更新内部代号。", Scene.Editor, [], privHints, [], false, ToneScene.AiCodingPrompt),
+                llm, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+            Assert.DoesNotContain("AlphaPrivate", llm.LastBody);
+
+            // 6. One-time legacy migration persists across restarts and NEVER overwrites user edits
+            string migPath = Path.Combine(tmpDir.FullName, "mig-lexicon.dat");
+            WordRule[] legacyWords = [new("旧词一", "LegacyOne"), new("旧词二", "LegacyTwo"), new("旧词三", "LegacyThree")];
+            var firstBoot = new UnifiedLexicon(migPath);
+            Assert.Equal(3, firstBoot.MigrateLegacyWordsOnce(legacyWords, [], now));
+            Assert.Equal(3, firstBoot.EnableMigratedTermsForCloud());
+            var t2 = firstBoot.Snapshot().Terms.First(t => t.Written == "LegacyTwo");
+            var t3 = firstBoot.Snapshot().Terms.First(t => t.Written == "LegacyThree");
+            firstBoot.ToggleTermStatus(t2.TermId); // Pause LegacyTwo
+            firstBoot.DeleteTerm(t3.TermId);       // Delete LegacyThree
+
+            // Simulate restart with same legacy settings.json
+            var secondBoot = new UnifiedLexicon(migPath);
+            Assert.Equal(0, secondBoot.MigrateLegacyWordsOnce(legacyWords, [], now));
+            var snap2 = secondBoot.Snapshot();
+            Assert.Equal(2, snap2.Terms.Length);
+            Assert.False(snap2.Terms.First(t => t.Written == "LegacyOne").LocalOnly);
+            Assert.Equal(EntryStatus.Paused, snap2.Terms.First(t => t.Written == "LegacyTwo").Status);
+            Assert.DoesNotContain(snap2.Terms, t => t.Written == "LegacyThree");
+        }
+        finally { tmpDir.Delete(true); }
+    }
 }

@@ -64,6 +64,15 @@ public partial class CloudWindow
         _ => HistoryRetention.Days30
     };
 
+    private void TryApplyPlanReasoningEffort()
+    {
+        try { _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort; }
+        catch (Exception ex) when (ConnectionStore.StorageError(ex))
+        {
+            /* Corrupted ChatGPT account file must never block app startup or other providers. */
+        }
+    }
+
     private void InitV2Engine(string root)
     {
         // Store v2 data strictly in user data directory (never inside portable install directory).
@@ -76,23 +85,11 @@ public partial class CloudWindow
         {
             AutoLearnEnabled = _prefs.AutoStyleLearning
         };
-        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        TryApplyPlanReasoningEffort();
 
-        // D30: Migrate existing legacy words preserving prior cloud-sharing limits
-        // (words not previously in SharedNames stay localOnly; new v2 terms follow D22).
-        var sharedLegacy = new HashSet<string>(_prefs.SharedNames, StringComparer.OrdinalIgnoreCase);
-        foreach (var rule in _prefs.Words)
-        {
-            try
-            {
-                bool localOnly = !sharedLegacy.Contains(rule.Written);
-                if (string.Equals(rule.Heard, rule.Written, StringComparison.OrdinalIgnoreCase))
-                    _v2Lexicon.AddManual(rule.Written, TermScope.Global, "", localOnly: localOnly);
-                else
-                    _v2Lexicon.AddManualRelation(rule.Heard, rule.Written, alwaysReplace: true, TermScope.Global, "", localOnly: localOnly);
-            }
-            catch { /* Ignore invalid legacy rule during migration. */ }
-        }
+        // D30: One-time idempotent migration of legacy words preserving prior cloud-sharing limits
+        // so restarts never overwrite user pauses, deletions, or cloud-enable choices.
+        _v2Lexicon.MigrateLegacyWordsOnce(_prefs.Words, _prefs.SharedNames, DateTimeOffset.UtcNow);
 
         // Migrate recognizable legacy MemoryBook notes into UnifiedLexicon (preserving D30 localOnly)
         // and write an export copy of unclassified notes for user safekeeping (real runtime only).
@@ -199,12 +196,14 @@ public partial class CloudWindow
     {
         _v2History.Retention = CurrentHistoryRetention();
         _v2StyleMiner.AutoLearnEnabled = _prefs.AutoStyleLearning;
-        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        TryApplyPlanReasoningEffort();
         if (_shell && _hotkeys != null && _speech != null)
             _hotkeys.SetLearn(true, _prefs.RememberShortcut);
         SyncGlobalSelectionWatcher();
         if (ModelPicker.Child != null) SyncGptEffortButtons();
         if (OptionsHost.Child != null) SyncV2ReferenceControls();
+        if (LexiconPane.Child != null) RefreshLexiconList();
+        RefreshPool();
         V2StateChanged?.Invoke();
     }
 
@@ -334,6 +333,7 @@ public partial class CloudWindow
     public bool V2DeleteHistory(Guid resultId)
     {
         bool ok = _v2History.Delete(resultId, _v2Lexicon, _v2Context);
+        _v2Inbox.Discard(resultId);
         SyncV2EnginePrefs();
         return ok;
     }
@@ -341,7 +341,8 @@ public partial class CloudWindow
     public void V2ClearHistory(bool alsoForgetAutoTerms = false)
     {
         _v2History.ClearAll(_v2Lexicon, alsoForgetAutoTerms, _v2Context);
-        Notify(alsoForgetAutoTerms ? "已清空全部历史并遗忘自动词" : "已清空本机听写历史");
+        _v2Inbox.Clear();
+        Notify(alsoForgetAutoTerms ? "已清空全部历史、待取箱并遗忘自动词" : "已清空本机听写历史与待取箱");
         SyncV2EnginePrefs();
     }
 
@@ -370,7 +371,15 @@ public partial class CloudWindow
 
     public void V2DeleteTerm(Guid termId)
     {
+        var target = _v2Lexicon.Snapshot().Terms.FirstOrDefault(t => t.TermId == termId);
         _v2Lexicon.DeleteTerm(termId);
+        if (target != null)
+        {
+            var nextWords = _prefs.Words.Where(w => !w.Written.Equals(target.Written, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var nextShared = _prefs.SharedNames.Where(n => !n.Equals(target.Written, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (nextWords.Length != _prefs.Words.Length || nextShared.Length != _prefs.SharedNames.Length)
+                SavePreferences(_prefs.WithWords(nextWords) with { SharedNames = nextShared });
+        }
         SyncV2EnginePrefs();
     }
 
@@ -379,7 +388,11 @@ public partial class CloudWindow
         if (_lastRememberReceipt == null) return false;
         bool ok = _v2Lexicon.UndoRemember(_lastRememberReceipt);
         _lastRememberReceipt = null;
-        if (ok) Notify("已撤回上次记住的词条");
+        if (ok)
+        {
+            Notify("已撤回上次记住的词条");
+            Overlay.ShowDone("已撤回记住", 1600);
+        }
         SyncV2EnginePrefs();
         return ok;
     }
@@ -706,12 +719,13 @@ public partial class CloudWindow
         {
             var scope = forceScope ?? (string.IsNullOrWhiteSpace(app) ? TermScope.Global : TermScope.App);
             string scopeKey = scope == TermScope.Global ? "" : app;
-            var rel = _v2Lexicon.AddManualRelation(alignedOld, focused.Selected, alwaysReplace: true, scope, scopeKey, false, now);
-            var receipt = new RememberReceipt(rel.TermId, rel.RelationId, rel.Written, rel.Heard, CreatedTerm: false, CreatedRelation: true);
+            var receipt = _v2Lexicon.RememberInScope(focused.Selected, alignedOld, scope, scopeKey, alwaysReplace: true, now);
+            if (receipt == null) { Notify("该内容无法加入词典"); return null; }
             _lastRememberReceipt = receipt;
-            string autoMsg = $"已设为自动纠正：{rel.Heard} → {rel.Written}";
+            string scopeTag = scope == TermScope.Global ? "所有应用" : $"仅 {app}";
+            string autoMsg = $"已设为自动纠正（{scopeTag}）：{receipt.Heard} → {receipt.Written}";
             Notify(autoMsg);
-            Overlay.ShowNotice(autoMsg, 2400);
+            Overlay.ShowDone(autoMsg, 2400);
             SyncV2EnginePrefs();
             return receipt;
         }
@@ -719,23 +733,17 @@ public partial class CloudWindow
         if (forceScope is TermScope.Global or TermScope.App)
         {
             string scopeKey = forceScope == TermScope.App ? app : "";
-            var term = _v2Lexicon.AddManual(focused.Selected, forceScope.Value, scopeKey, localOnly: false, pinned: false, nowUtc: now);
-            Guid? relId = null;
-            if (!string.IsNullOrEmpty(alignedOld))
-            {
-                var rel = _v2Lexicon.AddManualRelation(alignedOld, focused.Selected, alwaysReplace: false, forceScope.Value, scopeKey, false, now);
-                relId = rel.RelationId;
-            }
-            var manualReceipt = new RememberReceipt(term.TermId, relId, term.Written, alignedOld, CreatedTerm: true, CreatedRelation: relId.HasValue);
-            _lastRememberReceipt = manualReceipt;
-            string scopeLabel = forceScope == TermScope.App && !string.IsNullOrWhiteSpace(app) ? $"（仅 {app}）" : "";
+            var menuReceipt = _v2Lexicon.RememberInScope(focused.Selected, alignedOld, forceScope.Value, scopeKey, alwaysReplace: false, now);
+            if (menuReceipt == null) { Notify("该内容无法加入词典"); return null; }
+            _lastRememberReceipt = menuReceipt;
+            string scopeLabel = forceScope == TermScope.App && !string.IsNullOrWhiteSpace(app) ? $"仅 {app}" : "所有应用";
             string msg = alignedOld != null
-                ? $"已记住{scopeLabel}：{alignedOld} → {term.Written}"
-                : $"已记住{scopeLabel}：{term.Written}";
+                ? $"已记住（{scopeLabel}）：{alignedOld} → {menuReceipt.Written}"
+                : $"已记住（{scopeLabel}）：{menuReceipt.Written}";
             Notify(msg);
-            Overlay.ShowNotice(msg, 2400);
+            Overlay.ShowDone(msg, 2400);
             SyncV2EnginePrefs();
-            return manualReceipt;
+            return menuReceipt;
         }
 
         var defaultReceipt = _v2Lexicon.RememberExplicit(
@@ -755,11 +763,14 @@ public partial class CloudWindow
         }
 
         _lastRememberReceipt = defaultReceipt;
+        var savedTerm = _v2Lexicon.Snapshot().Terms.FirstOrDefault(t => t.TermId == defaultReceipt.TermId);
+        string defaultScope = savedTerm?.Scope == TermScope.Global ? "所有应用"
+            : !string.IsNullOrWhiteSpace(savedTerm?.ScopeKey) ? $"仅 {savedTerm.ScopeKey}" : "当前应用";
         string defaultMsg = defaultReceipt.Heard != null
-            ? $"已记住：{defaultReceipt.Heard} → {defaultReceipt.Written}"
-            : $"已记住：{defaultReceipt.Written}";
+            ? $"已记住（{defaultScope}）：{defaultReceipt.Heard} → {defaultReceipt.Written}"
+            : $"已记住（{defaultScope}）：{defaultReceipt.Written}";
         Notify(defaultMsg);
-        Overlay.ShowNotice(defaultMsg, 2400);
+        Overlay.ShowDone(defaultMsg, 2400);
         SyncV2EnginePrefs();
         return defaultReceipt;
     }

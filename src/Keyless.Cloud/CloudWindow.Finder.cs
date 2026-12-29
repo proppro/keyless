@@ -24,7 +24,7 @@ public partial class CloudWindow
         ("ChatGPT", "文字整理", "Plan", "openai 账号 登录"),
         ("DeepSeek", "文字整理", "Deep", "深度求索"),
         ("用量与费用", "设置", "Usage", "codex 额度 消费 账单"),
-        ("数据与隐私", "设置", "Privacy", "录音 数据")
+        ("数据与隐私", "设置", "Privacy", "录音 数据 划词 记住 右键 上下文 历史 待取箱 光标前文 风格 快捷键")
     ];
 
     private IInputElement? _beforeSearch;

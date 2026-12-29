@@ -450,7 +450,7 @@ public partial class CloudWindow : Window
 
     private void SyncOptions()
     {
-        _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        TryApplyPlanReasoningEffort();
         if (ModelPicker.Child != null) SyncGptEffortButtons();
         if (OptionsHost.Child != null)
         {

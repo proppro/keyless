@@ -38,7 +38,9 @@ public sealed record LexiconRelation(
 public sealed record LexiconSnapshot(
     int Version,
     LexiconTerm[] Terms,
-    LexiconRelation[] Relations)
+    LexiconRelation[] Relations,
+    string[]? DeletedKeys = null,
+    bool LegacyWordsMigrated = false)
 {
     public static readonly LexiconSnapshot Empty = new(1, [], []);
 }
@@ -82,6 +84,8 @@ public sealed class UnifiedLexicon
     private readonly Func<byte[], byte[]>? _unprotect;
     private readonly List<LexiconTerm> _terms = [];
     private readonly List<LexiconRelation> _relations = [];
+    private readonly HashSet<string> _deletedKeys = new(StringComparer.Ordinal);
+    private bool _legacyWordsMigrated;
     private int _version = 1;
 
     public UnifiedLexicon(string? path = null, Func<byte[], byte[]>? protect = null, Func<byte[], byte[]>? unprotect = null)
@@ -94,7 +98,7 @@ public sealed class UnifiedLexicon
 
     public LexiconSnapshot Snapshot()
     {
-        lock (_gate) return new(_version, _terms.ToArray(), _relations.ToArray());
+        lock (_gate) return new(_version, _terms.ToArray(), _relations.ToArray(), _deletedKeys.ToArray(), _legacyWordsMigrated);
     }
 
     public static string NormalizeKey(string written)
@@ -112,6 +116,7 @@ public sealed class UnifiedLexicon
         string key = NormalizeKey(clean);
         lock (_gate)
         {
+            _deletedKeys.Remove(key);
             var existing = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
                 t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
             if (existing != null)
@@ -168,6 +173,96 @@ public sealed class UnifiedLexicon
             _relations.Add(rel);
             SaveLocked();
             return rel;
+        }
+    }
+
+    /// <summary>
+    /// Saves a term/optional relation via QuickRememberMenu with exact CreatedTerm/CreatedRelation tracking
+    /// so immediate Undo always works cleanly without deleting pre-existing manual words.
+    /// </summary>
+    public RememberReceipt? RememberInScope(
+        string selectedWord,
+        string? alignedOld,
+        TermScope scope,
+        string scopeKey,
+        bool alwaysReplace,
+        DateTimeOffset nowUtc)
+    {
+        string clean = selectedWord.Trim();
+        if (clean.Length is < 1 or > 64 || clean.Contains('\n') || PersonalAI.Sensitive(clean))
+            return null;
+        string key = NormalizeKey(clean);
+        lock (_gate)
+        {
+            _deletedKeys.Remove(key);
+            var existingTerm = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
+                t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+            bool createdTerm = existingTerm == null;
+            var term = UpsertTermLocked(clean, TermSource.Remembered, scope, scopeKey, EntryStatus.Active, null, nowUtc);
+
+            Guid? relId = null;
+            bool createdRel = false;
+            if (!string.IsNullOrWhiteSpace(alignedOld) && !alignedOld.Equals(clean, StringComparison.OrdinalIgnoreCase))
+            {
+                string cleanHeard = alignedOld.Trim();
+                var existingRel = _relations.FirstOrDefault(r =>
+                    r.Heard.Equals(cleanHeard, StringComparison.OrdinalIgnoreCase) &&
+                    r.Scope == scope && r.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
+                createdRel = existingRel == null;
+                var rel = UpsertRelationLocked(cleanHeard, term, scope, scopeKey, EntryStatus.Active, TermSource.Remembered, null, nowUtc);
+                if (alwaysReplace && !rel.AlwaysReplace)
+                {
+                    rel = rel with { AlwaysReplace = true };
+                    ReplaceRelationLocked(rel.RelationId, rel);
+                }
+                relId = rel.RelationId;
+            }
+            SaveLocked();
+            return new(term.TermId, relId, term.Written, alignedOld, createdTerm, createdRel);
+        }
+    }
+
+    /// <summary>One-time idempotent migration of legacy Preferences.Words so restarts never overwrite user edits.</summary>
+    public int MigrateLegacyWordsOnce(WordRule[] words, string[] sharedNames, DateTimeOffset nowUtc)
+    {
+        lock (_gate)
+        {
+            if (_legacyWordsMigrated) return 0;
+            _legacyWordsMigrated = true;
+            if (words.Length == 0)
+            {
+                if (_terms.Count > 0 || _relations.Count > 0) SaveLocked();
+                return 0;
+            }
+            var shared = new HashSet<string>(sharedNames, StringComparer.OrdinalIgnoreCase);
+            int migrated = 0;
+            foreach (var rule in words)
+            {
+                string written = rule.Written?.Trim() ?? "";
+                string heard = rule.Heard?.Trim() ?? "";
+                if (written.Length is < 1 or > 64) continue;
+                string key = NormalizeKey(written);
+                if (_deletedKeys.Contains(key)) continue;
+                bool localOnly = !shared.Contains(written);
+                var existing = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == TermScope.Global && t.ScopeKey.Length == 0);
+                var term = existing ?? new LexiconTerm(Guid.NewGuid(), written, key, TermSource.Manual, TermScope.Global, "",
+                    EntryStatus.Active, localOnly, false, 1, nowUtc, nowUtc, []);
+                if (existing == null) _terms.Add(term);
+
+                if (heard.Length > 0 && !heard.Equals(written, StringComparison.OrdinalIgnoreCase))
+                {
+                    bool hasRel = _relations.Any(r => r.Heard.Equals(heard, StringComparison.OrdinalIgnoreCase) &&
+                        r.Scope == TermScope.Global && r.ScopeKey.Length == 0);
+                    if (!hasRel)
+                    {
+                        _relations.Add(new LexiconRelation(Guid.NewGuid(), heard, term.TermId, term.Written,
+                            TermScope.Global, "", EntryStatus.Active, AlwaysReplace: true, TermSource.Manual, [], nowUtc));
+                    }
+                }
+                migrated++;
+            }
+            SaveLocked();
+            return migrated;
         }
     }
 
@@ -243,6 +338,7 @@ public sealed class UnifiedLexicon
 
         lock (_gate)
         {
+            if (_deletedKeys.Contains(NormalizeKey(to))) return false;
             if (cls is EditClassification.HighConfidencePhoneticTech or EditClassification.TechnicalSpellingVariant)
             {
                 // High-confidence English/tech term -> 1st reliable edit activates globally as soft hint!
@@ -260,7 +356,7 @@ public sealed class UnifiedLexicon
                 var existing = _terms.FirstOrDefault(t => t.NormalizedKey == NormalizeKey(to) &&
                     t.Scope == scope && t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
 
-                if (existing != null && existing.Status == EntryStatus.Paused)
+                if (existing != null && existing.Status is EntryStatus.Paused or EntryStatus.Disabled)
                     return false;
 
                 var evidence = existing?.EvidenceResultIds ?? [];
@@ -315,6 +411,7 @@ public sealed class UnifiedLexicon
         lock (_gate)
         {
             string key = NormalizeKey(clean);
+            _deletedKeys.Remove(key);
             var existingTerm = _terms.FirstOrDefault(t => t.NormalizedKey == key && t.Scope == scope &&
                 t.ScopeKey.Equals(scopeKey, StringComparison.OrdinalIgnoreCase));
             bool createdTerm = existingTerm == null;
@@ -397,9 +494,55 @@ public sealed class UnifiedLexicon
     {
         lock (_gate)
         {
+            var removed = _terms.Where(t => t.TermId == termId).ToArray();
+            foreach (var t in removed)
+                _deletedKeys.Add(t.NormalizedKey);
             _terms.RemoveAll(t => t.TermId == termId);
             _relations.RemoveAll(r => r.TermId == termId);
             SaveLocked();
+        }
+    }
+
+    /// <summary>Synchronizes deletion from legacy sidebar dictionary list directly into UnifiedLexicon.</summary>
+    public bool DeleteByWordRule(string heard, string written)
+    {
+        string key = NormalizeKey(written);
+        string cleanHeard = heard.Trim();
+        lock (_gate)
+        {
+            bool changed = false;
+            if (!string.IsNullOrEmpty(cleanHeard) && !cleanHeard.Equals(written.Trim(), StringComparison.OrdinalIgnoreCase))
+                changed |= _relations.RemoveAll(r => r.Heard.Equals(cleanHeard, StringComparison.OrdinalIgnoreCase) &&
+                    NormalizeKey(r.Written) == key) > 0;
+            bool hasOtherRel = _relations.Any(r => NormalizeKey(r.Written) == key);
+            if (!hasOtherRel || cleanHeard.Equals(written.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                changed |= _terms.RemoveAll(t => t.NormalizedKey == key) > 0;
+                changed |= _relations.RemoveAll(r => NormalizeKey(r.Written) == key) > 0;
+                _deletedKeys.Add(key);
+            }
+            if (changed) SaveLocked();
+            return changed;
+        }
+    }
+
+    /// <summary>Synchronizes hotword toggle (cloud eligibility) for all matching entries in UnifiedLexicon.</summary>
+    public bool SetTermLocalOnly(string written, bool localOnly)
+    {
+        string key = NormalizeKey(written);
+        lock (_gate)
+        {
+            bool changed = false;
+            for (int i = 0; i < _terms.Count; i++)
+            {
+                if (_terms[i].NormalizedKey == key && _terms[i].LocalOnly != localOnly)
+                {
+                    _terms[i] = _terms[i] with { LocalOnly = localOnly };
+                    changed = true;
+                }
+            }
+            if (changed) SaveLocked();
+            return changed;
         }
     }
 
@@ -424,6 +567,12 @@ public sealed class UnifiedLexicon
             var cur = _terms[idx];
             var next = cur.Status == EntryStatus.Active ? EntryStatus.Paused : EntryStatus.Active;
             _terms[idx] = cur with { Status = next };
+            // Cascade pause/resume to all linked replacement relations so paused terms never replace!
+            for (int i = 0; i < _relations.Count; i++)
+            {
+                if (_relations[i].TermId == termId && _relations[i].Status != EntryStatus.Disabled)
+                    _relations[i] = _relations[i] with { Status = next };
+            }
             SaveLocked();
             return true;
         }
@@ -558,7 +707,9 @@ public sealed class UnifiedLexicon
         (
             "千万", "千问",
             ["豆包", "模型", "语音", "识别", "阿里", "通义", "大模型", "千问", "DeepSeek", "Codex", "ChatGPT", "百炼", "热词", "Qwen", "ASR", "转写"],
-            ["千万不要", "千万别", "千万不能", "千万注意", "千万小心", "千万记得", "千万记住", "一千万", "两千万", "二千万", "三千万", "四千万", "五千万", "六千万", "七千万", "八千万", "九千万", "几千万", "上千万", "数千万", "千万级", "千万次", "千万个", "千万元", "千万块", "千万美", "千万年", "千万倍", "千万人口"]
+            ["千万不要", "千万别", "千万不能", "千万不可", "千万要", "千万得", "千万需", "千万一定", "千万莫", "千万勿", "千万注意", "千万小心", "千万记得", "千万记住",
+             "一千万", "两千万", "二千万", "三千万", "四千万", "五千万", "六千万", "七千万", "八千万", "九千万", "几千万", "上千万", "数千万", "有千万", "超千万", "近千万", "破千万", "达千万",
+             "千万用户", "千万人", "千万级", "千万次", "千万个", "千万元", "千万块", "千万美", "千万年", "千万倍", "千万人口", "千万条", "千万行", "千万名", "千万份", "千万笔", "千万台", "千万家", "千万流量", "千万并发", "千万像素"]
         ),
         (
             "斗包", "豆包",
@@ -573,29 +724,32 @@ public sealed class UnifiedLexicon
         (
             "飞鼠", "飞书",
             ["文档", "消息", "群", "会议", "表格", "应用", "发给", "微信", "钉钉", "飞书", "多维表格"],
-            []
+            ["动物", "松鼠", "哺乳", "老鼠", "野生", "森林", "滑翔"]
         )
     ];
 
     /// <summary>
     /// Section 16 supplement: Returns ONLY active relation hints whose `Heard` actually appears in current `rawText`,
-    /// plus built-in context-gated homophone soft hints (e.g. 千万->千问 ONLY in AI/model context, never for 千万不要/一千万).
-    /// Zero unrelated error strings are ever sent to the cloud.
+    /// plus built-in context-gated homophone soft hints (e.g. 千万->千问 ONLY in AI/model context, never for 千万不要/千万要/一千万/千万用户).
+    /// Propagates LocalOnly so TextPipelineV2 never leaks private local-only relations into cloud payloads.
     /// </summary>
     public MatchedHint[] MatchedHintsFor(string rawText, string appName, string? projectName, string[]? recentContext = null)
     {
         if (string.IsNullOrWhiteSpace(rawText)) return [];
         lock (_gate)
         {
+            var termById = _terms.ToDictionary(t => t.TermId);
             var results = _relations
                 .Where(r => r.Status == EntryStatus.Active &&
+                            (!termById.TryGetValue(r.TermId, out var parent) || parent.Status == EntryStatus.Active) &&
                             MatchesScope(r.Scope, r.ScopeKey, appName, projectName) &&
                             rawText.Contains(r.Heard, StringComparison.OrdinalIgnoreCase) &&
                             !IsGuardedAmbiguousContext(r.Heard, r.Written, rawText))
                 .GroupBy(r => r.Heard, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.OrderByDescending(r => r.Source == TermSource.Manual ? 2 : 1)
                               .ThenByDescending(r => r.LastConfirmedUtc).First())
-                .Select(r => new MatchedHint(r.Heard, r.Written))
+                .Select(r => new MatchedHint(r.Heard, r.Written,
+                    LocalOnly: termById.TryGetValue(r.TermId, out var parent) && parent.LocalOnly))
                 .Take(8)
                 .ToList();
 
@@ -604,11 +758,13 @@ public sealed class UnifiedLexicon
                 ? rawText + "\n" + string.Join("\n", recentContext)
                 : rawText;
 
+            bool hasQuotes = rawText.AsSpan().ContainsAny("“”「」\"'");
             foreach (var (heard, written, positiveCues, negativePatterns) in BuiltInContextualHints)
             {
                 if (results.Count >= 8) break;
                 if (seenHeard.Contains(heard)) continue;
                 if (!rawText.Contains(heard, StringComparison.Ordinal)) continue;
+                if (hasQuotes && IsQuotedToken(rawText, heard)) continue;
 
                 // Respect user's explicit paused/disabled rule or ignored term
                 bool blockedByUser = _relations.Any(r =>
@@ -617,11 +773,12 @@ public sealed class UnifiedLexicon
                     r.Status is EntryStatus.Paused or EntryStatus.Disabled) ||
                     _terms.Any(t =>
                     t.NormalizedKey == NormalizeKey(written) &&
-                    t.Status is EntryStatus.Paused or EntryStatus.Disabled);
+                    t.Status is EntryStatus.Paused or EntryStatus.Disabled) ||
+                    _deletedKeys.Contains(NormalizeKey(written));
                 if (blockedByUser) continue;
 
                 if (negativePatterns.Any(neg => rawText.Contains(neg, StringComparison.Ordinal))) continue;
-                if (IsPrecededByNumeral(rawText, heard)) continue;
+                if (IsGuardedAmbiguousContext(heard, written, rawText)) continue;
 
                 bool hasCue = positiveCues.Any(cue => combinedContext.Contains(cue, StringComparison.OrdinalIgnoreCase));
                 if (!hasCue) continue;
@@ -634,10 +791,33 @@ public sealed class UnifiedLexicon
         }
     }
 
+    private static bool IsQuotedToken(string text, string token)
+    {
+        int idx = text.IndexOf(token, StringComparison.Ordinal);
+        while (idx >= 0)
+        {
+            if (idx > 0 && idx + token.Length < text.Length)
+            {
+                char prev = text[idx - 1];
+                char next = text[idx + token.Length];
+                if ((prev is '“' or '「' or '"' or '\'') && (next is '”' or '」' or '"' or '\''))
+                    return true;
+            }
+            idx = text.IndexOf(token, idx + token.Length, StringComparison.Ordinal);
+        }
+        return false;
+    }
+
     private static bool IsGuardedAmbiguousContext(string heard, string written, string rawText)
     {
+        if (heard.Equals("飞鼠", StringComparison.Ordinal) && written.Equals("飞书", StringComparison.Ordinal))
+        {
+            if (IsQuotedToken(rawText, heard)) return true;
+            return BuiltInContextualHints[3].NegativePatterns.Any(neg => rawText.Contains(neg, StringComparison.Ordinal));
+        }
         if (!heard.Equals("千万", StringComparison.Ordinal) || !written.Equals("千问", StringComparison.Ordinal))
             return false;
+        if (IsQuotedToken(rawText, heard)) return true;
         var guard = BuiltInContextualHints[0].NegativePatterns;
         return guard.Any(neg => rawText.Contains(neg, StringComparison.Ordinal)) || IsPrecededByNumeral(rawText, heard);
     }
@@ -650,7 +830,7 @@ public sealed class UnifiedLexicon
             if (idx > 0)
             {
                 char prev = text[idx - 1];
-                if (char.IsAsciiDigit(prev) || "零〇一二两三四五六七八九十百几上数".Contains(prev))
+                if (char.IsAsciiDigit(prev) || "零〇一二两三四五六七八九十百几上数有超近破达".Contains(prev))
                     return true;
             }
             idx = text.IndexOf(token, idx + token.Length, StringComparison.Ordinal);
@@ -667,6 +847,7 @@ public sealed class UnifiedLexicon
         string key = NormalizeKey(clean);
         lock (_gate)
         {
+            _deletedKeys.Add(key);
             bool found = false;
             for (int i = 0; i < _terms.Count; i++)
             {
@@ -699,9 +880,12 @@ public sealed class UnifiedLexicon
         if (string.IsNullOrEmpty(text)) return (text, []);
         lock (_gate)
         {
+            var termById = _terms.ToDictionary(t => t.TermId);
             var rules = _relations
                 .Where(r => r.Status == EntryStatus.Active && r.AlwaysReplace &&
-                            MatchesScope(r.Scope, r.ScopeKey, appName, projectName))
+                            (!termById.TryGetValue(r.TermId, out var parent) || parent.Status == EntryStatus.Active) &&
+                            MatchesScope(r.Scope, r.ScopeKey, appName, projectName) &&
+                            !IsGuardedAmbiguousContext(r.Heard, r.Written, text))
                 .OrderByDescending(r => r.Heard.Length)
                 .ToArray();
             if (rules.Length == 0) return (text, []);
@@ -954,6 +1138,10 @@ public sealed class UnifiedLexicon
             _terms.AddRange(snap.Terms ?? []);
             _relations.Clear();
             _relations.AddRange(snap.Relations ?? []);
+            _deletedKeys.Clear();
+            foreach (var k in snap.DeletedKeys ?? [])
+                if (!string.IsNullOrWhiteSpace(k)) _deletedKeys.Add(k);
+            _legacyWordsMigrated = snap.LegacyWordsMigrated;
         }
         catch { /* Never overwrite unreadable lexicon file with empty data. */ }
     }
@@ -965,7 +1153,8 @@ public sealed class UnifiedLexicon
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new LexiconSnapshot(_version, _terms.ToArray(), _relations.ToArray()), Json);
+            var snap = new LexiconSnapshot(_version, _terms.ToArray(), _relations.ToArray(), _deletedKeys.ToArray(), _legacyWordsMigrated);
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snap, Json);
             if (_protect != null) bytes = _protect(bytes);
             string tmp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllBytes(tmp, bytes);

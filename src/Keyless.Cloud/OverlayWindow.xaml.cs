@@ -102,7 +102,9 @@ public partial class OverlayWindow : Window
         LiveDot.Fill = new SolidColorBrush(rec);
         Dot1.Fill = Dot2.Fill = Dot3.Fill = inkBrush;
         DoneCheck.Stroke = new SolidColorBrush(ok);
-        NoticeIcon.Stroke = inkBrush;
+        DoneText.Foreground = inkBrush;
+        NoticeIcon.Stroke = new SolidColorBrush(rec);
+        NoticeText.Foreground = inkBrush;
         CaptionBubble.Background = new SolidColorBrush(white ? Color.FromArgb(242, 255, 255, 255) : Color.FromArgb(236, 22, 24, 30));
         CaptionBubble.BorderBrush = new SolidColorBrush(border);
         LiveCaption.Foreground = inkBrush;
@@ -203,6 +205,9 @@ public partial class OverlayWindow : Window
         StopPulse();
         CaptionBubble.Visibility = Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(DoneStrip, label);
+        bool showText = !string.IsNullOrWhiteSpace(label) && label is not ("已输入" or "预览完成");
+        DoneText.Text = showText ? label : "";
+        DoneText.Visibility = showText ? Visibility.Visible : Visibility.Collapsed;
         FinishButton.Visibility = Visibility.Collapsed;
         ProcessingStrip.Visibility = Visibility.Collapsed;
         Notice.Visibility = Visibility.Collapsed;
@@ -230,6 +235,7 @@ public partial class OverlayWindow : Window
         StopPulse();
         CaptionBubble.Visibility = Visibility.Collapsed;
         NoticeMessage = message;
+        NoticeText.Text = string.IsNullOrWhiteSpace(message) ? "打开 Keyless" : message;
         System.Windows.Automation.AutomationProperties.SetName(Notice, message + "，打开 Keyless");
         FinishButton.Visibility = Visibility.Collapsed;
         ProcessingStrip.Visibility = Visibility.Collapsed;

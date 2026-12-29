@@ -43,6 +43,10 @@ public static partial class SpokenDirectiveParser
     [GeneratedRegex(@"^(?:请|麻烦|帮我)?(?:下面这句|接下来这句|这段话?)?(?:(?<keep>保留原话|原样输出|不要润色|别润色)|(?<tone>说得客气一点|客气一点说|语气客气一点)|(?<num>编个号|标个号|分点(?:列一下|列出)?|列成?清单|分(?<cnt>[一二两三四五六七八九十\d]+)[条点项])|(?<para>分(?<pcnt>[一二两三四五六七八九十\d]+)?段))[，,：:。.\s]+(?<body>.+)$")]
     private static partial Regex LeadingDirective();
 
+    // Direct no-punctuation keep-verbatim prefix: "保留原话嗯那个明天见。"
+    [GeneratedRegex(@"^(?:请|麻烦|帮我)?(?:下面这句|接下来这句|这段话?)?(?:保留原话|原样输出|不要润色|别润色)(?<body>[^\s，,：:。.].+)$")]
+    private static partial Regex LeadingKeepDirect();
+
     // Inline newline cue: "上午开会，另起一行，下午评审"
     [GeneratedRegex(@"(?<!文案是|写着|叫做|是[""“']?)[，,。.\s]*另起一行[，,。.\s]*")]
     private static partial Regex InlineNewlineCue();
@@ -65,6 +69,15 @@ public static partial class SpokenDirectiveParser
     // Trailing mild tone cue: "...，说得客气点"
     [GeneratedRegex(@"[，,。.\s]*(?:帮我|请)?(?:说得|写得|改得)?(?:更)?(?:客气一点|客气点|委婉一点|正式一点)[。！!？?\s]*$")]
     private static partial Regex TrailingToneDirective();
+
+    private static readonly HashSet<string> CleanShortReplies = new(StringComparer.Ordinal)
+    {
+        "好", "好的", "好呀", "好啊", "行", "行的", "可以", "收到", "知道了", "我知道了",
+        "明白", "明白了", "好的明白", "没问题", "谢谢", "好的谢谢", "谢谢你", "辛苦了",
+        "稍等", "马上", "马上到", "马上来", "我在", "在的", "我在家", "在路上", "我已经到了",
+        "我到了", "先这样", "好的先这样", "不用了", "没事", "没关系", "不对", "是的", "对的",
+        "不是", "不要", "不客气", "晚安", "早安", "再见", "拜拜"
+    };
 
     public static EditPlan Parse(string raw, bool hasUnresolvedCandidateTerm = false)
     {
@@ -131,6 +144,14 @@ public static partial class SpokenDirectiveParser
             }
         }
 
+        var keepDirect = LeadingKeepDirect().Match(text);
+        if (keepDirect.Success)
+        {
+            string body = keepDirect.Groups["body"].Value.Trim();
+            if (VisibleUnits(body) >= 2)
+                return new(SpokenAction.KeepVerbatim, body, text[..^body.Length].Trim(), null, 1, false, false, true, ["VOICE_KEEP"]);
+        }
+
         // 4. Trailing mild tone directive
         var toneTail = TrailingToneDirective().Match(text);
         if (toneTail.Success)
@@ -178,11 +199,15 @@ public static partial class SpokenDirectiveParser
         int units = VisibleUnits(text);
         bool hasDisfluency = SpokenDisfluency().IsMatch(text);
         bool hasSelfCorrection = SelfCorrection().IsMatch(text);
-        bool hasHomophoneTrap = text.AsSpan().IndexOfAny("在再的地得做作那哪像象以已") >= 0;
+        string bare = text.TrimEnd('。', '！', '!', '？', '?', '，', ',', ' ');
+        bool isCleanShortReply = CleanShortReplies.Contains(bare);
+        // Only treat genuinely ambiguous short homophones as traps; don't block everyday "好的/我在家/我已经到了"
+        bool hasHomophoneTrap = !isCleanShortReply && text.AsSpan().IndexOfAny("再地得做作哪像象") >= 0;
         // >=75 units allow natural paragraph breaks on topic shift (never auto-number without spoken cue)
         bool allowNaturalParagraphs = units >= 75;
         // D09: Fast-path skip for ultra-short clean utterances (<= 6 visible units, no disfluencies or homophone traps)
-        bool skipFastPath = units <= 6 && !hasDisfluency && !hasSelfCorrection && !hasUnresolvedCandidateTerm && !hasHomophoneTrap;
+        bool skipFastPath = !hasDisfluency && !hasSelfCorrection && !hasUnresolvedCandidateTerm &&
+            (isCleanShortReply || (units <= 6 && !hasHomophoneTrap));
         return new(SpokenAction.Default, text, null, null, 1, false, allowNaturalParagraphs, skipFastPath, reasons);
     }
 

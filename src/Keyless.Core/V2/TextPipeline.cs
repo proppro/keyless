@@ -5,7 +5,7 @@ namespace Keyless.Core.V2;
 
 public sealed record FewShotPair(string Id, string Tag, string Input, string Output);
 
-public sealed record MatchedHint(string Heard, string Written);
+public sealed record MatchedHint(string Heard, string Written, bool LocalOnly = false);
 
 public sealed record PolishRequest(
     string RawText,
@@ -140,7 +140,8 @@ public static class TextPipelineV2
             return new(baseText, TextChoice.Base, false, false, reasons.ToArray());
 
         // 2. Fast-path skip for short clean utterances (D09) -> zero polish latency!
-        if (req.Plan.SkipLlmFastPath && req.MatchedLocalHints.Length == 0)
+        var cloudHints = req.MatchedLocalHints.Where(h => !h.LocalOnly).ToArray();
+        if (req.Plan.SkipLlmFastPath && cloudHints.Length == 0)
         {
             reasons.Add("FAST_PATH_SKIP");
             return new(baseText, TextChoice.Base, false, false, reasons.ToArray());
@@ -187,8 +188,8 @@ public static class TextPipelineV2
                 payload["preserveIdioms"] = req.PreserveIdioms;
             if (req.StandardTerms.Length > 0)
                 payload["terms"] = req.StandardTerms;
-            if (req.MatchedLocalHints.Length > 0)
-                payload["matchedHints"] = req.MatchedLocalHints.Select(h => new { heard = h.Heard, written = h.Written }).ToArray();
+            if (cloudHints.Length > 0)
+                payload["matchedHints"] = cloudHints.Select(h => new { heard = h.Heard, written = h.Written }).ToArray();
             if (req.RecentContextSnippets.Length > 0)
                 payload[req.IsFarSessionReference ? "farSessionReference" : "recentContext"] = req.RecentContextSnippets;
             if (!string.IsNullOrWhiteSpace(req.CursorPrefix))
@@ -203,8 +204,8 @@ public static class TextPipelineV2
             candidate = StripCodeFence(candidate);
             candidate = ApplyEndingPreference(candidate, effectiveOmitPeriod);
 
-            var allowedTerms = req.MatchedLocalHints.Length > 0
-                ? req.StandardTerms.Concat(req.MatchedLocalHints.Select(h => h.Written)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            var allowedTerms = cloudHints.Length > 0
+                ? req.StandardTerms.Concat(cloudHints.Select(h => h.Written)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
                 : req.StandardTerms;
 
             var verdict = FidelityGuard.Evaluate(

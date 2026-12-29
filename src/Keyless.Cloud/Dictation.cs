@@ -348,7 +348,15 @@ public partial class CloudWindow
 
     internal async Task BeginAsync(bool held, bool continuous = false, bool command = false, TextBox? forceInApp = null)
     {
-        if (Busy || _speech is not { } api) return;
+        if (Busy || _speech is not { } api)
+        {
+            if (_run is { Editing: true } && (held || continuous) && !_exiting)
+            {
+                Notify("上句还在整理中，本次未录音");
+                Overlay.ShowNotice("上句还在整理，未录音", 1500);
+            }
+            return;
+        }
         var editorAI = EditorAI; // Freeze the route for this utterance.
         if (command && (editorAI == null || !_prefs.VoiceCommands)) return;
         StopTest();
@@ -395,6 +403,13 @@ public partial class CloudWindow
                 return;
             }
             token.ThrowIfCancellationRequested();
+            var contextLevel = CurrentContextLevel();
+            // Capture L2 read-only cursor prefix right at recording start while target window is verified focused,
+            // and strictly only when master ContextMode is NOT Off.
+            string? capturedCursorPrefix = contextLevel != Keyless.Core.V2.ContextLevel.Off &&
+                _prefs.EnableCursorContextL2 && target != null && _useDevice
+                ? InputTarget.DictationWatch.TryReadCursorPrefix(window, 120)
+                : null;
             string? selected = null;
             if (command)
             {
@@ -413,7 +428,7 @@ public partial class CloudWindow
 
             // v2.2: 32-slot LRU multi-session context pool + cold history backfill + L1 window terms + S/A/C mined terms
             var resolvedContext = _v2Context.ResolveForWindow(
-                CurrentContextLevel(),
+                contextLevel,
                 windowCtx, _v2Lexicon, _v2History,
                 termCapacity: 100, now, _useDevice ? _v2StyleMiner : null);
 
@@ -437,7 +452,7 @@ public partial class CloudWindow
             // Unified v2 automatic pipeline: always capture natural speech with native smoothing & hotwords.
             // One-off verbatim output is triggered cleanly by speaking "保留原话", and raw text stays viewable in history.
             const WritingStyle style = WritingStyle.Natural;
-            // Always publish interim captions to the capsule (if ShowCapsuleCaption is ON) or local editor
+            // Publish interim partials for in-app TextBoxStream only (external capsule stays minimalist waveform)
             Action<string> preview = !command ? session.Previews.Publish : static _ => { };
             Keyless.Core.V2.LocalVad.StreamFilter? vad = _prefs.LocalVadTrim && _useDevice
                 ? new Keyless.Core.V2.LocalVad.StreamFilter()
@@ -460,7 +475,7 @@ public partial class CloudWindow
 
             // R -> S -> B -> C -> F via Keyless v2 zero-click automatic 6-scene pipeline
             var matchedHints = _v2Lexicon.MatchedHintsFor(raw, windowCtx.AppName, windowCtx.ProjectName, resolvedContext.BodySnippets);
-            var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Length > 0);
+            var editPlan = Keyless.Core.V2.SpokenDirectiveParser.Parse(raw, hasUnresolvedCandidateTerm: matchedHints.Any(h => !h.LocalOnly));
             var (alwaysReplaced, appliedRelationIds) = _v2Lexicon.ApplyAlwaysReplace(editPlan.ContentText, windowCtx.AppName, windowCtx.ProjectName);
             var autoPrefs = _prefs.Mode == DictationMode.Original ? _prefs with { Mode = DictationMode.Smart } : _prefs;
             var localDraft = autoPrefs.FinalizeDictation(writer, alwaysReplaced, scene);
@@ -507,9 +522,6 @@ public partial class CloudWindow
                     || (_prefs.OmitChatPeriod && scene == Scene.Chat)
                     || (windowCtx.ToneScene == Keyless.Core.V2.ToneScene.ShortSearch)
                     || (_prefs.AutoStyleLearning && sceneStyle.PreferOmitPeriod == true);
-                string? cursorPrefix = _prefs.EnableCursorContextL2 && target != null && _useDevice
-                    ? InputTarget.DictationWatch.TryReadCursorPrefix(window, 120)
-                    : null;
                 var outcome = await Keyless.Core.V2.TextPipelineV2.RunAsync(
                     new Keyless.Core.V2.PolishRequest(
                         RawText: raw,
@@ -524,7 +536,7 @@ public partial class CloudWindow
                         IsFarSessionReference: resolvedContext.IsFarSessionReference,
                         StyleHint: styleHint,
                         PreserveIdioms: preserveIdioms,
-                        CursorPrefix: cursorPrefix),
+                        CursorPrefix: capturedCursorPrefix),
                     llm: editorAI?.Plan,
                     aiPolishEnabled: aiEnabled,
                     remainingBudgetMs: remainingMs,

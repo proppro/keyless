@@ -62,17 +62,19 @@
             <Ellipse x:Name="Dot3" Fill="#141412" Width="5.5" Height="5.5" Opacity="0.32"/>
           </StackPanel>
 
-          <!-- Done state: checkmark only -->
+          <!-- Done state: green checkmark + optional compact label (e.g. 已记住) -->
           <StackPanel x:Name="DoneStrip" Visibility="Collapsed" Orientation="Horizontal"
-                      HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,0">
+                      HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,0">
             <Path x:Name="DoneCheck" Data="M1,5.5 L4.2,8.7 L10.5,1.5" Stroke="#10B981" StrokeThickness="1.9"
                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                   VerticalAlignment="Center"/>
+            <TextBlock x:Name="DoneText" Visibility="Collapsed" Margin="7,0,0,0" FontSize="12" FontWeight="Medium"
+                       Foreground="#141519" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
           </StackPanel>
 
-          <!-- Errors are actionable. Keep the explanation in the workspace. -->
+          <!-- Errors / warnings are distinct & actionable with short text -->
           <Button x:Name="Notice" Visibility="Collapsed" Click="OpenClick"
-                  Height="34" Padding="16,0" Focusable="False" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="打开 Keyless">
+                  Height="34" Padding="14,0" Focusable="False" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="打开 Keyless">
             <Button.Template>
               <ControlTemplate TargetType="Button">
                 <Border x:Name="Hit" Background="Transparent" CornerRadius="17" Padding="{TemplateBinding Padding}">
@@ -85,8 +87,12 @@
                 </ControlTemplate.Triggers>
               </ControlTemplate>
             </Button.Template>
-            <Path x:Name="NoticeIcon" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M9,1 A8,8 0 1 1 8.99,1 M9,5 V10 M9,13 V13.3" Width="18" Height="18" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path x:Name="NoticeIcon" Stroke="#E54533" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M9,1 A8,8 0 1 1 8.99,1 M9,5 V10 M9,13 V13.3" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+              <TextBlock x:Name="NoticeText" Margin="7,0,0,0" FontSize="12" FontWeight="Medium"
+                         Foreground="#141519" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </StackPanel>
           </Button>
         </Grid>
       </Border>

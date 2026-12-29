@@ -173,21 +173,27 @@ public partial class CloudWindow
             Library.WrittenInput.Clear();
             RefreshLexiconList();
             SyncV2EnginePrefs();
+            RefreshPool();
             Notify($"已添加「{written}」");
         }
         catch (ArgumentException ex) { Notify(ex.Message); }
     }
 
-    // Preferences and MemoryBook replace these arrays on each edit, import or undo.
+    // Preferences and UnifiedLexicon stay synchronized on every hotword toggle.
     private void ToggleHotword(string written)
     {
         if (Busy) return;
-        bool currently = _prefs.SharedNames.Contains(written);
+        string key = Keyless.Core.V2.UnifiedLexicon.NormalizeKey(written);
+        var v2Snap = _v2Lexicon.Snapshot();
+        bool v2Cloud = v2Snap.Terms.Any(t => t.NormalizedKey == key && t.Status == Keyless.Core.V2.EntryStatus.Active && !t.LocalOnly);
+        bool currently = v2Cloud || _prefs.SharedNames.Contains(written, StringComparer.OrdinalIgnoreCase);
         string[] next = currently
-            ? _prefs.SharedNames.Where(n => n != written).ToArray()
+            ? _prefs.SharedNames.Where(n => !n.Equals(written, StringComparison.OrdinalIgnoreCase)).ToArray()
             : [.. _prefs.SharedNames, written];
+        _v2Lexicon.SetTermLocalOnly(written, localOnly: currently);
         if (SavePreferences(_prefs with { SharedNames = next }) is { } err) { Notify(err); return; }
         RefreshLexiconList();
+        SyncV2EnginePrefs();
         Notify(currently ? $"已取消热词「{written}」" : $"已将「{written}」设为热词");
     }
 

@@ -98,7 +98,7 @@ internal sealed partial class InputTarget
         /// </summary>
         internal static string? TryReadCursorPrefix(nint hwnd, int maxChars = 120)
         {
-            if (hwnd == 0 || IsOwnWindow(hwnd)) return null;
+            if (hwnd == 0 || IsOwnWindow(hwnd) || GetForegroundWindow() != hwnd) return null;
             string process = ApplicationName(hwnd);
             if (!CursorPrefixWhitelist.Contains(process) || IsBlockedTarget(hwnd, process)) return null;
             try
@@ -107,6 +107,7 @@ internal sealed partial class InputTarget
                 if (field == null || !field.Current.HasKeyboardFocus || !field.Current.IsEnabled ||
                     field.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty, true) is not false)
                     return null;
+                if (GetForegroundWindow() != hwnd) return null;
                 if (!field.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
                 var sel = ((TextPattern)pattern).GetSelection();
                 if (sel.Length != 1) return null;
@@ -115,6 +116,7 @@ internal sealed partial class InputTarget
                 left.MoveEndpointByRange(end, sel[0], start);
                 left.MoveEndpointByUnit(start, TextUnit.Character, -maxChars);
                 string text = left.GetText(maxChars + 1).Trim();
+                if (GetForegroundWindow() != hwnd) return null;
                 if (text.Length == 0 || PersonalAI.Sensitive(text)) return null;
                 return text.Length > maxChars ? text[^maxChars..] : text;
             }
