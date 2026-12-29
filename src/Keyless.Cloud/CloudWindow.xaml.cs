@@ -40,7 +40,7 @@ public partial class CloudWindow : Window
     private OverlayWindow? _overlay;
     private bool _warmingOverlay;
     private string _activePage = "Dictate";
-    private bool Busy => _run != null || _checking != null || _editing != null || _planBusy != null || _chatBusy != null || _exiting;
+    private bool Busy => _run != null || _checking != null || _editing != null || _planBusy != null || _exiting;
 
     internal CloudWindow(string root, bool shell, Func<IAudioInput>? input = null, ISpeechApi? speech = null,
         Func<QwenRealtime, CancellationToken, Task>? verify = null,
@@ -144,7 +144,8 @@ public partial class CloudWindow : Window
         HwndSource.FromHwnd(handle)?.AddHook(AudioDeviceChanged);
         _hotkeys = new Hotkeys(handle);
         _hotkeys.Cancel += () => End(true);
-        _hotkeys.Learn += RememberFocusedSelection;
+        _hotkeys.Learn += () => RememberFocusedSelection(allowClipboardFallback: true);
+        InitGlobalSelectionWatcher();
         Arm();
     }
 
@@ -208,8 +209,9 @@ public partial class CloudWindow : Window
             }, DispatcherPriority.ContextIdle);
         }
         _tray ??= new TrayIcon(new WindowInteropHelper(this).Handle, Restore, Quit);
-        // Register low-conflict Remember hotkey gracefully; never block dictation if unavailable.
-        _hotkeys.SetLearn(true);
+        // Register configurable Remember hotkey gracefully; never block dictation if unavailable.
+        _hotkeys.SetLearn(true, _prefs.RememberShortcut);
+        SyncGlobalSelectionWatcher();
         if (!_control.Enable(new WindowInteropHelper(this).Handle)) Notify("快捷键不可用，请点击伙伴试说。");
     }
 
@@ -344,7 +346,7 @@ public partial class CloudWindow : Window
         SyncNavRadios();
 
         if (AnimateSpace && !switchSpace) FadeIn(MainContent);
-        if (page == "Lexicon") SetLexiconSub(section == "Input" ? Library.LexBookView.Visibility == Visibility.Visible ? "Book" : "Chat" : section);
+        if (page == "Lexicon") SetLexiconSub("Book");
         else Arm();
     }
 
@@ -352,8 +354,7 @@ public partial class CloudWindow : Window
     {
         NavStats.IsChecked = _activePage == "Stats";
         NavDictate.IsChecked = _activePage == "Dictate";
-        NavLexicon.IsChecked = _activePage == "Lexicon" && Library.LexChatView.Visibility == Visibility.Visible;
-        NavBook.IsChecked = _activePage == "Lexicon" && Library.LexBookView.Visibility == Visibility.Visible;
+        NavBook.IsChecked = _activePage == "Lexicon";
     }
 
     private void StatusBadgeClick(object sender, RoutedEventArgs e)
@@ -455,14 +456,12 @@ public partial class CloudWindow : Window
         {
             Options.FormattingOptions.IsEnabled = true;
             Options.CommandMode.IsChecked = _prefs.VoiceCommands;
-            Options.DirectMode.IsChecked = _prefs.InsertAtCursor;
             Options.PasteMode.IsChecked = _prefs.UsePaste;
-            Options.PasteMode.IsEnabled = _prefs.InsertAtCursor;
+            Options.PasteMode.IsEnabled = true;
             SyncV2ReferenceControls();
         }
-        HoldHint.Text = _prefs.InsertAtCursor ? "在光标处听写" : "预览听写";
+        HoldHint.Text = "在光标处听写";
         SyncDeskOptions();
-        SyncDeliveryLabel();
         SyncLexiconStyleChips();
     }
 
@@ -597,9 +596,6 @@ public partial class CloudWindow : Window
         catch (Exception ex) when (ConnectionStore.StorageError(ex)) { return "无法保存设置。"; }
         finally { SyncOptions(); }
     }
-
-    private void SwitchDelivery(object sender, RoutedEventArgs e) =>
-        Notify(SavePreferences(_prefs with { InsertAtCursor = Options.DirectMode.IsChecked == true }) ?? "");
 
     private void SwitchPaste(object sender, RoutedEventArgs e)
     {
@@ -749,7 +745,6 @@ public partial class CloudWindow : Window
         _checking?.Cancel();
         _editing?.Cancel();
         _planBusy?.Cancel();
-        _chatBusy?.Cancel();
         StopCapsulePreview();
         CloseModelDropdown();
         ClearCredentials();
@@ -768,6 +763,7 @@ public partial class CloudWindow : Window
             _download?.Cancel();
             (_speech as OfflineSpeech)?.Dispose();
             _watch?.Cancel();
+            DisposeGlobalSelectionWatcher();
             StopUsageSync();
             _toastTimer.Stop();
             _timer.Stop();

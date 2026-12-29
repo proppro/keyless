@@ -125,7 +125,6 @@ public partial class CloudWindow
     private void RefreshPersonalSummary()
     {
         Overview.PersonalWordCount.Text = WordCount.Text;
-        Overview.PersonalMemoryCount.Text = MemoryCount.Text;
         var data = _statistics.Load(DateOnly.FromDateTime(DateTime.Now));
         if (data != null && ReferenceEquals(data, _calendar)) return;
         _calendar = data;

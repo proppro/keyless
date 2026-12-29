@@ -229,16 +229,6 @@ public partial class CloudWindow
         catch { Notify("请在浏览器中打开服务商控制台"); }
     }
 
-    private void SyncDeliveryLabel()
-    {
-        DeliveryLabel.Text = _speech == null ? "等待连接"
-            : _prefs.InsertAtCursor ? "直接写入应用" : "仅展示预览";
-        DeliveryToggle.ToolTip = _speech == null ? "在上方选择识别模型"
-            : _prefs.InsertAtCursor
-                ? "当前：直接写入当前应用输入框（点击切换为仅展示预览）"
-                : "当前：仅在 Keyless 预览框展示，不写入外部应用（点击切换为直接写入）";
-    }
-
     private void RefreshPool()
     {
         if (_providerStore == null) return;
@@ -259,13 +249,11 @@ public partial class CloudWindow
         PoolTextName.Text = EditorName;
         PoolAsr.ToolTip = _speech switch { DoubaoSpeech => "豆包 ASR 2.0", OfflineSpeech => "SenseVoice · 离线分句", null => "选择识别模型", _ => "千问 3.1 Flash" };
         PoolText.ToolTip = EditorAI == null ? "未启用在线整理" : EditorName;
-        WordCount.Text = _prefs.Words.Length.ToString("N0");
-        MemoryCount.Text = (_ai?.Memory.Notes.Length ?? 0).ToString("N0");
+        WordCount.Text = _v2Lexicon.Snapshot().Terms.Count(t => t.Status == Keyless.Core.V2.EntryStatus.Active).ToString("N0");
         RenderUsage();
         if (UsageSection.Child != null) RefreshLocalUsage();
         if (ModelPicker.Child != null) RefreshModelSelections();
         StatusLight.Fill = _speech == null ? Brushes.Silver : Brushes.SeaGreen;
-        SyncDeliveryLabel();
         RefreshActivity();
     }
 

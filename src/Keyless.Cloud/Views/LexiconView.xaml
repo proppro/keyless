@@ -4,7 +4,7 @@
     xmlns:local="clr-namespace:Keyless.App" Margin="0,28,0,25">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <DockPanel LastChildFill="False" Margin="0,0,0,18">
-    <TextBlock x:Name="LibraryTitle" Text="记忆" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
+    <TextBlock x:Name="LibraryTitle" Text="词典" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
       <Button x:Name="PeriodCycleBtn" Style="{StaticResource AuraChip}" Height="30" Padding="9,0" FontSize="{StaticResource UiBodySize}"
               Content="保留句号" ToolTip="切换句末句号偏好"/>
@@ -33,96 +33,7 @@
     </DockPanel>
   </Border>
 
-  <Grid x:Name="LexChatView" Grid.Row="2">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
-    <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FocusVisualStyle="{x:Null}" Padding="0,0,4,4">
-      <StackPanel>
-        <Border x:Name="MemoryIntro" Background="{DynamicResource CardBrush}" CornerRadius="15" Padding="22,16,22,20">
-          <StackPanel>
-            <DockPanel>
-              <Rectangle DockPanel.Dock="Right" Width="82" Height="82" x:Name="MemoryFriend" Fill="{Binding}"/>
-              <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                <TextBlock Text="有哪些写法需要记住？" FontWeight="SemiBold" FontSize="19"/>
-                <TextBlock x:Name="MemoryHint" Style="{StaticResource DetailLine}" Margin="0,6,0,0"/>
-              </StackPanel>
-            </DockPanel>
-            <TextBlock Text="从示例开始" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,14,0,8"/>
-            <Border Style="{StaticResource SettingsGroup}" Padding="6">
-              <StackPanel>
-                <Button x:Name="UseSampleButton" Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="把吉米妮写成 Gemini">
-                  <DockPanel>
-                    <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                    <TextBlock Width="92" Text="常用词" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="把吉米妮写成 Gemini" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
-                </Button>
-                <Border Height="1" Margin="9,0" Background="{DynamicResource BorderBrush}"/>
-                <Button x:Name="UseSampleButton2" Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="聊天时不要加句号">
-                  <DockPanel>
-                    <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                    <TextBlock Width="92" Text="句末标点" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="聊天时不要加句号" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
-                </Button>
-                <Border Height="1" Margin="9,0" Background="{DynamicResource BorderBrush}"/>
-                <Button x:Name="UseSampleButton3" Style="{StaticResource Plain}" Height="42" HorizontalContentAlignment="Stretch" Tag="中英文之间不要空格">
-                  <DockPanel>
-                    <Path DockPanel.Dock="Right" Data="M2,10 L10,2 M3,2 H10 V9" Width="13" Height="13" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center"/>
-                    <TextBlock Width="92" Text="中英混排" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="中英文之间不要空格" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                  </DockPanel>
-                </Button>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Border>
-        <StackPanel x:Name="ChatMessages" AutomationProperties.LiveSetting="Polite"/>
-      </StackPanel>
-    </ScrollViewer>
-
-    <Border x:Name="LocalDecision" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SurfaceBrush}"
-            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="16" Padding="12,10" Margin="0,6,0,4">
-      <StackPanel>
-        <CheckBox x:Name="LocalShareCheck" Style="{StaticResource AuraCheck}" Visibility="Collapsed" Margin="0,0,0,8" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiBodySize}">
-          <TextBlock x:Name="LocalShareLabel" TextWrapping="Wrap"/>
-        </CheckBox>
-        <StackPanel Orientation="Horizontal">
-          <Button x:Name="LocalConfirmBtn" Content="确认记住" Style="{StaticResource AuraPrimary}" Height="28" Padding="14,0" FontSize="{StaticResource UiBodySize}"/>
-          <Button x:Name="LocalCancelButton" Content="忽略" Height="28" Padding="10,0" FontSize="{StaticResource UiBodySize}" Margin="6,0,0,0"/>
-        </StackPanel>
-      </StackPanel>
-    </Border>
-
-    <Border Grid.Row="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}"
-            BorderThickness="1" CornerRadius="14" Padding="10,11" Margin="0,8,0,0">
-      <DockPanel>
-        <Button x:Name="ImportSampleBtn" DockPanel.Dock="Left" Width="34" Height="34" Padding="0"
-                Background="{DynamicResource SurfaceBrush}" ToolTip="导入写作样本">
-          <Path Data="M6,1 V11 M1,6 H11" Stroke="{DynamicResource Ink2Brush}" StrokeThickness="1.7" StrokeStartLineCap="Round" Width="10.5" Height="10.5" Stretch="Uniform"/>
-        </Button>
-        <Button x:Name="ChatSendBtn" DockPanel.Dock="Right" Width="34" Height="34" Padding="0"
-                Style="{StaticResource AuraPrimary}" ToolTip="发送 · Enter">
-          <Path x:Name="ChatSendGlyph" Data="M1,6 L6,1 L11,6 M6,1 V12" Stroke="{DynamicResource PrimaryFgBrush}"
-                StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                Width="10.5" Height="10.5" Stretch="Uniform"/>
-        </Button>
-        <Grid Margin="8,0">
-          <TextBox x:Name="ChatInput" Style="{x:Null}" MaxLength="12000" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="34" MaxHeight="84"
-                   BorderThickness="0" Background="Transparent" Foreground="{DynamicResource InkBrush}" CaretBrush="{DynamicResource InkBrush}"
-                   FontSize="{StaticResource UiEditorSize}" VerticalContentAlignment="Center"
-                   VerticalScrollBarVisibility="Auto"/>
-          <TextBlock x:Name="ChatPlaceholder" Text="描述习惯，或点击 + 导入写作样本…" FontSize="{StaticResource UiEditorSize}"
-                     Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="3,0,0,0" IsHitTestVisible="False"/>
-        </Grid>
-      </DockPanel>
-    </Border>
-  </Grid>
-
-  <Grid x:Name="LexBookView" Grid.Row="2" Visibility="Collapsed">
+  <Grid x:Name="LexBookView" Grid.Row="2" Visibility="Visible">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -133,12 +44,6 @@
       <Border Background="{DynamicResource CardBrush}" CornerRadius="13" Padding="16,14" Margin="0,0,0,20">
         <StackPanel>
           <DockPanel Margin="0,0,0,12">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-        <CheckBox x:Name="AutoLearn" Style="{StaticResource AuraCheck}" Content="自动学习"
-                  ToolTip="跨应用使用词汇。仅在支持的桌面编辑框短时核对本次听写，三次独立纠正后生效。聊天和浏览器不学习。"/>
-        <CheckBox x:Name="ShareLearned" Style="{StaticResource AuraCheck}" Content="提供给千问"
-                  Margin="16,0,0,0" ToolTip="按场景向千问提供最多 12 个已学习的标准写法，不提供误听原词。"/>
-            </StackPanel>
             <TextBlock Text="新词条" Style="{StaticResource SectionTitle}"/>
           </DockPanel>
         <Grid>

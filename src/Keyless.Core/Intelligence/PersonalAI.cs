@@ -17,7 +17,7 @@ public sealed partial class PersonalAI(IPlanText plan, MemoryBook memory)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
-    internal static bool Sensitive(string value) => PrivateData().IsMatch(value) || value.Contains('@') && Email().IsMatch(value);
+    public static bool Sensitive(string value) => PrivateData().IsMatch(value) || value.Contains('@') && Email().IsMatch(value);
 
     [GeneratedRegex(@"(?i)sk-[a-z0-9_-]{6,}|bearer\s+\S+|password\s*[:=]|密码|验证码|密钥|银行卡|身份证|(?:\d[ -]?){11,}")]
     private static partial Regex PrivateData();

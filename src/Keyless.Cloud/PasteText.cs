@@ -118,6 +118,71 @@ internal sealed class PasteText : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Sequence-number-verified safe Ctrl+C fallback for explicit user hotkey / Alt+RightClick
+    /// in non-terminal, non-password apps (e.g. WeChat / Feishu) where UIA TextPattern is absent.
+    /// Never reads stale clipboard content and never overwrites concurrent user copies.
+    /// </summary>
+    internal static string? CaptureSelectedTextViaCtrlC(Action sendCtrlC, Func<bool> stillTarget)
+    {
+        using var guard = new PasteText();
+        if (guard._owner == 0 || !OpenClipboard(guard._owner)) return null;
+        try
+        {
+            guard._restore = guard.Snapshot();
+            if (!guard._restore) return null;
+        }
+        finally { CloseClipboard(); }
+
+        uint seqBefore = GetClipboardSequenceNumber();
+        sendCtrlC();
+
+        uint seqAfter = seqBefore;
+        for (int i = 0; i < 10; i++)
+        {
+            Thread.Sleep(15);
+            if (!stillTarget()) return null;
+            seqAfter = GetClipboardSequenceNumber();
+            if (seqAfter != seqBefore) break;
+        }
+
+        if (seqAfter == seqBefore)
+        {
+            // Nothing was copied -> clear _restore so Dispose doesn't touch untouched clipboard.
+            guard._restore = false;
+            return null;
+        }
+
+        string? captured = null;
+        if (OpenClipboard(guard._owner))
+        {
+            try
+            {
+                if (IsClipboardFormatAvailable(13))
+                {
+                    nint handle = GetClipboardData(13);
+                    if (handle != 0)
+                    {
+                        nint ptr = GlobalLock(handle);
+                        if (ptr != 0)
+                        {
+                            try { captured = Marshal.PtrToStringUni(ptr); }
+                            finally { GlobalUnlock(handle); }
+                        }
+                    }
+                }
+                // Restore original snapshot ONLY if no newer concurrent copy happened
+                if (GetClipboardSequenceNumber() == seqAfter)
+                {
+                    guard.Restore();
+                    guard._restore = false;
+                }
+            }
+            finally { CloseClipboard(); }
+        }
+        return captured;
+    }
+
     public void Dispose()
     {
         if (_restore) TryRestore();

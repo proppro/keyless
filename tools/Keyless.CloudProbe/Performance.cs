@@ -157,7 +157,7 @@ internal static partial class UiChecks
             await Visit(i, "personal", () => window.SelectPage("Personal"));
             Require(window.PersonalPane.IsVisible && window.Overview.DayWords.Text.Contains("200"), "Missing calendar");
             await Visit(i, "settings", () => window.OpenSettings("Input"));
-            Require(window.Options.DirectMode.IsVisible, "Missing delivery settings");
+            Require(window.Options.PasteMode.IsVisible, "Missing delivery settings");
             await Visit(i, "profile", () => window.OpenSettings("Profile"));
             Require(window.ProfileEditor.FriendChoices.Children.Count == 8, "Missing characters");
             await Visit(i, "models", () => window.OpenSettings("Doubao"));
@@ -167,7 +167,6 @@ internal static partial class UiChecks
             await Visit(i, "filter", () => window.Library.BookQuery.Text = "Product122");
             Require(!window.Library.NoWords.IsVisible, "Missing search result");
             await Visit(i, "clear", () => window.Library.BookQuery.Clear());
-            await Visit(i, "memory", () => window.SelectPage("Lexicon", "Chat"));
             await Visit(i, "home", () => window.SelectPage("Dictate"));
             data[$"cycle.{i}"] = Ms(tick);
             data[$"cycleMiB.{i}"] = (GC.GetTotalAllocatedBytes(true) - allocated) / 1048576d;

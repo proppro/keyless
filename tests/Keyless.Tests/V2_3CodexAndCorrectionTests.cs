@@ -230,4 +230,81 @@ public sealed class V2_3CodexAndCorrectionTests
         string paragraphed = LocalFallbackPolisher.Polish(longTalk, allowNaturalParagraphs: true);
         Assert.Contains("\n\n另外", paragraphed);
     }
+
+    [Fact]
+    public void LegacyNotesMigrationPreservesD30LocalOnlyAndExportsUnclassified()
+    {
+        var lexicon = new UnifiedLexicon();
+        var now = DateTimeOffset.UtcNow;
+        PersonalNote[] legacy =
+        [
+            new("专名", "Antigravity", "Antigravity"),
+            new("纠错", "吉米妮", "Gemini"),
+            new("风格", "表达习惯", "尽量简洁直接不要客套")
+        ];
+
+        var (migrated, unclassified) = lexicon.MigrateLegacyNotes(legacy, localOnly: true, now);
+        Assert.Equal(2, migrated);
+        Assert.Single(unclassified);
+        Assert.Equal("风格", unclassified[0].Kind);
+        Assert.Equal(2, lexicon.LocalOnlyTermCount());
+
+        // D30: LocalOnly migrated terms must NOT leak to cloud before user clicks one-click enable
+        var cloudBefore = lexicon.SelectForCloud("Codex", null, 50, now);
+        Assert.DoesNotContain("Antigravity", cloudBefore.StandardTerms);
+        Assert.DoesNotContain("Gemini", cloudBefore.StandardTerms);
+
+        // One-click cloud enable upgrades them cleanly
+        int enabled = lexicon.EnableMigratedTermsForCloud();
+        Assert.Equal(2, enabled);
+        Assert.Equal(0, lexicon.LocalOnlyTermCount());
+        var cloudAfter = lexicon.SelectForCloud("Codex", null, 50, now);
+        Assert.Contains("Antigravity", cloudAfter.StandardTerms);
+        Assert.Contains("Gemini", cloudAfter.StandardTerms);
+    }
+
+    [Fact]
+    public void SlowBurnHistoryMinerPromotesRepeatedCorrectionsWithoutSwappingProducts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var history = new HistoryStore();
+        var lexicon = new UnifiedLexicon();
+        var miner = new StyleAndHistoryMiner();
+
+        // Two distinct turns correcting a Chinese phonetic mishearing -> technical term
+        var r1 = Guid.NewGuid();
+        var r2 = Guid.NewGuid();
+        history.Record(new Keyless.Core.V2.HistoryEntry(r1, Guid.NewGuid(), now.AddHours(-2), "Codex", "Codex", null,
+            "请打开云洲项目。", "请打开云洲项目。", "请打开云舟项目。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+        history.Record(new Keyless.Core.V2.HistoryEntry(r2, Guid.NewGuid(), now.AddHours(-1), "Codex", "Codex", null,
+            "看看云洲的接口。", "看看云洲的接口。", "看看云舟的接口。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+
+        // Two distinct turns swapping two valid product names -> MUST NOT create alias
+        history.Record(new Keyless.Core.V2.HistoryEntry(Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(-30), "Codex", "Codex", null,
+            "帮我切到千问。", "帮我切到千问。", "帮我切到DeepSeek。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+        history.Record(new Keyless.Core.V2.HistoryEntry(Guid.NewGuid(), Guid.NewGuid(), now.AddMinutes(-20), "Codex", "Codex", null,
+            "这次先用千问。", "这次先用千问。", "这次先用DeepSeek。", TextChoice.Base, DeliveryDisposition.Confirmed), now);
+
+        miner.RefreshFromHistory(history, now, lexicon);
+
+        var snap = lexicon.Snapshot();
+        Assert.Contains(snap.Terms, t => t.Written == "云舟" && t.Status == EntryStatus.Active);
+        Assert.DoesNotContain(snap.Relations, r => r.Heard == "千问" && r.Written == "DeepSeek");
+    }
+
+    [Fact]
+    public async Task CursorPrefixL2PassesReadOnlyPrefixIntoLlmPayload()
+    {
+        var llm = new CapturingLlm((_, _) => "把超时阈值调成五秒。");
+        string raw = "嗯把超时阈值调成五秒";
+        var plan = SpokenDirectiveParser.Parse(raw);
+        var outcome = await TextPipelineV2.RunAsync(
+            new PolishRequest(raw, plan, raw, Scene.Editor, [], [], [], false, ToneScene.AiCodingPrompt,
+                CursorPrefix: "public const int NormalPolishTimeoutMs = "),
+            llm, aiPolishEnabled: true, remainingBudgetMs: 5000, CancellationToken.None);
+
+        Assert.Equal(TextChoice.Polished, outcome.Choice);
+        Assert.Contains("\"cursorBefore\"", llm.LastBody);
+        Assert.Contains("NormalPolishTimeoutMs", llm.LastBody);
+    }
 }

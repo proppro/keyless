@@ -11,10 +11,10 @@ namespace Keyless.App;
 /// Read-only state snapshot exposed for custom frontend redesigns (sidebar history, lexicon, habits, inbox, toggles).
 /// </summary>
 public sealed record V2FrontendState(
-    bool InsertAtCursor,
-    bool ShowCapsuleCaption,
+    bool GlobalSelectionPill,
     bool AutoStyleLearning,
     bool LocalVadTrim,
+    bool EnableCursorContextL2,
     bool VoiceCommands,
     ContextLevel ContextLevel,
     HistoryRetention HistoryRetention,
@@ -23,7 +23,9 @@ public sealed record V2FrontendState(
     int ActiveTermCount,
     int LearnedHabitCount,
     bool CanUndoRemember,
-    string GptReasoningEffort = "low");
+    string GptReasoningEffort = "low",
+    string RememberShortcut = "Ctrl+Alt+Shift+R",
+    int MigratedLocalOnlyCount = 0);
 
 public partial class CloudWindow
 {
@@ -35,8 +37,11 @@ public partial class CloudWindow
     private readonly DiagnosticsRing _v2Diagnostics = new();
     private RememberReceipt? _lastRememberReceipt;
     private (Guid ResultId, string AppName, string RawText, string FinalText, int ClearGeneration, DateTimeOffset DeliveredUtc)? _lastExternalDelivery;
+    private GlobalSelectionWatcher? _selectionWatcher;
+    private GlobalRememberPill? _rememberPill;
+    private System.Windows.Threading.DispatcherTimer? _selectionProbeTimer;
 
-    /// <summary>Fired whenever v2.2 history, dictionary, style habits, inbox, or toggles change.</summary>
+    /// <summary>Fired whenever v2.3 history, dictionary, style habits, inbox, or toggles change.</summary>
     public event Action? V2StateChanged;
 
     private static byte[] ProtectLocal(byte[] plain) =>
@@ -88,6 +93,106 @@ public partial class CloudWindow
             }
             catch { /* Ignore invalid legacy rule during migration. */ }
         }
+
+        // Migrate recognizable legacy MemoryBook notes into UnifiedLexicon (preserving D30 localOnly)
+        // and write an export copy of unclassified notes for user safekeeping (real runtime only).
+        var legacyNotes = _ai?.Memory.Notes ?? [];
+        if (legacyNotes.Length > 0)
+        {
+            var (_, unclassified) = _v2Lexicon.MigrateLegacyNotes(legacyNotes, localOnly: true, DateTimeOffset.UtcNow);
+            if (_useDevice && unclassified.Length > 0)
+            {
+                try
+                {
+                    string exportPath = Path.Combine(root, "legacy-notes-export.txt");
+                    if (!File.Exists(exportPath))
+                    {
+                        var lines = unclassified.Select(n => $"[{n.Label}] {n.Name}: {n.Value}");
+                        File.WriteAllLines(exportPath, lines);
+                    }
+                }
+                catch { /* Export is best-effort only. */ }
+            }
+        }
+    }
+
+    private void InitGlobalSelectionWatcher()
+    {
+        if (!_useDevice || !_shell || _selectionWatcher != null) return;
+        _selectionProbeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(130) };
+        _selectionProbeTimer.Tick += (_, _) =>
+        {
+            _selectionProbeTimer.Stop();
+            TryShowGlobalRememberPill();
+        };
+
+        _selectionWatcher = new GlobalSelectionWatcher();
+        _selectionWatcher.SelectionLikelyCompleted += () =>
+        {
+            if (_exiting || !_prefs.GlobalSelectionPill || Busy) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_exiting || !_prefs.GlobalSelectionPill || Busy) return;
+                _selectionProbeTimer.Stop();
+                _selectionProbeTimer.Start();
+            });
+        };
+        _selectionWatcher.AltRightClicked += () =>
+        {
+            if (_exiting || !_prefs.GlobalSelectionPill || Busy) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (_exiting || !_prefs.GlobalSelectionPill || Busy) return;
+                _rememberPill?.Close();
+                RememberFocusedSelection(allowClipboardFallback: true);
+            });
+        };
+    }
+
+    private void SyncGlobalSelectionWatcher()
+    {
+        if (_selectionWatcher == null) return;
+        bool active = _useDevice && _shell && !_exiting && _prefs.GlobalSelectionPill;
+        _selectionWatcher.SetEnabled(active);
+        if (!active)
+        {
+            _selectionProbeTimer?.Stop();
+            _rememberPill?.Close();
+        }
+    }
+
+    private void DisposeGlobalSelectionWatcher()
+    {
+        _selectionProbeTimer?.Stop();
+        _rememberPill?.Close();
+        _rememberPill = null;
+        _quickRememberMenu?.Close();
+        _quickRememberMenu = null;
+        _selectionWatcher?.Dispose();
+        _selectionWatcher = null;
+    }
+
+    private void TryShowGlobalRememberPill()
+    {
+        if (_exiting || !_prefs.GlobalSelectionPill || Busy) return;
+        // Zero clipboard touch on passive mouse selection — UIA TextPattern only.
+        var focused = InputTarget.DictationWatch.TryReadFocusedSelection(allowClipboardFallback: false);
+        if (focused == null || focused.Selected.Length > 36 || focused.Selected.Contains('\n')) return;
+        if (InputTarget.IsOwnWindow(focused.WindowHandle)) return;
+
+        string app = focused.ProcessName ?? "";
+        string? alignedOld = TryResolveAlignedOldWord(focused, app, out _, out _);
+
+        _rememberPill?.Close();
+        var pill = new GlobalRememberPill(
+            focused.Selected,
+            alignedOld,
+            focused.ScreenBounds,
+            onLeftClick: () => ApplyRememberSelection(focused, forceScope: null, alwaysReplace: false),
+            onRightClick: () => ShowQuickRememberMenuFor(focused, alignedOld, app));
+        _rememberPill = pill;
+        pill.Closed += (_, _) => { if (_rememberPill == pill) _rememberPill = null; };
+        pill.Show();
     }
 
     private void SyncV2EnginePrefs()
@@ -95,6 +200,9 @@ public partial class CloudWindow
         _v2History.Retention = CurrentHistoryRetention();
         _v2StyleMiner.AutoLearnEnabled = _prefs.AutoStyleLearning;
         _space.Plan.ReasoningEffort = _prefs.GptReasoningEffort;
+        if (_shell && _hotkeys != null && _speech != null)
+            _hotkeys.SetLearn(true, _prefs.RememberShortcut);
+        SyncGlobalSelectionWatcher();
         if (ModelPicker.Child != null) SyncGptEffortButtons();
         if (OptionsHost.Child != null) SyncV2ReferenceControls();
         V2StateChanged?.Invoke();
@@ -123,10 +231,10 @@ public partial class CloudWindow
         var lex = _v2Lexicon.Snapshot();
         var hist = _v2History.Search(null, 0, 1, now);
         return new V2FrontendState(
-            InsertAtCursor: _prefs.InsertAtCursor,
-            ShowCapsuleCaption: _prefs.ShowCapsuleCaption,
+            GlobalSelectionPill: _prefs.GlobalSelectionPill,
             AutoStyleLearning: _prefs.AutoStyleLearning,
             LocalVadTrim: _prefs.LocalVadTrim,
+            EnableCursorContextL2: _prefs.EnableCursorContextL2,
             VoiceCommands: _prefs.VoiceCommands,
             ContextLevel: CurrentContextLevel(),
             HistoryRetention: CurrentHistoryRetention(),
@@ -135,7 +243,9 @@ public partial class CloudWindow
             ActiveTermCount: lex.Terms.Count(t => t.Status == EntryStatus.Active),
             LearnedHabitCount: _v2StyleMiner.ListLearnedHabits().Length,
             CanUndoRemember: _lastRememberReceipt != null,
-            GptReasoningEffort: ChatPlan.NormalizeReasoningEffort(_prefs.GptReasoningEffort));
+            GptReasoningEffort: ChatPlan.NormalizeReasoningEffort(_prefs.GptReasoningEffort),
+            RememberShortcut: string.IsNullOrWhiteSpace(_prefs.RememberShortcut) ? "Ctrl+Alt+Shift+R" : _prefs.RememberShortcut,
+            MigratedLocalOnlyCount: _v2Lexicon.LocalOnlyTermCount());
     }
 
     public void V2SetGptReasoningEffort(string effort)
@@ -152,20 +262,36 @@ public partial class CloudWindow
         SyncV2EnginePrefs();
     }
 
-    public void V2SetDirectWrite(bool enabled)
+    public void V2SetGlobalSelectionPill(bool enabled)
     {
         if (Busy) return;
-        Notify(SavePreferences(_prefs with { InsertAtCursor = enabled }) ??
-            (enabled ? "已开启：直接写入当前应用输入框" : "已切换：仅在 Keyless 展示预览"));
+        Notify(SavePreferences(_prefs with { GlobalSelectionPill = enabled }) ??
+            (enabled ? "已开启全局划词浮标与 Alt+右键记住" : "已关闭全局划词浮标（仍可用快捷键记住）"));
         SyncV2EnginePrefs();
     }
 
-    public void V2SetShowCapsuleCaption(bool enabled)
+    public void V2SetCursorContextL2(bool enabled)
     {
         if (Busy) return;
-        Notify(SavePreferences(_prefs with { ShowCapsuleCaption = enabled }) ??
-            (enabled ? "已开启悬浮胶囊实时字幕" : "已关闭悬浮胶囊字幕（仅保留极简波形）"));
+        Notify(SavePreferences(_prefs with { EnableCursorContextL2 = enabled }) ??
+            (enabled ? "已开启 L2 白名单光标前 120 字只读续写" : "已关闭 L2 光标前文读取"));
         SyncV2EnginePrefs();
+    }
+
+    public void V2SetRememberShortcut(string shortcut)
+    {
+        if (Busy || string.IsNullOrWhiteSpace(shortcut)) return;
+        string clean = shortcut.Trim();
+        Notify(SavePreferences(_prefs with { RememberShortcut = clean }) ?? $"记住选词快捷键已切换为 {clean}");
+        SyncV2EnginePrefs();
+    }
+
+    public int V2EnableMigratedTermsForCloud()
+    {
+        int count = _v2Lexicon.EnableMigratedTermsForCloud();
+        if (count > 0) Notify($"已将 {count} 个旧迁移词条启用云端热词与拼写同步");
+        SyncV2EnginePrefs();
+        return count;
     }
 
     public void V2SetAutoStyleLearning(bool enabled)
@@ -262,7 +388,7 @@ public partial class CloudWindow
 
     public void V2RefreshStyleFromHistory()
     {
-        _v2StyleMiner.RefreshFromHistory(_v2History, DateTimeOffset.UtcNow);
+        _v2StyleMiner.RefreshFromHistory(_v2History, DateTimeOffset.UtcNow, _v2Lexicon);
         SyncV2EnginePrefs();
     }
 
@@ -292,10 +418,19 @@ public partial class CloudWindow
 
     // ==================== Existing & Plain Reference UI Handlers ====================
 
-    private void ToggleDirectWrite(object sender, RoutedEventArgs e) => V2SetDirectWrite(!_prefs.InsertAtCursor);
+    private void ToggleGlobalSelectionPillClick(object sender, RoutedEventArgs e) =>
+        V2SetGlobalSelectionPill(Options.GlobalSelectionPillOption.IsChecked == true);
 
-    private void ToggleCapsuleCaptionClick(object sender, RoutedEventArgs e) =>
-        V2SetShowCapsuleCaption(Options.CapsuleCaptionOption.IsChecked == true);
+    private void ToggleCursorContextL2Click(object sender, RoutedEventArgs e) =>
+        V2SetCursorContextL2(Options.CursorContextL2Option.IsChecked == true);
+
+    private void V2RememberShortcutClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string shortcut })
+            V2SetRememberShortcut(shortcut);
+    }
+
+    private void V2EnableMigratedClick(object sender, RoutedEventArgs e) => V2EnableMigratedTermsForCloud();
 
     private void ToggleAutoStyleClick(object sender, RoutedEventArgs e) =>
         V2SetAutoStyleLearning(Options.AutoStyleOption.IsChecked == true);
@@ -349,7 +484,7 @@ public partial class CloudWindow
         catch (Exception ex) { Notify(ex.Message); }
     }
 
-    private void V2RememberClick(object sender, RoutedEventArgs e) => RememberFocusedSelection();
+    private void V2RememberClick(object sender, RoutedEventArgs e) => RememberFocusedSelection(allowClipboardFallback: true);
     private void V2UndoRememberClick(object sender, RoutedEventArgs e) => V2UndoLastRemember();
 
     private void V2PinTermClick(object sender, RoutedEventArgs e)
@@ -401,9 +536,15 @@ public partial class CloudWindow
     private void SyncV2ReferenceControls()
     {
         if (OptionsHost.Child == null) return;
-        Options.CapsuleCaptionOption.IsChecked = _prefs.ShowCapsuleCaption;
+        Options.GlobalSelectionPillOption.IsChecked = _prefs.GlobalSelectionPill;
         Options.AutoStyleOption.IsChecked = _prefs.AutoStyleLearning;
         Options.LocalVadOption.IsChecked = _prefs.LocalVadTrim;
+        Options.CursorContextL2Option.IsChecked = _prefs.EnableCursorContextL2;
+
+        string shortcut = string.IsNullOrWhiteSpace(_prefs.RememberShortcut) ? "Ctrl+Alt+Shift+R" : _prefs.RememberShortcut;
+        Options.V2KeyCtrlAltShiftR.IsChecked = shortcut.Equals("Ctrl+Alt+Shift+R", StringComparison.OrdinalIgnoreCase);
+        Options.V2KeyAltR.IsChecked = shortcut.Equals("Alt+R", StringComparison.OrdinalIgnoreCase);
+        Options.V2KeyCtrlAltK.IsChecked = shortcut.Equals("Ctrl+Alt+K", StringComparison.OrdinalIgnoreCase);
 
         var level = CurrentContextLevel();
         Options.V2CtxSmart.IsChecked = level == ContextLevel.TermsAndSessionBody;
@@ -419,6 +560,8 @@ public partial class CloudWindow
         Options.V2StatusSummary.Text =
             $"活跃会话槽：{state.ActiveContextSlots}/32 · 历史：{state.HistoryCount} 条 · 启用词：{state.ActiveTermCount} 个 · 已学习惯：{state.LearnedHabitCount} 项";
         Options.V2UndoRememberBtn.IsEnabled = state.CanUndoRemember;
+        Options.V2EnableMigratedBtn.Visibility = state.MigratedLocalOnlyCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Options.V2EnableMigratedBtn.Content = $"一键启用 {state.MigratedLocalOnlyCount} 个旧词参与云端";
 
         string q = Options.V2HistorySearch.Text;
         var page = V2SearchHistory(q, 0, 30);
@@ -436,7 +579,7 @@ public partial class CloudWindow
             .ThenByDescending(t => t.LastConfirmedUtc)
             .Select(t => new V2TermRow(
                 t.TermId,
-                $"{(t.Pinned ? "★ " : "")}{t.Written}  [{t.Source}/{t.Status}/{t.Scope}]"))
+                $"{(t.Pinned ? "★ " : "")}{t.Written}  [{t.Source}/{t.Status}/{t.Scope}{(t.LocalOnly ? "/仅本机" : "")}]"))
             .ToArray();
 
         Options.V2HabitsList.ItemsSource = V2ListLearnedHabits();
@@ -465,16 +608,16 @@ public partial class CloudWindow
 
     public RememberReceipt? V2RememberSelection(TermScope? forceScope = null, bool alwaysReplace = false)
     {
-        var focused = InputTarget.DictationWatch.TryReadFocusedSelection();
+        var focused = InputTarget.DictationWatch.TryReadFocusedSelection(allowClipboardFallback: true);
         if (focused == null) return null;
         return ApplyRememberSelection(focused, forceScope, alwaysReplace);
     }
 
-    public void V2ShowQuickRememberMenu() => RememberFocusedSelection();
+    public void V2ShowQuickRememberMenu() => RememberFocusedSelection(allowClipboardFallback: true);
 
-    private void RememberFocusedSelection()
+    private void RememberFocusedSelection(bool allowClipboardFallback = true)
     {
-        var focused = InputTarget.DictationWatch.TryReadFocusedSelection();
+        var focused = InputTarget.DictationWatch.TryReadFocusedSelection(allowClipboardFallback);
         if (focused == null)
         {
             Notify("请先在可编辑框中选中要记住的词");
@@ -484,7 +627,12 @@ public partial class CloudWindow
 
         string app = focused.ProcessName ?? "";
         string? alignedOld = TryResolveAlignedOldWord(focused, app, out _, out _);
+        ShowQuickRememberMenuFor(focused, alignedOld, app);
+    }
 
+    private void ShowQuickRememberMenuFor(InputTarget.DictationWatch.FocusedSelectionInfo focused, string? alignedOld, string app)
+    {
+        _rememberPill?.Close();
         _quickRememberMenu?.Close();
         var menu = new QuickRememberMenu(
             focused.Selected,
@@ -650,7 +798,7 @@ public partial class CloudWindow
             if (!windowCtx.AppName.Equals("Keyless", StringComparison.OrdinalIgnoreCase))
                 _v2Context.RecordCompletedTurn(windowCtx, entry, now, InputTarget.DictationTarget.IsWindowAlive);
             if (_prefs.AutoStyleLearning && _useDevice)
-                _v2StyleMiner.RefreshFromHistory(_v2History, now);
+                _v2StyleMiner.RefreshFromHistory(_v2History, now, _v2Lexicon);
         }
 
         _v2Diagnostics.Record(new DiagnosticsRecord(
@@ -684,7 +832,7 @@ public partial class CloudWindow
                     resultId, rawText, deliveredText, final, windowCtx.AppName, windowCtx.ProjectName, now, appliedRelationIds);
                 _v2History.TryAttachObservedUpdate(resultId, expectedGen, final, hasDisputedEdit: !learned);
                 if (_prefs.AutoStyleLearning)
-                    _v2StyleMiner.RefreshFromHistory(_v2History, now);
+                    _v2StyleMiner.RefreshFromHistory(_v2History, now, _v2Lexicon);
                 if (learned)
                 {
                     Dispatcher.InvokeAsync(() =>

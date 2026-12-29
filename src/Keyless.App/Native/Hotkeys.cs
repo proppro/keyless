@@ -37,35 +37,41 @@ internal sealed class Hotkeys : IDisposable
     public bool CanLearn { get; private set; }
     public string RememberLabel { get; private set; } = "";
 
-    public bool SetLearn(bool enabled)
+    public bool SetLearn(bool enabled, string? preferred = null)
     {
-        if (enabled == CanLearn) return true;
-        if (enabled)
+        if (enabled && CanLearn && (string.IsNullOrWhiteSpace(preferred) ||
+            RememberLabel.Replace(" ", "").Equals(preferred.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        if (CanLearn)
         {
-            // Try low-conflict combinations in order so we never clash with IDE/browser/chat shortcuts.
-            (uint Mod, uint Vk, string Label)[] candidates =
-            [
-                (NoRepeat | 0x07, 0x52, "Ctrl + Alt + Shift + R"), // MOD_ALT|MOD_CONTROL|MOD_SHIFT + R
-                (NoRepeat | 0x03, 0x4B, "Ctrl + Alt + K"),         // MOD_ALT|MOD_CONTROL + K
-                (NoRepeat | 0x07, 0x4B, "Ctrl + Alt + Shift + K")
-            ];
-            foreach (var (mod, vk, label) in candidates)
-            {
-                if (RegisterHotKey(_handle, LearnId, mod, vk))
-                {
-                    CanLearn = true;
-                    RememberLabel = label;
-                    return true;
-                }
-            }
+            UnregisterHotKey(_handle, LearnId);
             CanLearn = false;
             RememberLabel = "";
-            return false;
         }
-        UnregisterHotKey(_handle, LearnId);
-        CanLearn = false;
-        RememberLabel = "";
-        return true;
+
+        if (!enabled) return true;
+
+        (uint Mod, uint Vk, string Label)[] all =
+        [
+            (NoRepeat | 0x07, 0x52, "Ctrl + Alt + Shift + R"),
+            (NoRepeat | 0x01, 0x52, "Alt + R"),
+            (NoRepeat | 0x03, 0x4B, "Ctrl + Alt + K"),
+            (NoRepeat | 0x07, 0x4B, "Ctrl + Alt + Shift + K")
+        ];
+
+        string prefKey = (preferred ?? "").Replace(" ", "");
+        var ordered = all.OrderByDescending(c => c.Label.Replace(" ", "").Equals(prefKey, StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+        foreach (var (mod, vk, label) in ordered)
+        {
+            if (RegisterHotKey(_handle, LearnId, mod, vk))
+            {
+                CanLearn = true;
+                RememberLabel = label;
+                return true;
+            }
+        }
+        return false;
     }
     public bool Ready => _active is not null;
     public bool CanCancel { get; private set; }

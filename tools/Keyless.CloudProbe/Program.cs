@@ -240,24 +240,19 @@ internal static partial class UiChecks
                         var actual = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6));
                         Require(actual == expected, $"{scenario}: expected {expected}, got {actual}");
                     }
-                    async Task WaitCaption(string expected)
-                    {
-                        for (int i = 0; i < 60 && shell.RecordingOverlay?.LiveCaption.Text != expected; i++)
-                            await Task.Delay(50);
-                        Require(shell.RecordingOverlay?.LiveCaption.Text == expected,
-                            $"{scenario}: expected capsule caption '{expected}', got '{shell.RecordingOverlay?.LiveCaption.Text}'");
-                    }
                     await Signal("READY");
                     child.Refresh();
                     Require(child.MainWindowHandle != 0 && child.MainWindowHandle == Keyless.App.Native.InputTarget.GetForegroundWindow(),
                         "Only stream into our test window");
                     var job = shell.BeginAsync(true);
                     await speech.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    await WaitCaption("明天下午");
+                    await Task.Delay(120);
                     speech.Revise!("明天上午");
-                    await WaitCaption("明天上午");
+                    await Task.Delay(80);
                     speech.Revise("明天上午开会");
-                    await WaitCaption("明天上午开会");
+                    await Task.Delay(80);
+                    Require(shell.RecordingCapsuleVisible && shell.RecordingOverlay?.LiveCaption.Visibility != Visibility.Visible,
+                        $"{scenario}: capsule should stay minimalist without live captions");
                     Require(!job.IsCompleted, "No live update before stop");
                     await child.StandardInput.WriteLineAsync("CHECK");
                     await child.StandardInput.FlushAsync();
@@ -606,11 +601,10 @@ internal static partial class UiChecks
             connected.OpenSettings("Device");
             await ShotSettings(connected, "64-mic");
             connected.HideSettings();
-            connected.NavLexicon.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            connected.NavBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(260);
-            Require(connected.Library.MemoryFriend.Fill == connected.HomeFriend.Fill && connected.Library.MemoryFriend.Fill != null,
-                "Memory page must show the active character");
-            Shot(connected, output, "65-memory");
+            Require(connected.Library.LexBookView.IsVisible, "Dictionary view must open");
+            Shot(connected, output, "65-dictionary");
             connected.SelectPage("Dictate");
             connected.OpenSettings("Offline");
             await ShotSettings(connected, "44-offline");
@@ -898,7 +892,7 @@ internal static partial class UiChecks
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             void CheckInputRows()
             {
-                var rows = new[] { connected.Options.DirectMode, connected.Options.PasteMode, connected.Options.CommandMode, connected.Options.StartWithNote,
+                var rows = new[] { connected.Options.PasteMode, connected.Options.CommandMode, connected.Options.StartWithNote,
                     connected.Options.CleanOption, connected.Options.GroupOption, connected.Options.SplitOption };
                 var tracks = rows.Select(row => (Border)row.Template.FindName("Track", row)).ToArray();
                 var positions = tracks.Select(track => track.TranslatePoint(default, connected.SettingsContent).X);
@@ -974,9 +968,7 @@ internal static partial class UiChecks
             connected.Clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(connected.Editor.Text.Length == 0 && !connected.Result.IsVisible, "Draft was not cleared");
             connected.NavBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(connected.Library.LexBookView.IsVisible && !connected.Library.LexChatView.IsVisible, "Dictionary navigation failed");
-            connected.NavLexicon.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(connected.Library.LexChatView.IsVisible && !connected.Library.LexBookView.IsVisible, "Memory navigation failed");
+            Require(connected.Library.LexBookView.IsVisible, "Dictionary navigation failed");
             connected.SelectPage("Dictate");
 
             // Verify Light <-> Dark theme toggle swaps Moon -> Sun icon and persists
@@ -1020,7 +1012,7 @@ internal static partial class UiChecks
             CheckInputRows();
             connected.OpenSettings("Input");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Require(connected.Options.DirectMode.IsVisible && connected.Options.DirectMode.IsChecked == true, "Settings controls missing");
+            Require(connected.Options.PasteMode.IsVisible && connected.Options.CommandMode.IsVisible, "Settings controls missing");
             Require(!connected.Models.QwenStateText.IsVisible && connected.Models.QwenStateText.Text.Length == 0, "Connected Qwen should hide redundant status text");
             await ShotSettings(connected, "07-settings-light");
             connected.Options.CleanOption.IsChecked = false;
@@ -1137,31 +1129,27 @@ internal static partial class UiChecks
             Show(window);
 
             Require(window.Library.LexiconList.Items.Count == 0, "Hidden book built rows during startup");
-            // Exercise unified Lexicon page (对话训练 + 词库记忆 + inline hotword) + in-app dictation into ChatInput
-            window.SelectPage("Lexicon");
+            // Exercise unified Lexicon dictionary page (inline word add + hotword + in-app dictation)
+            window.SelectPage("Lexicon", "Book");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            window.Library.ChatInput.Text = "听成了吉米妮";
-            await window.SendLexiconChatAsync();
-            window.Library.ChatInput.Text = "Gemini";
-            await window.SendLexiconChatAsync();
-            Require(window.Library.LocalDecision.IsVisible, "Local teaching proposal missing");
-            Shot(window, output, "08-lexicon-chat");
-            window.Library.LocalConfirmBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Require(!window.Library.LocalDecision.IsVisible && prefs.Load(out _).Words.Length == 3, "Local teaching did not save");
+            window.Library.HeardInput.Text = "吉米妮";
+            window.Library.WrittenInput.Text = "Gemini";
+            window.Library.AddWordBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(prefs.Load(out _).Words.Length == 3, "Inline dictionary add did not save");
 
-            // Verify in-app dictation writes directly into focused ChatInput at the caret (Bug #8)
-            window.Library.ChatInput.Text = "请记住：";
-            window.Library.ChatInput.CaretIndex = window.Library.ChatInput.Text.Length;
+            // Verify in-app dictation writes directly into focused WrittenInput at the caret (Bug #8)
+            window.Library.WrittenInput.Text = "请记住：";
+            window.Library.WrittenInput.CaretIndex = window.Library.WrittenInput.Text.Length;
             speech.Source = "无建支持中英文输入。";
-            var inApp = window.BeginAsync(true, forceInApp: window.Library.ChatInput);
+            var inApp = window.BeginAsync(true, forceInApp: window.Library.WrittenInput);
             await WaitForCapture(window);
             await Task.Delay(160);
-            Require(window.Library.ChatInput.Text == "请记住：明天下午", "Chat did not stream at the caret");
+            Require(window.Library.WrittenInput.Text == "请记住：明天下午", "In-app box did not stream at the caret");
             window.End(false);
             await inApp.WaitAsync(TimeSpan.FromSeconds(5));
-            Require(window.LexiconPane.IsVisible && window.Library.ChatInput.Text == "请记住：无键支持中英文输入。",
-                $"In-app dictation did not insert into ChatInput: page={window.LexiconPane.IsVisible}, text={window.Library.ChatInput.Text}");
-            window.Library.ChatInput.Clear();
+            Require(window.LexiconPane.IsVisible && window.Library.WrittenInput.Text == "请记住：无键支持中英文输入。",
+                $"In-app dictation did not insert into WrittenInput: page={window.LexiconPane.IsVisible}, text={window.Library.WrittenInput.Text}");
+            window.Library.WrittenInput.Clear();
 
             window.SetLexiconSub("Book");
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
@@ -1174,7 +1162,6 @@ internal static partial class UiChecks
             window.Library.BookQuery.Clear();
             Require(window.Library.LexiconList.Items.Count == 3, "Book did not pick up the newly confirmed word");
             var row = window.Library.LexiconList.Items[0];
-            window.SetLexiconSub("Chat");
             window.SetLexiconSub("Book");
             Require(ReferenceEquals(row, window.Library.LexiconList.Items[0]), "Unchanged book rebuilt rows");
             window.ApplyTheme(AppTheme.Dark);
@@ -1417,7 +1404,7 @@ internal static partial class UiChecks
             Em(window.NavDictate, window.NavDictate.FontSize),
             Em(window.DraftHint, window.DraftHint.FontSize),
             Em(window.SettingsHeading, window.SettingsHeading.FontSize),
-            Em(window.Options.DirectMode, window.Options.DirectMode.FontSize)
+            Em(window.Options.PasteMode, window.Options.PasteMode.FontSize)
         ];
         var baseline = Measure();
         foreach (var size in new[] { new Size(1920, 1032), new Size(800, 520), original })

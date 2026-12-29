@@ -23,7 +23,6 @@ public partial class CloudWindow
         view.BrowseMonth0Button.Click += BrowseMonth;
         view.ProviderStatsButton.Click += ProviderClick;
         view.OpenCollectionBookButton.Click += OpenCollection;
-        view.OpenCollectionChatButton.Click += OpenCollection;
         view.DataContext = FriendArt;
         view.MainName.Text = ProfileHeading;
         return view;
@@ -44,17 +43,6 @@ public partial class CloudWindow
         view.ExportBackupButton.Click += ExportBackupClick;
         view.ImportBackupButton.Click += ImportBackupClick;
         view.BackupPassword.PasswordChanged += BackupPwdChanged;
-        view.UseSampleButton.Click += UseSample;
-        view.UseSampleButton2.Click += UseSample;
-        view.UseSampleButton3.Click += UseSample;
-        view.LocalConfirmBtn.Click += LocalConfirmClick;
-        view.LocalCancelButton.Click += LocalCancelClick;
-        view.ImportSampleBtn.Click += ImportSampleClick;
-        view.ChatSendBtn.Click += ChatSendClick;
-        view.ChatInput.PreviewKeyDown += ChatInputKey;
-        view.ChatInput.TextChanged += ChatInputChanged;
-        view.AutoLearn.Click += ToggleLearning;
-        view.ShareLearned.Click += ToggleLearning;
         view.HeardInput.PreviewKeyDown += QuickWordKey;
         view.HeardInput.TextChanged += QuickWordTextChanged;
         view.WrittenInput.PreviewKeyDown += QuickWordKey;
@@ -68,7 +56,6 @@ public partial class CloudWindow
         view.CancelMemoryEditButton.Click += CancelMemoryEditClick;
         view.LexiconList.AddHandler(Button.ClickEvent, new RoutedEventHandler(EntryClick));
         SyncLexiconStyleChips();
-        EnsureChatGreeting();
         return view;
     }
 
@@ -154,12 +141,16 @@ public partial class CloudWindow
         var view = new PreferencesView();
         view.InitializeComponent();
         OptionsHost.Child = view;
-        view.DirectMode.Click += SwitchDelivery;
         view.PasteMode.Click += SwitchPaste;
         view.CommandMode.Click += ToggleCommand;
-        view.CapsuleCaptionOption.Click += ToggleCapsuleCaptionClick;
+        view.GlobalSelectionPillOption.Click += ToggleGlobalSelectionPillClick;
         view.AutoStyleOption.Click += ToggleAutoStyleClick;
         view.LocalVadOption.Click += ToggleLocalVadClick;
+        view.CursorContextL2Option.Click += ToggleCursorContextL2Click;
+        view.V2KeyCtrlAltShiftR.Click += V2RememberShortcutClick;
+        view.V2KeyAltR.Click += V2RememberShortcutClick;
+        view.V2KeyCtrlAltK.Click += V2RememberShortcutClick;
+        view.V2EnableMigratedBtn.Click += V2EnableMigratedClick;
         view.StartWithNote.Click += RuleClick;
         view.CompactPreview.Click += TogglePreview;
         view.CleanOption.Click += RuleClick;

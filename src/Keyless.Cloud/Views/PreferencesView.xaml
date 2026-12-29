@@ -5,11 +5,6 @@
   <StackPanel x:Name="InputSection" Visibility="Collapsed">
     <Border Style="{StaticResource OptionGroup}">
       <StackPanel>
-        <CheckBox Height="39" x:Name="DirectMode" Style="{StaticResource AuraSwitch}"
-                  ToolTip="边说边写，结束时自动整理。不支持实时输入时一次写入。">
-          <TextBlock Text="在光标处实时输入" VerticalAlignment="Center"/>
-        </CheckBox>
-        <Border Height="1" Background="{DynamicResource BorderBrush}"/>
         <CheckBox Height="39" x:Name="PasteMode" Style="{StaticResource AuraSwitch}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" Text="Ctrl + V" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource UiCaptionSize}" VerticalAlignment="Center"/>
@@ -108,16 +103,26 @@
                      VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
         </DockPanel>
 
-        <!-- Core v2.2 feature toggles -->
-        <CheckBox Height="34" x:Name="CapsuleCaptionOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
-                  ToolTip="录音时在悬浮胶囊上方显示实时字幕；关闭后仅保留极简波形，松手后依然一次性精准落字。"
-                  Content="悬浮胶囊显示实时字幕"/>
+        <!-- Core v2 feature toggles -->
+        <CheckBox Height="34" x:Name="GlobalSelectionPillOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
+                  ToolTip="在任意非密码/非终端应用中划选短词浮出 [记] 浮标（左键一键记、右键展菜单），并支持 Alt+右键随时弹出快捷菜单。"
+                  Content="全局划词浮标与 Alt+右键记住（默认开启）"/>
         <CheckBox Height="34" x:Name="AutoStyleOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
                   ToolTip="默认开启，从本机加密历史无感学习标点、中英空格与惯用语保护，绝不篡改事实。"
                   Content="无感风格学习（默认开启）"/>
-        <CheckBox Height="34" x:Name="LocalVadOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Margin="0,0,0,8"
+        <CheckBox Height="34" x:Name="LocalVadOption" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}"
                   ToolTip="本地裁掉松手尾部静音并拦截误触空录，提速且减少误字。"
                   Content="本地静音裁切与空录拦截"/>
+        <CheckBox Height="34" x:Name="CursorContextL2Option" Style="{StaticResource AuraSwitch}" FontSize="{StaticResource UiBodySize}" Margin="0,0,0,8"
+                  ToolTip="仅在白名单编程/文档应用中按下热键时只读光标前 120 字作续写参考，不落盘、用完即弃。"
+                  Content="L2 白名单光标前 120 字只读续写（默认关闭）"/>
+
+        <WrapPanel Margin="0,0,0,8">
+          <TextBlock Text="记住选词热键：" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <RadioButton x:Name="V2KeyCtrlAltShiftR" GroupName="V2RemKey" Tag="Ctrl+Alt+Shift+R" Content="Ctrl+Alt+Shift+R" Margin="0,0,10,0" IsChecked="True"/>
+          <RadioButton x:Name="V2KeyAltR" GroupName="V2RemKey" Tag="Alt+R" Content="Alt+R" Margin="0,0,10,0"/>
+          <RadioButton x:Name="V2KeyCtrlAltK" GroupName="V2RemKey" Tag="Ctrl+Alt+K" Content="Ctrl+Alt+K"/>
+        </WrapPanel>
 
         <!-- Context & History Retention Controls -->
         <WrapPanel Margin="0,0,0,8">
@@ -146,7 +151,10 @@
         <ListBox x:Name="V2HistoryList" Height="110" DisplayMemberPath="Display" Margin="0,0,0,12"/>
 
         <!-- Unified Lexicon Controls -->
-        <TextBlock Text="2. 统一词典与主动记词（手动 / 自动 / 置顶 / 暂停）" FontWeight="SemiBold" Margin="0,4,0,4"/>
+        <DockPanel Margin="0,4,0,4">
+          <Button x:Name="V2EnableMigratedBtn" DockPanel.Dock="Right" Content="一键启用已迁移词条参与云端" Padding="8,2" Visibility="Collapsed"/>
+          <TextBlock Text="2. 统一词典与主动记词（手动 / 自动 / 置顶 / 暂停）" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
         <DockPanel Margin="0,0,0,6">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="V2AddTermBtn" Content="添加词条" Padding="8,3" Margin="6,0,0,0"/>

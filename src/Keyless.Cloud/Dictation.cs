@@ -267,13 +267,10 @@ public partial class CloudWindow
         }
         else if (Environment.TickCount64 - run.Input.LastFrameTicks > 4000) run.Fault = "未收到声音，请检查麦克风";
         if (run.Fault != null) { End(true); return; }
-        // Coalesce interim Partial snapshots: in-app writes live to TextBoxStream,
-        // external apps display live captions inside the floating capsule (never garbling external input boxes!).
-        if (run.Previews.Take() is { } snapshot)
-        {
-            if (run.Local != null) run.Live |= run.Local.Update(snapshot);
-            else if (!run.Trial && _prefs.ShowCapsuleCaption) Overlay.UpdateCaption(snapshot);
-        }
+        // Coalesce interim Partial snapshots for in-app TextBoxStream only.
+        // External dictation keeps the floating capsule strictly minimalist (waveform only, no live captions).
+        if (run.Previews.Take() is { } snapshot && run.Local != null)
+            run.Live |= run.Local.Update(snapshot);
         if (run.Stopped.IsRunning) return;
         if (run.Clock.Elapsed.TotalSeconds >= DictationTiming.RecordingSeconds) { End(false); return; }
         var elapsed = run.Clock.Elapsed;
@@ -510,6 +507,9 @@ public partial class CloudWindow
                     || (_prefs.OmitChatPeriod && scene == Scene.Chat)
                     || (windowCtx.ToneScene == Keyless.Core.V2.ToneScene.ShortSearch)
                     || (_prefs.AutoStyleLearning && sceneStyle.PreferOmitPeriod == true);
+                string? cursorPrefix = _prefs.EnableCursorContextL2 && target != null && _useDevice
+                    ? InputTarget.DictationWatch.TryReadCursorPrefix(window, 120)
+                    : null;
                 var outcome = await Keyless.Core.V2.TextPipelineV2.RunAsync(
                     new Keyless.Core.V2.PolishRequest(
                         RawText: raw,
@@ -523,7 +523,8 @@ public partial class CloudWindow
                         ToneScene: windowCtx.ToneScene,
                         IsFarSessionReference: resolvedContext.IsFarSessionReference,
                         StyleHint: styleHint,
-                        PreserveIdioms: preserveIdioms),
+                        PreserveIdioms: preserveIdioms,
+                        CursorPrefix: cursorPrefix),
                     llm: editorAI?.Plan,
                     aiPolishEnabled: aiEnabled,
                     remainingBudgetMs: remainingMs,
@@ -553,12 +554,11 @@ public partial class CloudWindow
                     : v2Reasons.Contains("POLISH_FAILED") ? "失败退回本地"
                     : v2Reasons.Contains("FACT_CHANGED") ? "原意保护退回本地"
                     : v2Reasons.Contains("FAST_PATH_SKIP") ? "极速直出" : "本地整理";
-                var status = !_prefs.InsertAtCursor ? "仅预览" : "直接写入";
                 string timingNote = editMs > 0
                     ? $"ASR收尾 {asrTailMs / 1000.0:0.0}s + {mode} {editMs / 1000.0:0.0}s"
                     : $"ASR收尾 {asrTailMs / 1000.0:0.0}s · {mode}";
-                LastRun.Text = $"上次  {words} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {status}   ·   {mode}";
-                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {timingNote}  ·  {status}" + (alert == null ? "" : "  ·  " + alert);
+                LastRun.Text = $"上次  {words} 字   ·   {session.Clock.Elapsed.TotalSeconds:0.#} 秒   ·   {mode}";
+                LastRun.ToolTip = $"{PoolAsrName.Text} → {mode}  ·  {timingNote}" + (alert == null ? "" : "  ·  " + alert);
                 LastRun.Visibility = Visibility.Visible;
             }
 
@@ -587,7 +587,7 @@ public partial class CloudWindow
             }
 
             bool CanInsert() => session.Stopped.IsRunning && DictationTiming.CanInsert(session.Stopped.Elapsed);
-            var delivery = target == null || !_prefs.InsertAtCursor ? DeliveryResult.Preview
+            var delivery = target == null ? DeliveryResult.Preview
                 : !CanInsert() ? DeliveryResult.ManualOnly
                 : command && onlineApplied && !string.IsNullOrEmpty(selected)
                     ? await target.TryReplaceCommandSelectionAsync(selected, text, token, CanInsert)

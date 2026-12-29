@@ -98,7 +98,7 @@ public sealed partial class StyleAndHistoryMiner
     /// Runs offline local mining over encrypted HistoryStore entries using S/A/C confidence filtering.
     /// Raw history never leaves the device; only tiny bounded style flags and per-app term boosts are produced.
     /// </summary>
-    public void RefreshFromHistory(HistoryStore history, DateTimeOffset nowUtc)
+    public void RefreshFromHistory(HistoryStore history, DateTimeOffset nowUtc, UnifiedLexicon? lexicon = null)
     {
         lock (_gate)
         {
@@ -195,6 +195,49 @@ public sealed partial class StyleAndHistoryMiner
             _lastHistoryCount = page.TotalCount;
             SaveLocked();
         }
+
+        // Slow-burn multi-day R -> U correction mining into UnifiedLexicon
+        if (lexicon != null)
+            MineSlowBurnCorrections(entries, lexicon, nowUtc);
+    }
+
+    /// <summary>
+    /// Slow-burn R -> U miner: scans multi-session user edits from local encrypted history and feeds
+    /// repeated phonetically valid corrections (>= 2 distinct ResultIds) gently into UnifiedLexicon.
+    /// Respects all anti-poisoning rules (PhoneticMatcher) and paused/disabled terms.
+    /// </summary>
+    public static int MineSlowBurnCorrections(HistoryEntry[] entries, UnifiedLexicon lexicon, DateTimeOffset nowUtc)
+    {
+        var buckets = new Dictionary<(string From, string To, string App), List<HistoryEntry>>();
+        foreach (var e in entries)
+        {
+            if (string.IsNullOrWhiteSpace(e.ObservedUpdate)) continue;
+            if (e.Disposition is not (DeliveryDisposition.Confirmed or DeliveryDisposition.AppApplied)) continue;
+            var diff = UnifiedLexicon.ExtractSingleWordDiff(e.FinalText, e.ObservedUpdate);
+            if (diff == null) continue;
+            if (PhoneticMatcher.Classify(diff.OldSpan, diff.NewSpan) == EditClassification.Rejected) continue;
+
+            var key = (diff.OldSpan.ToLowerInvariant(), diff.NewSpan.ToLowerInvariant(), e.AppName.ToLowerInvariant());
+            if (!buckets.TryGetValue(key, out var group))
+            {
+                group = [];
+                buckets[key] = group;
+            }
+            if (group.All(x => x.ResultId != e.ResultId))
+                group.Add(e);
+        }
+
+        int promoted = 0;
+        foreach (var group in buckets.Values)
+        {
+            if (group.Count < 2) continue;
+            foreach (var e in group)
+            {
+                if (lexicon.ObserveExternalEdit(e.ResultId, e.RawText, e.FinalText, e.ObservedUpdate!, e.AppName, null, nowUtc))
+                    promoted++;
+            }
+        }
+        return promoted;
     }
 
     /// <summary>

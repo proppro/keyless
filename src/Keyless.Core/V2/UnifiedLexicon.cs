@@ -439,6 +439,72 @@ public sealed class UnifiedLexicon
         }
     }
 
+    public int LocalOnlyTermCount()
+    {
+        lock (_gate)
+            return _terms.Count(t => t.Status == EntryStatus.Active && t.LocalOnly);
+    }
+
+    /// <summary>D30: One-click button allowing migrated legacy local-only terms to join cloud ASR/polishing.</summary>
+    public int EnableMigratedTermsForCloud()
+    {
+        lock (_gate)
+        {
+            int count = 0;
+            for (int i = 0; i < _terms.Count; i++)
+            {
+                if (_terms[i].Status == EntryStatus.Active && _terms[i].LocalOnly)
+                {
+                    _terms[i] = _terms[i] with { LocalOnly = false };
+                    count++;
+                }
+            }
+            if (count > 0) SaveLocked();
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Migrates recognizable legacy MemoryBook notes (专名 / 纠错) into UnifiedLexicon while preserving
+    /// prior cloud-sharing bounds (localOnly) and returning unclassified notes for exportable backup.
+    /// </summary>
+    public (int MigratedCount, PersonalNote[] Unclassified) MigrateLegacyNotes(
+        PersonalNote[] notes,
+        bool localOnly,
+        DateTimeOffset nowUtc)
+    {
+        if (notes.Length == 0) return (0, []);
+        int migrated = 0;
+        var unclassified = new List<PersonalNote>();
+
+        foreach (var note in notes)
+        {
+            if (note is not { Valid: true } || PersonalAI.Sensitive(note.Name) || PersonalAI.Sensitive(note.Value))
+            {
+                unclassified.Add(note);
+                continue;
+            }
+
+            if (note.Kind == "专名" && note.Value.Trim().Length is >= 1 and <= 64)
+            {
+                AddManual(note.Value.Trim(), TermScope.Global, "", localOnly: localOnly, pinned: false, nowUtc: nowUtc);
+                migrated++;
+            }
+            else if (note.Kind == "纠错" && note.Name.Trim().Length is >= 2 and <= 48 && note.Value.Trim().Length is >= 1 and <= 64)
+            {
+                AddManualRelation(note.Name.Trim(), note.Value.Trim(), alwaysReplace: false,
+                    TermScope.Global, "", localOnly: localOnly, nowUtc: nowUtc);
+                migrated++;
+            }
+            else
+            {
+                unclassified.Add(note);
+            }
+        }
+
+        return (migrated, unclassified.ToArray());
+    }
+
     /// <summary>
     /// D22 & D29: Select eligible standard terms for cloud ASR/Polish within provider capacity.
     /// Priority: Pinned > 24h newly remembered/confirmed > Current scope > Recent high-freq.

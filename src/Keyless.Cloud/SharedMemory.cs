@@ -40,14 +40,6 @@ public partial class CloudWindow
         RefreshLexiconList();
     }
 
-    private void ToggleLearning(object sender, RoutedEventArgs e)
-    {
-        if (Busy) { SyncLexiconStyleChips(); return; }
-        _watch?.Cancel();
-        bool enabled = Library.AutoLearn.IsChecked == true;
-        SaveVocabulary(_vocabulary with { Enabled = enabled, ShareHotwords = enabled && Library.ShareLearned.IsChecked == true });
-    }
-
     private async Task WatchInsertion(InputTarget.DictationWatch watch, AppContextInfo context, string inserted)
     {
         using var pending = _watch = new CancellationTokenSource();
